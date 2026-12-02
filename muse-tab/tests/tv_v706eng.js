@@ -382,7 +382,7 @@ const BASE_SONGS = async pg => { const im = await EV(pg, xs => xs.map(x => JSON.
       { const Ar = await geo(P.pg, EFX.arcs);
         const tq = vi => { const o = of(Ar, 'tie', vi, 0, 0).find(x => x.d); const m = o && /^M (-?[\d.]+) (-?[\d.]+) Q (-?[\d.]+) (-?[\d.]+) /.exec(o.d); return m ? { y1: +m[2], qy: +m[4] } : null; };
         const tH = tq(0), tL = tq(1);
-        const tupY = vi => { const o = of(Ar, 'tup', vi, 0).find(x => x.tag === 'text'); return o ? o.y : NaN; };
+        const tupY = vi => { const o = of(Ar, 'tup', vi, 0).find(x => x.tag === 'text' || (x.tag === 'path' && x.tr)); return o ? (o.tag === 'text' ? o.y : o.tr[1]) : NaN; };   /* v70.7 连音数字＝Bravura 字形（transform 路径，translate 的 y＝基线） */
         const tips = vi => [2, 3, 4].map(ci => of(Ar, 'stem', vi, 0, ci).find(o => o.ln)).filter(Boolean).map(o => o.ln[3]);
         const okT = !!tH && !!tL && tH.qy < tH.y1 && tL.qy > tL.y1, okN = tupY(0) < Math.min(...tips(0)) && tupY(1) - 6.5 > Math.max(...tips(1));
         T(okT && okN, 'G5 弧向：宿主连音线弧向上（弧顶 y 小于端点）、层向下；连音数字在符干端外侧（宿主在符杠上方、层在符杠下方）', J({ tH, tL, tup: [tupY(0), tupY(1)], tips: [tips(0), tips(1)] })); }
@@ -414,7 +414,9 @@ const BASE_SONGS = async pg => { const im = await EV(pg, xs => xs.map(x => JSON.
         const br = Dn.items.find(o => o.g === 'brace'), span = Dn.sb['2:0'] - (Dn.sb['0:0'] - 4 * SG);
         T(Dn.braces === 1 && !!br && near(br.box[3] - br.box[1], span, 3) && Du.brackets === 0 && !Du.items.some(o => o.g === 'bracket'),
           'G14 括线：分层钢琴 [RH, RH·2, LH, LH·2] 只有 1 个花括号、跨 2 张物理谱表；闭合二部合唱 [S, A(层)] 不画方括号', J({ braces: Dn.braces, h: br && br.box[3] - br.box[1], span, brackets: Du.brackets }));
-        const dyn = (G, vi, mi) => G.items.filter(o => o.g === 'dyn' && o.tag === 'text' && o.vi === vi && o.mi === mi);
+        /* v70.7 力度＝Bravura 字形（每个字母一个 transform 路径，translate 的 y＝基线）：同一列的字形算一个力度；基线页（v70.6 快照）仍是 <text> */
+        const dyn = (G, vi, mi) => { const seen = new Set(); return G.items.filter(o => o.g === 'dyn' && (o.tag === 'text' || (o.tag === 'path' && o.tr)) && o.vi === vi && o.mi === mi)
+          .map(o => o.tag === 'text' ? o : Object.assign({}, o, { y: o.tr[1] })).filter(o => { const k = o.vi + ':' + o.mi + ':' + o.ci; if (seen.has(k)) return false; seen.add(k); return true; }); };
         const h0 = dyn(Dn, 0, 0)[0], r0 = Dr && dyn(Dr, 0, 0)[0], h1 = dyn(Dn, 0, 1)[0], l1 = dyn(Dn, 1, 1)[0];
         const ok = !!h0 && h0.y > Dn.sb['0:0'] && !!r0 && near(h0.y - Dn.sb['0:0'], r0.y - Dr.sb['0:0'], 0.5)
           && !!h1 && h1.y < Dn.sb['0:1'] - 4 * SG && !!l1 && l1.y > Dn.sb['0:1'] && dyn(Dn, 1, 2).length === 0 && dyn(Dn, 0, 2).length === 1;
