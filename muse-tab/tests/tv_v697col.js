@@ -215,7 +215,8 @@ const refUrl = () => {
           window.__pyqGeom = true; try { renderOffscreen({ song: migrate(so), target: svg, paperW: 870, crop: true }); } finally { window.__pyqGeom = false; }
           const sb = [...svg.querySelectorAll('rect[data-row="vox"][data-staffb]')].map(r => +r.getAttribute('data-staffb'));
           const lyr = [...svg.querySelectorAll('[data-g="lyr"]')].map(t => +(+t.getAttribute('y') - Math.max(...sb.filter(v => v <= +t.getAttribute('y')))).toFixed(2));
-          const dyn = [...svg.querySelectorAll('[data-g="dyn"],[data-g="hairpin"]')].map(el => { const b = el.getBBox(); return +(b.y + b.height).toFixed(1); });
+          const dyn = [...svg.querySelectorAll('[data-g="dyn"],[data-g="hairpin"]')].map(el => { const b = el.getBBox(), t = el.transform && el.transform.baseVal.consolidate(), m = t && t.matrix;   /* v70.7 力度＝Bravura 字形（transform 路径）：getBBox 是字形自身坐标，按 transform 换回谱面 */
+            return +(m ? m.d * (b.y + b.height) + m.f : b.y + b.height).toFixed(1); });
           const top = Math.min(...sb);
           svg.remove(); return { lyr, dyn, sb: [...new Set(sb)], top };
         };

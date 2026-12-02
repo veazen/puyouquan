@@ -241,7 +241,7 @@ function GC_PAGE(CFG) {
     });
     /* M6 整组在一条符杠下的连音仍画弧线（有符杠的连音应只写数字） */
     res.tupArcBeamed = [];
-    items.filter(it => it.cls === 'tup' && it.tag === 'path').forEach(t => {
+    items.filter(it => it.cls === 'tup' && it.tag === 'path' && !it.el.hasAttribute('data-tupn')).forEach(t => {   /* v70.7 连音数字字形（path[data-tupn]）不是弧 */
       const bm = items.find(b => b.cls === 'beam' && b.vi === t.vi && b.mi === t.mi && b.box[0] <= t.box[0] + 3 && b.box[2] >= t.box[2] - 3);
       if (bm) res.tupArcBeamed.push({ a: t });
     });

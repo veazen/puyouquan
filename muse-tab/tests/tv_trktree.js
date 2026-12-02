@@ -1054,7 +1054,7 @@ function T0SCN() {
     return { n: vars.length, over, empty, p10: q(0.1), p90: q(0.9), ratio: Math.round(q(0.9) / q(0.1) * 100) / 100, min: sides[0], max: sides[sides.length - 1],
       nb: nb.length, p10b: qb(0.1), p90b: qb(0.9), ratioB: Math.round(qb(0.9) / qb(0.1) * 100) / 100, low: sides.slice(0, 16).map(x => x[1] + '=' + x[0]).join(' '),
       np: pure.length, p10p: qp(0.1), p90p: qp(0.9), ratioP: Math.round(qp(0.9) / qp(0.1) * 100) / 100, lowP: pure.slice(0, 8).map(x => x[1] + '=' + x[0]).join(' '),
-      nd: disp.length, p10d: qd(0.1), p90d: qd(0.9), ratioD: Math.round(qd(0.9) / qd(0.1) * 100) / 100, lowD: disp.slice(0, 12).map(x => x[1] + '=' + x[0]).join(' '), highD: disp.slice(-8).map(x => x[1] + '=' + x[0]).join(' '), txtBad: txt.filter(x => !/:Georgia,serif$/.test(x)), txtN: txt.length, scoreFam,
+      nd: disp.length, p10d: qd(0.1), p90d: qd(0.9), ratioD: Math.round(qd(0.9) / qd(0.1) * 100) / 100, lowD: disp.slice(0, 12).map(x => x[1] + '=' + x[0]).join(' '), highD: disp.slice(-8).map(x => x[1] + '=' + x[0]).join(' '), dynBad: Object.keys(PQT).filter(k => /^dyn-/.test(k)).filter(k => { const sv = pqSign(k, 20); const ds = [...new DOMParser().parseFromString(sv, 'image/svg+xml').querySelectorAll('path')].map(p => p.getAttribute('d')); const nm = k.slice(4); return /<text/.test(sv) || ds.length !== nm.length || ds.some((d, i) => d !== SMUFL[DYN_SM[nm[i]]].d); }), txtBad: txt.filter(x => !/:'PQ Serif',serif$/.test(x)), txtN: txt.length, scoreFam,
       cache: pqSign('sg-fermata', 20, 'jp') === pqSign('sg-fermata', 20, 'jp'), s16: /width="16"/.test(pqSign('sg-fermata', 16, 'st')) && /viewBox="0 0 16 16"/.test(pqSign('sg-fermata', 16, 'st')) };
   }
   if (want('T21')) jobs.push(async () => {
@@ -1070,9 +1070,10 @@ function T0SCN() {
       NOTE('T21', '   ℹ️  参考（不判）：含活文字的显示变体 ' + r.nd + ' 个 p90/p10=' + r.ratioD + '（本机无 Georgia，回退 DejaVu Serif）；规则表全部 149 个变体 ' + r.ratio + '、去掉 bare 档 ' + r.nb + ' 个 ' + r.ratioB
         + '（bare 跳音只是一个点、sg-dur-1 / sg-jp-rest 等非面板键本来就小）；最小 ' + r.low.split(' ').slice(0, 4).join(' '));
       /* 收尾（验收 S2）：P.M. 跟谱面（不写 font-family、随界面字体 600 斜体）走 var(--font-ui)，不再算进 Georgia 这一族；它与谱面逐项相同由 T29b 量 */
-      const txtWant = Object.keys(await EV(pg, () => PQT)).filter(k => !/^hair-/.test(k) && k !== 'tech-pm').length;
-      T('T21', !r.txtBad.length && r.txtN === txtWant && r.scoreFam.includes('Georgia,serif') && r.cache,
-        'T21c 文字类记号（力度 / rit. / accel. / D.C. / D.S. / Fine）是活文字 <text font-family="Georgia,serif">，与谱面斜体记号同一声明（P.M. 随谱面用界面字体，见 T29b）；同参调用走缓存', J({ bad: r.txtBad.slice(0, 5), n: r.txtN, score: r.scoreFam }));
+      /* v70.7 有意迁移：谱面力度改画 Bravura dynamic* 字形、文字类记号改内嵌 PQ Serif——面板力度格换成同一字形（dynBad＝格里还有文字或路径≠SMUFL），其余文字类改 'PQ Serif',serif */
+      const txtWant = Object.keys(await EV(pg, () => PQT)).filter(k => !/^hair-/.test(k) && !/^dyn-/.test(k) && k !== 'tech-pm').length;
+      T('T21', !r.txtBad.length && !r.dynBad.length && r.txtN === txtWant && r.scoreFam.includes("'PQ Serif',serif") && r.cache,
+        'T21c 力度格（pp–ff / sfz / fp）＝谱面同一 Bravura dynamic* 字形；其余文字类记号（rit. / accel. / D.C. / D.S. / Fine）是活文字 <text font-family="\'PQ Serif\',serif">，与谱面斜体记号同一声明（P.M. 随谱面用谱面字体令牌，见 T29b）；同参调用走缓存（v70.7 迁移：此前 Georgia,serif 文字）', J({ dynBad: r.dynBad, bad: r.txtBad.slice(0, 5), n: r.txtN, score: r.scoreFam }));
     });
     await close(pg);
   });
@@ -1111,8 +1112,8 @@ function T0SCN() {
       const cur = await EV(pf, () => ({ n: Object.keys(SMUFL).length, s: JSON.stringify(Object.keys(SMUFL).sort().map(k => [k, SMUFL[k]])) }));
       const S = new Map(JSON.parse(cur.s));
       const addBad = ADD ? Object.keys(ADD).filter(k => { const g = S.get(k), a = ADD[k]; return !g || g.d !== a.d || J(g.bb) !== J(a.bb); }) : ['缺 smufl-add.json'];
-      T('T22', cur.n === 94 && ADD && Object.keys(ADD).length === 44 && !addBad.length,
-        'T22a SMUFL 共 94 个（原 50：47 原生 + 3 合成；追加 44），追加的 44 个 d / bb 与 docs/design-2026-10f/icons/smufl-add.json 逐字相同', J({ n: cur.n, addBad: addBad.slice(0, 5) }));
+      T('T22', cur.n === 116 && ADD && Object.keys(ADD).length === 44 && !addBad.length,
+        'T22a SMUFL 共 116 个（原 50：47 原生 + 3 合成；v68.0 追加 44；v70.7 谱面力度 / 连音数字 / 指法再补 22），追加的 44 个 d / bb 与 docs/design-2026-10f/icons/smufl-add.json 逐字相同', J({ n: cur.n, addBad: addBad.slice(0, 5) }));
       refNote('T22');
       if (refURL) {
         const R = await runDefault(refURL, () => JSON.stringify(Object.keys(SMUFL).sort().map(k => [k, SMUFL[k]])));
@@ -1121,9 +1122,12 @@ function T0SCN() {
         const extra = [...S.keys()].filter(k => !ref.has(k));
         /* v68.2：基线（shellflow_ref.json）换成 v68.1 a8c2089，基线里已是追加后的 94 个——改为「与基线 94 个逐字相同、没有再增减」；
            指回 v68.0 之前的基线（MUSETAB_REF_COMMIT）时仍按原口径「原 50 个逐字不变、新增恰好那 44 个」 */
-        const ok = ref.size === 50 ? (!diff.length && extra.length === 44 && extra.every(k => ADD && ADD[k])) : (ref.size === 94 && !diff.length && !extra.length);
+        /* v70.7 有意迁移：补 22 个（V707 名单）；面板已有的 tuplet3 / fingering3 只多一个 adv（d / bb 不变） */
+        const V707 = await EV(pf, () => Object.keys(SM_V707));
+        const advOnly = k => ['tuplet3', 'fingering3'].includes(k) && (() => { const a = Object.assign({}, ref.get(k)), b2 = Object.assign({}, S.get(k)); delete b2.adv; return J(a) === J(b2); })();
+        const ok = ref.size === 50 ? (!diff.length && extra.length === 44 + 22 && extra.every(k => (ADD && ADD[k]) || V707.includes(k))) : (ref.size === 94 && diff.every(advOnly) && extra.length === 22 && extra.every(k => V707.includes(k)));
         T('T22', ok,
-          'T22b SMUFL 与基线 ' + REF_COMMIT.slice(0, 7) + ' 对拍：' + (ref.size === 50 ? '原 50 个字形（含 flag64th / rest64th 合成）逐字相同（d / bb / 其余属性），新增的恰好是那 44 个' : '94 个字形逐字相同（d / bb / 其余属性），没有增减'), J({ ref: ref.size, diff: diff.slice(0, 5), extra: extra.length }));
+          'T22b SMUFL 与基线 ' + REF_COMMIT.slice(0, 7) + ' 对拍：' + (ref.size === 50 ? '原 50 个字形（含 flag64th / rest64th 合成）逐字相同（d / bb / 其余属性），新增的恰好是那 44 个＋v70.7 的 22 个' : '94 个字形逐字相同（d / bb / 其余属性；v70.7 只给 tuplet3 / fingering3 补 adv），新增的恰好是 v70.7 的 22 个'), J({ ref: ref.size, diff: diff.slice(0, 5), extra: extra.length }));
       }
     });
     await SAFE('T23', 'T23', async () => {
@@ -1139,9 +1143,10 @@ function T0SCN() {
           const v697 = s => { const voc = (s.voxVoices || []).map((_, k) => ['staff', 'bass', 'alto'].includes((s.voxNotations || [])[k])
               && (s.measures || []).some(m => (((m.voxes || [])[k]) || []).some(c => c && (c.lyrics || []).some(x => x && String(x).trim()))));
             (s.measures || []).forEach(m => (m.voxes || []).forEach((cs, k) => { if (voc[k]) (cs || []).forEach(c => { if (c) { delete c.dyn; delete c.dynTo; } }); })); return s; };   /* 与 SCORE16 同一口径（#13 去人声力度） */
-          const o = PRESETS.map((p, i) => { sv.innerHTML = ''; renderOffscreen({ song: migrate(i === 13 ? v697(p.make()) : p.make()), target: sv, paperW: 870 }); return h(sv.innerHTML); }); sv.remove(); return { n: Object.keys(SMUFL).length, o }; } }, ADD ? Object.keys(ADD) : []);
+          const o = PRESETS.map((p, i) => { sv.innerHTML = ''; renderOffscreen({ song: migrate(i === 13 ? v697(p.make()) : p.make()), target: sv, paperW: 870 }); return h(sv.innerHTML); }); sv.remove(); return { n: Object.keys(SMUFL).length, o }; } }, ADD ? Object.keys(ADD).filter(k => k !== 'tuplet3' && k !== 'fingering3') : []);
       const sBad = strip.o.map((x, i) => x === F.off[i] ? null : F.names[i]).filter(Boolean);
-      T('T23', strip.n === 50 && !sBad.length, 'T23b 把追加的 44 个字形从 SMUFL 临时删掉重刻 16 个预设：与追加后逐字节相同（谱面渲染不调用新字形）', sBad.join('、') || '16 / 16（删后 SMUFL=' + strip.n + '）');
+      /* v70.7 有意迁移：谱面连音数字 / 指法改画 Bravura 字形，用到追加表里同名同轮廓的 tuplet3 / fingering3——删其余 42 个（116 − 42 = 74） */
+      T('T23', strip.n === 74 && !sBad.length, 'T23b 把追加的 44 个字形（v70.7 起谱面要用的 tuplet3 / fingering3 除外）从 SMUFL 临时删掉重刻 16 个预设：与追加后逐字节相同（谱面渲染不调用其余新字形）', sBad.join('、') || '16 / 16（删后 SMUFL=' + strip.n + '）');
       refNote('T23');
       if (refURL) {
         /* v68.2 切默认：被测页用 ?shell=classic 的旧外壳（不带参数已是 flow，编辑器谱纸宽不同、#score 不可比）；flow 与旧外壳的谱面引擎同一份由 T23a 覆盖 */
@@ -1457,11 +1462,15 @@ function T0SCN() {
       for (const [k, ids] of [['songbie', ['dyn-mf', 'dc', 'volta1']], ['gtr', ['palm-mute', 'hammer', 'pull']]]) for (const id of ids) {
         await scn(pg, k, { mi: 1 }); await EV(pg, ALLOPEN); await wait(pg, 100);
         const cell = await EV(pg, id => { const c = document.querySelector('#flw-pgrid .flw-pgb:not(.flw-rec) [data-v="' + id + '"]'); const m = {};
-          if (c) [...c.querySelectorAll('svg text:not(.pqsg-c)')].forEach(t => { const cs = getComputedStyle(t); m[t.textContent] = cs.fontFamily + '|' + cs.fontStyle + '|' + cs.fontWeight; }); return m; }, id);
+          if (c) [...c.querySelectorAll('svg text:not(.pqsg-c)')].forEach(t => { const cs = getComputedStyle(t); m[t.textContent] = cs.fontFamily + '|' + cs.fontStyle + '|' + cs.fontWeight; });
+          if (c && /^dyn-/.test(id)) m['⟨' + id.slice(4) + '⟩'] = 'glyph|' + [...c.querySelectorAll('svg path')].map(p => p.getAttribute('d')).join(',');   /* v70.7 力度＝Bravura 字形：比路径 */
+          return m; }, id);
         const before = await EV(pg, () => [...document.querySelectorAll('#score text')].map(t => t.textContent + '|' + t.getAttribute('x') + '|' + t.getAttribute('y')));
         await CELL(pg, id); await EV(pg, () => __shut()); await wait(pg, 100);
         const score = await EV(pg, b => { const B = new Set(b); const m = {}; [...document.querySelectorAll('#score text')].filter(t => !B.has(t.textContent + '|' + t.getAttribute('x') + '|' + t.getAttribute('y')))
-          .forEach(t => { const cs = getComputedStyle(t); m[t.textContent] = cs.fontFamily + '|' + cs.fontStyle + '|' + cs.fontWeight; }); return m; }, before);
+          .forEach(t => { const cs = getComputedStyle(t); m[t.textContent] = cs.fontFamily + '|' + cs.fontStyle + '|' + cs.fontWeight; });
+          document.querySelectorAll('#score g[data-dyn]').forEach(g => { m['⟨' + g.dataset.dyn + '⟩'] = 'glyph|' + [...g.querySelectorAll('path')].map(p => p.getAttribute('d')).join(','); });
+          return m; }, before);
         const pairs = Object.keys(cell).filter(t => score[t] && /[^\d]/.test(t));
         if (!pairs.length) bad.push(id + ' 没对上谱面字面 ' + J({ cell: Object.keys(cell), score: Object.keys(score) }));
         pairs.forEach(t => (cell[t] === score[t] ? ok : bad).push(id + '「' + t + '」' + (cell[t] === score[t] ? '' : ' 格 ' + cell[t].split('|').slice(1).join(' ') + ' ≠ 谱面 ' + score[t].split('|').slice(1).join(' ') + (cell[t].split('|')[0] === score[t].split('|')[0] ? '' : '（字体族不同）'))));

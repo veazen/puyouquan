@@ -49,7 +49,7 @@ const F = process.env.MUSETAB_URL || 'file://' + require('path').resolve(__dirna
     const s=createSong('vocal',{title:'x',key:'C',beats:4,unit:4,nMea:1,nVox:1,lyr:0});
     s.measures[0].voxes[0]=[V(3,4,{dyn:'sf'}),V(3,4),V(5,4,{dyn:'sfz'}),V(1,4)]; loadSong(s);
     const h=document.getElementById('score').innerHTML;
-    return {sf:h.includes('>sf</text>'), sfz:h.includes('>sfz</text>'), gain:typeof DYN_GAIN.sf==='number'}; })()`);
+    return {sf:h.includes('>sf</text>') || h.includes('data-dyn="sf"'), sfz:h.includes('>sfz</text>') || h.includes('data-dyn="sfz"'),   /* v70.7 力度＝Bravura 字形 <g data-dyn> */ gain:typeof DYN_GAIN.sf==='number'}; })()`);
   T(r.sf && r.sfz && r.gain, 'sf/sfz 力度', JSON.stringify(r));
 
   // P4 跨小节连音线续接：末音 tie 的弧线跨过小节线连到下一小节首音（而非停在本小节右缘）

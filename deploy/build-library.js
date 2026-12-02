@@ -115,6 +115,7 @@ async function build() {
       const pg = await b.newPage();   /* 每首一个新页面：同一页面里连续 loadSong 会串味（PROJECT.md 测试坑） */
       await pg.goto('file://' + path.join(ROOT, 'muse-tab', 'index.html') + '?shell=classic');
       await pg.waitForFunction(() => typeof importMusicXML === 'function' && typeof loadSong === 'function');
+      await pg.evaluate(() => (typeof PQ_FONTS_READY !== 'undefined' ? PQ_FONTS_READY : document.fonts.ready));   /* v70.7 内嵌谱面字体就绪后再排（版面确定性） */
       const r = await pg.evaluate(x => {
         const PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
         const per = (xs, sp) => { const d = new DOMParser().parseFromString(xs, 'application/xml'), M = [];
@@ -217,6 +218,7 @@ async function build() {
       if (kind === 'man') { try { src = JSON.parse(fs.readFileSync(path.resolve(path.dirname(MAN), it.file), 'utf8')); } catch (e) { bad.push(it.id + ' 读不到手工录入文件 ' + it.file + '：' + e.message); continue; } }
       const pg = await b.newPage({ viewport: { width: 1200, height: 900 } });   /* 每首一个新页面（同上，连续 loadSong 会串味） */
       await pg.goto(EDITOR); await pg.waitForFunction(() => typeof EXAMPLES === 'object' && typeof exportMusicXML === 'function');
+      await pg.evaluate(() => (typeof PQ_FONTS_READY !== 'undefined' ? PQ_FONTS_READY : document.fonts.ready));   /* v70.7 内嵌谱面字体就绪后再排（版面确定性） */
       const r = await pg.evaluate(([fn, nm, sx]) => { const g = new Function('return ' + fn)();
         const src2 = sx || (EXAMPLES.find(p => p.name === nm) || { make: () => null }).make(); if (!src2) return { err: '示例不存在' };
         return g(src2); }, [pageGates.toString(), it.preset || '', src]);
