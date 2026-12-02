@@ -199,6 +199,8 @@ const CORE = [
   /* v70.7 版面①（docs/plan-2026-11-foundation.md §3.5）版面组 A tv_v707font——SMuFL 力度 / 连音数字 / 指法字形 · 字体无关 · 内嵌字体子集 6 面 ≤60 KB ·
      导出内联 @font-face · 导出 PNG 与屏显文字度量一致；单跑约 15 秒 */
   'tv_v707font',
+  /* v70.7 版面①确定性（方案 §3.5）：版面组 B tv_v707four——四处一致矩阵（新外壳 / 旧外壳 / 离屏 / 打印的断行与页数；固定版宽谱跨外壳跨视口同一版面）；单跑约 1 分钟 */
+  'tv_v707four',
 ];
 const suites = process.argv.slice(2).length ? process.argv.slice(2) : CORE;
 /* v68.2 收尾 ENG-7：个别套件单独放宽超时（只防挂死，不放宽断言）。tv_newpanel 44 项（v68.2 迁移后新外壳 + 旧外壳两段：T4 / T16 / T19 / T22 / T28 / T37 各跑两遍）

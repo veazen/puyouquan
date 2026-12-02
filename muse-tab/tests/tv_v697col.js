@@ -20,7 +20,7 @@
        L2 曲库 10 首编辑器页数都不多于 v69.6（e8dc1c8）。
    B   B 组（横向与符号细节）专段：B1 本组类别逐类 0 处 · B2 符杠组符干 ≥2.75（M11 打开）· B3 连音 / 小节号 / 段号与墨迹净空 ≥1.5px ·
        B4 纯简谱 / 六线谱样本离屏谱面与 v69.6 逐字节相同 · B5 几何口径（符干长度、二度错位量、段号「1.」右对齐，简谱段号不变）。
-   W   v70.4 版面组量尺（基石方案 §3.2 F，只报告）：W1 普查加跑编辑器版宽 870 与 840 并列 · W2 曲库 10 首总页数 / 系统数 / 排满率（CI 日志追踪）· W3 版宽 ±3% 稳定性。
+   W   v70.4 版面组量尺（基石方案 §3.2 F）：W1 普查加跑编辑器版宽 870 与 840 并列 · W2 曲库 10 首总页数 / 系统数 / 排满率（CI 日志追踪）· W3 版宽 ±3% 稳定性（v70.7 起是门：W0 / W3a/b / W3c）。
        同版 G 段：C17（圆滑线穿中间音）计入普查、只降不升（≤ C17_MAX＝218）；新类别 C20「震音 × 墨迹」（B 组）随 G / B1 断言 0 处。
    env：MUSETAB_URL 被测页（缺省 ../index.html）· V697_REF 基线页（文件或 file:// URL；缺省 git show e8dc1c8，Z1 / B4 用）· ONLY=Z,Z1,G,S,A,B,E,W 只跑部分。 */
 const { chromium } = require('playwright');
@@ -40,7 +40,8 @@ let pass = 0, total = 0; const fails = [];
 const T = (ok, name, d) => { total++; if (ok) pass++; else fails.push(name.split(' ')[0]); console.log((ok ? '✅' : '❌') + ' ' + name + (d ? '：' + d : '')); };
 const J = x => JSON.stringify(x);
 const SWAN = 'lib-os-lc5100543';
-const C17_MAX = 218;   /* v70.4 C17（圆滑线穿中间音）只降不升的阈值＝v70.3 计数（840 版宽）；降了就把这里改小 */
+const C17_MAX = 210;   /* v70.4 C17（圆滑线穿中间音）只降不升的阈值；v70.7 门改到 870 版宽，取 87e842b 在 870 版宽下的计数 210（840 版宽时是 218）；降了就把这里改小 */
+const GATE_W = 870;   /* v70.7 B 组（基石方案 §3.5 ③）：普查以编辑器固定版宽 870 为门（renderOffscreen pageW） */
 
 const HELP = () => {
   window.SF_PLAYWAIT = false;
@@ -92,11 +93,14 @@ const refUrl = () => {
         T(offs.length === ALL.length && !bad.length, 'Z2 调试标记开 / 关两次排版，抹掉 data-g / data-gq 后逐字节相同（' + ALL.length + ' 份：曲库 ' + LIB.length + ' · 压力 ' + SAMPLES.filter(s => s.kind === 'stress').length + ' · 预设 ' + (ALL.length - SAMPLES.length) + '）', bad.join('、') || ALL.length + ' / ' + ALL.length);
         const offTag = offs.filter(x => /data-g(q)?="/.test(x.off)).map(x => x.name);
         const jpOnly = offs.filter((x, i) => { const s = ALL[i].song; return !(s.voxNotations || []).some(n => n === 'staff' || n === 'bass' || n === 'alto'); });
-        const jpTag = jpOnly.filter(x => /data-g="/.test(x.on)).map(x => x.name);
+        /* v70.7 B 组（§3.5 ⑦，有意迁移）：简谱行、六线谱行也打普查标记——纯简谱 / 六线谱谱面只许出现 GC.MARK ∪ 简谱类别（jnum…）∪ 六线谱类别（tfret / tharm / tstem / tbeam，data-gq 以 T 开头） */
+        const JOK = new Set(GC.MARK.concat(GC.JINK, GC.TINK, ['tie', 'grace', 'trem']));
+        const jpTag = jpOnly.filter(x => { const cs = (x.on.match(/ data-g="([^"]*)"/g) || []).map(t => t.slice(9, -1)), tq = (x.on.match(/ data-g="([^"]*)" data-gq="T/g) || []).map(t => t.slice(9, t.indexOf('"', 9)));
+          return cs.some(c => !JOK.has(c)) || tq.some(c => !GC.TINK.includes(c)); }).map(x => x.name);
         const nonLeaf = offs.filter(x => /<(g|title|svg|tspan)[^>]* data-g="/.test(x.on)).map(x => x.name);
         const nTag = offs.reduce((a, x) => a + ((x.on.match(/ data-g="/g) || []).length), 0);
         T(!offTag.length && !jpTag.length && !nonLeaf.length && nTag > 1000 && jpOnly.length >= 8,
-          'Z3 关标记时谱面无 data-g；开时只标五线谱声部（' + jpOnly.length + ' 份纯简谱 / 六线谱谱面零标记）、只标叶子元素（不标 g / title / tspan）',
+          'Z3 关标记时谱面无 data-g；开时五线谱、简谱、六线谱行都标（v70.7；' + jpOnly.length + ' 份纯简谱 / 六线谱谱面只出现简谱 / 六线谱类别与共用记号类别）、只标叶子元素（不标 g / title / tspan）',
           J({ offTag, jpTag, nonLeaf, nTag }));
       }
       if (want('Z1')) {
@@ -126,7 +130,7 @@ const refUrl = () => {
     let R = null;
     if (want('G') || want('S') || want('B')) {
       const A = await open(b);
-      R = await GC.census(A.pg, SAMPLES, { paperW: 870 });
+      R = await GC.census(A.pg, SAMPLES, { pageW: GATE_W });   /* v70.7 B 组（§3.5 ③）普查的门改到编辑器版宽 870（此前 paperW 870＝版宽 840） */
       allErrs.push(...A.errs); await A.close();
     }
     if (want('G') && R) {
@@ -135,7 +139,8 @@ const refUrl = () => {
         const cats = g.cats && Object.keys(g.cats).length ? '｜' + Object.entries(g.cats).sort((p, q) => q[1] - p[1]).map(([k, v]) => k + ' ' + v).join(' · ') : '';
         const ex = g.ex && g.ex.length ? '｜例：' + g.ex.slice(0, 2).join(' ／ ') : '';
         /* later 组（本版不修：圆滑线避让要等 T3 独立圆滑线字段）与参考度量只打印，不断言——A / B 两组修完后本套件应全绿。
-           v70.4（基石方案 §3.2 F / E-1）C17 计入普查、只降不升：阈值取 v70.3 的计数 218（840 版宽，全部样本），独立圆滑线（v71.0）之后归零 */
+           v70.4（基石方案 §3.2 F / E-1）C17 计入普查、只降不升：阈值取 v70.3 的计数 218（840 版宽，全部样本），独立圆滑线（v71.0）之后归零；v70.7 门改到 870 版宽（C17_MAX） */
+        if (g.grp === 'J') return;   /* v70.7 简谱行各类在 J 段（opt.jp）单独统计 */
         if (g.id === 'C17') { T(g.n <= C17_MAX, 'C17 [later] ' + g.what + '：只降不升（≤' + C17_MAX + '）', g.n + ' 处' + cats + ex); return; }
         if (g.info || g.grp === 'later') { console.log('ℹ️ ' + g.id + ' [' + g.grp + '] ' + g.what + '：' + g.n + ' 处（不断言）' + cats + ex); return; }
         T(g.n === 0, g.id + ' [' + g.grp + '] ' + g.what + '：全部样本 0 处', g.n + ' 处' + cats + ex);
@@ -162,7 +167,7 @@ const refUrl = () => {
        A6 只在真的相撞时才挪：关掉避让（window.__pyqAvOff）排出的谱面若 A 组 0 处、净空足，开避让后逐字节相同（全部样本里逐份比）。 */
     if (want('A')) {
       const A = await open(b);
-      const AR = R || await GC.census(A.pg, SAMPLES, { paperW: 870 });
+      const AR = R || await GC.census(A.pg, SAMPLES, { pageW: GATE_W });
       await GC.inject(A.pg);
       const G = GC.groupCounts(AR);
       const aIds = ['C01', 'C02', 'C03', 'C04', 'C05', 'C06', 'C07', 'C19', 'M5'];
@@ -330,9 +335,10 @@ const refUrl = () => {
             const y1 = +st.getAttribute('y1'), y2 = +st.getAttribute('y2'), up = y2 < y1, hy = hd.map(h => h[1]);
             return +((up ? Math.min(...hy) - y2 : y2 - Math.max(...hy)) / 7.5).toFixed(2); };
           const hx = q('head', '0:0:3').map(tr).map(h => h[0]).sort((a, b) => a - b);
-          const vs = [...svg.querySelectorAll('[data-g="verse"]')].map(el => ({ t: el.textContent, x: +el.getAttribute('x'), a: el.getAttribute('text-anchor'), y: +el.getAttribute('y') }));
+          /* v70.7（有意迁移）：简谱行也打普查标记——五线谱段号取声部 0（data-gq 0:…），简谱段号取声部 1 的 verse（此前按「没有 data-g 的段号」取） */
+          const vs = [...svg.querySelectorAll('[data-g="verse"]')].filter(el => /^0:/.test(el.getAttribute('data-gq') || '')).map(el => ({ t: el.textContent, x: +el.getAttribute('x'), a: el.getAttribute('text-anchor'), y: +el.getAttribute('y') }));
           const ly0 = [...svg.querySelectorAll('[data-g="lyr"][data-gq="0:0:0"]')].map(el => { const b = el.getBBox(); return { x0: b.x, y: +el.getAttribute('y') }; });
-          const jpV = [...svg.querySelectorAll('text[data-lyrsel]')].filter(el => !el.hasAttribute('data-g')).map(el => el.textContent);
+          const jpV = [...svg.querySelectorAll('[data-g="verse"]')].filter(el => /^1:/.test(el.getAttribute('data-gq') || '')).map(el => el.textContent);
           svg.remove();
           return { up4: stemLen('0:0:0'), dn8: stemLen('0:0:1'), dx: hx.length === 2 ? +(hx[1] - hx[0]).toFixed(2) : null, hw: +(smw('noteheadHalf') * 7.5).toFixed(2), vs, ly0, jpV };
         });
@@ -435,38 +441,99 @@ const refUrl = () => {
     /* ================= W 版面组量尺（v70.4 基石方案 §3.2 F：只改测试和报告，不改谱面；v70.7 起以 870 为门） =================
        W1 碰撞普查加跑编辑器版宽 870（离屏 paperW 900 → 版宽 870），与 840（paperW 870，G 段的门）并列报告——不设门；
        W2 曲库 10 首（lib-os-*）在编辑器版宽 870 下的总页数、系统数、单小节系统数、非末页排满率（每页最后一个系统底到页内容区顶 ÷ 内容区高，内容区＝页高减上 44 下 22）——打进 CI 日志追踪；
-       W3 版宽 ±3%（844 / 870 / 896）稳定性报告：逐首页数、系统数与变化量，标出超过 §1.1 口径（页数变化 >1 或系统数变化 >10%）的——不设门。 */
+       W3 版宽 ±3%（844 / 870 / 896）稳定性：逐首页数、系统数与变化量，标出超过 §1.1 口径（页数变化 >1 或系统数变化 >10%）的——v70.7 起设门（W3a/b/c，见下）；
+       W0 pageW 870 排出的版宽恰是 870。 */
+    /* ================= J 普查扩面（v70.7 B 组，基石方案 §3.5 ⑦：geomTag 扩到简谱行，对照谱 Ped. / 8vb 纳入避让；先报告，已修的进门） =================
+       样本：标准样本（曲库 / 压力 / 预设）＋曲库 10 首切到简谱＋对照谱压力小样 2 份（GC.jpStressSamples，五线谱＋谱表下简谱行、低音加线、每小节踏板、8vb）。
+       J0 简谱行打上了标记（jnum / jmark / jdash / jbeam 都出现）；J1 / J2 / J4 只报告（各类计数与例子，见 geom_census J 组）；
+       J3 对照谱谱表下 Ped. / 8vb × 简谱墨迹：普查 0 处、净空 ≥1.5（贴近 0）；J3b 同一判据不靠标记（DOM 几何：Ped. / 8vb 元素框外扩 1.5 × 单个数字的 <text> 字墨框）——修前 87e842b 上红。 */
+    if (want('J')) {
+      const A = await open(b);
+      const toJp = s => { const c = JSON.parse(JSON.stringify(s)); c.voxNotations = (c.voxNotations || []).map(() => null); delete c.voxDual; delete c.voxClefOct; return c; };
+      const JS = GC.jpStressSamples();
+      const SJ = SAMPLES.concat(LIB.filter(s => /^lib-os-/.test(s.id)).map(s => ({ name: s.name.replace(/（.*/, '') + '（切简谱）', song: toJp(s.song), kind: 'libjp' })), JS);
+      let RJ = null; try { RJ = await GC.census(A.pg, SJ, { pageW: GATE_W, jp: true }); } catch (e) { T(false, 'J 普查运行失败', String(e.message || e).slice(0, 300)); }
+      if (RJ) {
+        const G = GC.groupCounts(RJ), JS3 = RJ.per.filter(p => /^压力·对照谱/.test(p.name));
+        const nT = await EV(A.pg, L => L.map(s => { const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); document.body.appendChild(svg); window.__pyqGeom = true;
+          try { renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(s))), target: svg, pageW: 870, paperW: 900, crop: true }); } finally { window.__pyqGeom = false; }
+          const n = k => svg.querySelectorAll('[data-g="' + k + '"]').length, o = { jnum: n('jnum'), jmark: n('jmark'), jdash: n('jdash'), jbeam: n('jbeam') }; svg.remove(); return o; }), SJ.filter(s => s.kind === 'libjp').map(s => s.song));
+        const tot = Array.isArray(nT) ? nT.reduce((a, o) => { for (const k in o) a[k] = (a[k] || 0) + o[k]; return a; }, {}) : {};
+        const tT = await EV(A.pg, L => L.reduce((o, s) => { const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); document.body.appendChild(svg); window.__pyqGeom = true;
+          try { renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(s))), target: svg, pageW: 870, paperW: 900, crop: true }); } finally { window.__pyqGeom = false; }
+          ['tfret', 'tharm', 'tstem', 'tbeam'].forEach(k => { o[k] = (o[k] || 0) + svg.querySelectorAll('[data-g="' + k + '"][data-gq^="T"]').length; }); svg.remove(); return o; }, {}), SJ.filter(s => (s.song.tabVoices || []).length).map(s => s.song));
+        T(tot.jnum > 500 && tot.jmark > 50 && tot.jdash > 10 && tot.jbeam > 50 && tT && tT.tfret > 100 && tT.tstem > 50 && tT.tbeam > 20,
+          'J0 简谱行 / 六线谱行打上普查标记（曲库 10 首切简谱：数字 / 八度点·附点 / 增时线 / 成组减时线；带六线谱的样本：品位 / 符干 / 符杠）', J({ jp: tot, tab: tT }));
+        ['J1', 'J2', 'J4', 'T1', 'T2', 'T3'].forEach(k => { const g = G[k]; console.log('ℹ️ ' + k + ' [J，先报告] ' + g.what + '：' + g.n + ' 处' + (g.n ? '｜' + Object.entries(g.cats).sort((p, q) => q[1] - p[1]).slice(0, 8).map(([c, v]) => c + ' ' + v).join(' · ') + '｜例：' + g.ex.slice(0, 3).join(' ／ ') : '')); });
+        const nearJ3 = []; RJ.per.forEach(p => p.near.forEach(x => { const c = x.cat.replace(/^J\//, '').split('×'); if (['ped', 'ott'].includes(c[0]) && GC.JINK.includes(c[1])) nearJ3.push(p.name + ' 第' + x.m + '小节 ' + x.cat); }));
+        const pd = JS3.map(p => p.nItems);
+        T(G.J3.n === 0 && !nearJ3.length && JS3.length === 2 && pd.every(n => n > 50), 'J3 对照谱谱表下 Ped. / 8vb × 简谱行（数字 / 八度点 / 减时线…）：' + RJ.per.length + ' 份 0 处、净空 ≥1.5',
+          J({ n: G.J3.n, ex: G.J3.ex.slice(0, 3), near: nearJ3.slice(0, 4), items: pd }));
+      }
+      /* J3b 不靠普查标记的同一判据：Ped. / 8vb（五线谱行一直带 data-g）× 单个数字 <text> 的字墨框（canvas measureText） */
+      const J3b = await EV(A.pg, L => L.map(s => { const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); document.body.appendChild(svg); window.__pyqGeom = true;
+        try { renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(s.song))), target: svg, pageW: 870, paperW: 900, crop: true }); } finally { window.__pyqGeom = false; }
+        const vb = svg.viewBox.baseVal; svg.setAttribute('width', vb.width); svg.setAttribute('height', vb.height);
+        const box = el => { const b = el.getBBox(); return [b.x, b.y, b.x + b.width, b.y + b.height]; };
+        const cv = document.createElement('canvas').getContext('2d');
+        const tb = el => { const cs = getComputedStyle(el), fs = parseFloat(cs.fontSize) || 10; cv.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + (fs * 16) + 'px ' + cs.fontFamily; cv.textAlign = 'center'; cv.textBaseline = 'alphabetic';
+          const m = cv.measureText(el.textContent), x = +el.getAttribute('x'), y = +el.getAttribute('y'), a = cs.textAnchor;
+          const dx = a === 'middle' ? 0 : a === 'end' ? -m.width / 32 : m.width / 32;
+          return [x + dx - m.actualBoundingBoxLeft / 16, y - m.actualBoundingBoxAscent / 16, x + dx + m.actualBoundingBoxRight / 16, y + m.actualBoundingBoxDescent / 16]; };
+        const mk = [...svg.querySelectorAll('[data-g="ped"],[data-g="ott"]')].filter(e => { try { const b = e.getBBox(); return b.width > 0 || b.height > 0; } catch (_) { return false; } }).map(box);
+        const dg = [...svg.querySelectorAll('text')].filter(e => /^[0-7]$/.test((e.textContent || '').trim()) && !e.closest('[data-g="mnum"]') && e.getAttribute('data-g') !== 'mnum' && e.getAttribute('data-g') !== 'fing' && e.getAttribute('data-g') !== 'tup').map(tb);
+        let hit = 0; const P = 1.5;
+        mk.forEach(m => dg.forEach(d => { if (m[0] - P < d[2] && m[2] + P > d[0] && m[1] - P < d[3] && m[3] + P > d[1]) hit++; }));
+        svg.remove(); return { name: s.name, marks: mk.length, digits: dg.length, hit }; }), GC.jpStressSamples().map(s => ({ name: s.name, song: s.song })));
+      T(Array.isArray(J3b) && J3b.every(x => x.marks > 5 && x.digits > 20 && x.hit === 0), 'J3b 对照谱压力小样：Ped. / 8vb 元素框（外扩 1.5）与简谱数字字墨框不相交（DOM 几何，不靠简谱标记；87e842b 上红）', J(J3b));
+      allErrs.push(...A.errs); await A.close();
+    }
+
     if (want('W')) {
       const A = await open(b);
-      const R840 = R || await GC.census(A.pg, SAMPLES, { paperW: 870 }), R870 = await GC.census(A.pg, SAMPLES, { paperW: 900 });
+      const R870 = R || await GC.census(A.pg, SAMPLES, { pageW: GATE_W }), R840 = await GC.census(A.pg, SAMPLES, { pageW: 840 });
       const G1 = GC.groupCounts(R840), G2 = GC.groupCounts(R870);
-      console.log('—— W1 碰撞普查两种版宽并列（' + R870.per.length + ' 份样本；840＝离屏 paperW 870〔G 段的门〕· 870＝编辑器版宽〔paperW 900，只报告〕）');
+      console.log('—— W1 碰撞普查两种版宽并列（' + R870.per.length + ' 份样本；870＝编辑器版宽〔v70.7 起 G 段的门〕· 840＝v70.6 及以前的门〔只报告〕）');
       Object.keys(G1).forEach(k => { const a = G1[k], c = G2[k]; if (!a.n && !c.n) return;
         console.log('   ' + k + ' [' + a.grp + '] 840：' + a.n + ' · 870：' + c.n + (c.cats && Object.keys(c.cats).length ? '（870：' + Object.entries(c.cats).sort((p, q) => q[1] - p[1]).map(([x, v]) => x + ' ' + v).join(' · ') + '）' : '') + (c.ex && c.ex.length && c.n ? '  例：' + c.ex.slice(0, 2).join(' ／ ') : '')); });
       console.log('   其余各类两种版宽都是 0（' + Object.keys(G1).filter(k => !G1[k].n && !G2[k].n).join(' ') + '）');
       const LIBO = LIB.filter(s => /^lib-os-/.test(s.id));
-      const PWS = [874, 900, 926];   /* 版宽 844 / 870 / 896 */
-      const ST = await EV(A.pg, ([L, pws]) => L.map(s => { const o = {};
+      const PWS = [844, 870, 896];   /* v70.7 起直接给版宽（renderOffscreen pageW；此前 paperW 874 / 900 / 926） */
+      const stat = sq => EV(A.pg, ([L, pws, sq]) => { const pg0 = typeof PG_SQZ === 'undefined' ? null : PG_SQZ; if (pg0 != null) PG_SQZ = sq; try { return L.map(s => { const o = {};
         pws.forEach(pw => { const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); document.body.appendChild(svg);
-          let r = null; try { r = renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(s.song))), target: svg, paperW: pw, crop: true }); } finally { svg.remove(); }
+          let r = null; try { r = renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(s.song))), target: svg, pageW: pw, paperW: pw + 30, crop: true }); } finally { svg.remove(); }   /* paperW＝同一版宽的旧口径（只为在修前版本上对拍；新版 pageW 优先） */
           const g = r.geo || {}, PT = 44, PB = 22, fills = [];
           for (let pg = 0; pg < r.pages - 1; pg++) { const ys = (r.sysGeo || []).filter((_, i) => r.sysPg[i] === pg).map(x => x.y1); if (!ys.length) continue;
             const top = pg * (g.pgH + g.gap); fills.push((Math.max(...ys) - top - PT) / (g.pgH - PT - PB)); }
-          o[pw] = { w: r.w, pages: r.pages, sys: r.systems, one: (r.sysMea || []).filter(m => m[0] === m[1]).length, fills }; });
-        return { name: s.name, o }; }), [LIBO, PWS]);
+          o[pw] = { w: r.w, pageW: r.pageW, pages: r.pages, sys: r.systems, one: (r.sysMea || []).filter(m => m[0] === m[1]).length, fills }; });
+        return { name: s.name, o }; }); } finally { if (pg0 != null) PG_SQZ = pg0; } }, [LIBO, PWS, sq]);
+      const ST = await stat(0);
       if (!Array.isArray(ST)) T(false, 'W2 版面统计运行失败', J(ST));
       else {
         const f2 = v => v.toFixed(2), mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN;
-        const E = ST.map(x => x.o[900]), allF = [].concat(...E.map(e => e.fills));
+        const E = ST.map(x => x.o[870]), allF = [].concat(...E.map(e => e.fills));
         console.log('—— W2 曲库 10 首 · 编辑器版宽 ' + (E[0] && E[0].w) + '：总页数 ' + E.reduce((a, e) => a + e.pages, 0) + '、系统数 ' + E.reduce((a, e) => a + e.sys, 0) + '、单小节系统 ' + E.reduce((a, e) => a + e.one, 0)
           + '、非末页排满率 ' + (allF.length ? f2(Math.min(...allF)) + '–' + f2(Math.max(...allF)) + '（均值 ' + f2(mean(allF)) + '）' : '—'));
         ST.forEach((x, i) => { const e = E[i]; console.log('   ' + x.name.replace(/（.*/, '').padEnd(6, '　') + ' ' + e.pages + ' 页 · ' + e.sys + ' 系统（单小节 ' + e.one + '）· 非末页排满率 ' + (e.fills.length ? e.fills.map(f2).join(' ') : '—')); });
-        const flag = [];
-        console.log('—— W3 版宽 ±3% 稳定性（844 / 870 / 896，不设门；§1.1 口径：页数变化 ≤1、系统数变化 ≤10%）');
-        ST.forEach(x => { const [a, m, c] = PWS.map(pw => x.o[pw]), dp = Math.max(Math.abs(a.pages - m.pages), Math.abs(c.pages - m.pages)), ds = Math.max(Math.abs(a.sys - m.sys), Math.abs(c.sys - m.sys)) / m.sys;
-          const bad = dp > 1 || ds > 0.1; if (bad) flag.push(x.name.replace(/（.*/, ''));
-          console.log('   ' + (bad ? '✗ ' : '· ') + x.name.replace(/（.*/, '').padEnd(6, '　') + ' 页 ' + a.pages + ' / ' + m.pages + ' / ' + c.pages + ' · 系统 ' + a.sys + ' / ' + m.sys + ' / ' + c.sys + '（最大变化 页 ' + dp + '、系统 ' + Math.round(ds * 100) + '%）'); });
+        T(E.every(e => e.pageW === 870 && e.w === 870), 'W0 pageW 870 离屏排出的版宽就是 870（§3.5 ③ paperW 语义统一）', E.map(e => e.pageW + '/' + e.w).join(' '));
+        /* W3 版宽 ±3% 稳定性（v70.7 起是门）：§1.1 口径＝页数变化 ≤1、系统数变化 ≤10%。
+           根因与修法见 index.html「v70.7 B 组（基石方案 §3.5 ④）版宽断崖」：圣母颂（轻压上限 2% → 6%）修到口径内；侏儒 / 天鹅之歌的页数断崖是「行高固定像素、页高随版宽同比」
+           的离散结果，固定像素的容差只能平移断崖（实测 PG_SQZ），留给 v70.9 竖向排版；6–8 个系统的短曲差 1 行即超 10%。
+           门：W3a 已在口径内的曲目不许退出口径；W3b 不在口径内的只降不升（页数 / 系统数最大变化不超过 W3_CAP，降了就把这里改小）；W3c 圣母颂在口径内（修前系统数 14%）。 */
+        const W3_CAP = { '夏威夷骊歌': [1, 1], '侏儒': [5, 5], '铁匠': [1, 1], '土拨鼠': [1, 1], '天鹅之歌': [4, 2] };
+        const flag = [], bad = [], rows3 = {};
+        console.log('—— W3 版宽 ±3% 稳定性（844 / 870 / 896；§1.1 口径：页数变化 ≤1、系统数变化 ≤10%）');
+        ST.forEach(x => { const [a, m, c] = PWS.map(pw => x.o[pw]), dp = Math.max(Math.abs(a.pages - m.pages), Math.abs(c.pages - m.pages)), dn = Math.max(Math.abs(a.sys - m.sys), Math.abs(c.sys - m.sys)), ds = dn / m.sys;
+          const nm = x.name.replace(/（.*/, ''), out = dp > 1 || ds > 0.1; rows3[nm] = { dp, dn, ds: +ds.toFixed(3) }; if (out) flag.push(nm);
+          const cap = W3_CAP[nm]; if (out && !(cap && dp <= cap[0] && dn <= cap[1])) bad.push(nm + ' 页 ' + dp + ' / 系统 ' + dn + (cap ? '（上限 ' + cap.join(' / ') + '）' : '（不在名单，应在口径内）'));
+          console.log('   ' + (out ? '✗ ' : '· ') + nm.padEnd(6, '　') + ' 页 ' + a.pages + ' / ' + m.pages + ' / ' + c.pages + ' · 系统 ' + a.sys + ' / ' + m.sys + ' / ' + c.sys + '（最大变化 页 ' + dp + '、系统 ' + Math.round(ds * 100) + '%）'); });
         console.log('   超出口径：' + (flag.length ? flag.length + ' 首（' + flag.join('、') + '）' : '无'));
+        T(!bad.length && ST.length === 10, 'W3a/b 版宽 ±3%：口径内的 ' + (10 - flag.length) + ' 首保持在口径内，超出口径的 ' + flag.length + ' 首只降不升（W3_CAP）', bad.join('；') || flag.map(n => n + ' 页' + rows3[n].dp + '/系统' + rows3[n].dn).join('、'));
+        T(!!rows3['圣母颂'] && rows3['圣母颂'].ds <= 0.1 && rows3['圣母颂'].dp <= 1, 'W3c 圣母颂版宽 ±3% 系统数变化 ≤10%、页数变化 ≤1（v70.7 轻压上限 6%；修前 844 下 16 行 / 8 页）', J(rows3['圣母颂']));
+        /* 参考（不断言）：行间留白可压（PG_SQZ＝1）打开时的同一张表——v70.9 竖向排版定案用 */
+        const SQ = await stat(1);
+        if (Array.isArray(SQ)) console.log('ℹ️ W3 参考 PG_SQZ=1（行间留白可压，缺省关）：' + SQ.map(x => x.name.replace(/（.*/, '') + ' ' + PWS.map(pw => x.o[pw].pages).join('/') + '页').join('；')
+          + '｜870 总页数 ' + SQ.reduce((a, x) => a + x.o[870].pages, 0));
       }
       allErrs.push(...A.errs); await A.close();
     }

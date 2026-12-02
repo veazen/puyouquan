@@ -11,7 +11,7 @@
       同一首谱（新建谱去掉 fixed 另开一页签＝导入 / 存量口径，同一窗口、左栏状态对齐）每行小节数 ≤ 导入口径
       （参考输出另列「默认面板状态下各自断行」：1280–1440 新建谱左栏按 D7 收起、导入谱左栏停靠，两边纸宽不同，不直接比每行小节）
    D3 D7：1366 / 1440 新建谱左栏自动收起一次、显示比例 ≥ FIT_DOCK（0.9）；用户再打开左栏＝浮层（body.paper-tight），谱面不被挤窄、末小节线不被裁；
-      再收再开不会二次自动收起；1536 / 1600 / 1920 不收起且停靠显示 ≥0.9；导入谱（非固定版宽）在 1366 / 1440 不触发收起
+      再收再开不会二次自动收起；1536 / 1600 / 1920 不收起且停靠显示 ≥0.9；导入谱（v70.7 起写固定版宽，§3.5 ⑤）在 1366 / 1440 同新建谱收起一次（此前非固定版宽、不触发）
       （D2 的 vocal 窗口顺带做 D3 的真实点击：左轨「小节」页签开 → 收 → 开）
    D4 打印：固定版宽谱在 1280 窗口 beforeprint 时 PAGE_W＝870（＝FIXED_A4）、断行与 1920 屏幕相同、打印期间不挂 fixwide；afterprint 后回屏幕显示
    D5 手机 390：仍走窄屏重排（不挂 fixwide、PAGE_W＜FIXED_A4、谱面不超屏、无横溢，固定版宽与否 #score 逐字节相同）；观看页 1920（不挂 fixwide、#paper≤900、
@@ -200,7 +200,8 @@ const FILL = ([sc, MEL]) => {
     const bad = [], seen = [], info = [];
     const mx = a => Math.max(...a);
     for (const [w] of VPS) { const I = res[w].imp;
-      if (I.fixed || I.n !== NB || I.dig < 16.5) bad.push(`${w} 真实导入异常 ${JSON.stringify({ fixed: I.fixed, n: I.n, dig: I.dig, title: I.title })}`);
+      /* v70.7 B 组（基石方案 §3.5 ⑤，有意迁移）：新导入的 MIDI / MusicXML 写 layout.fixed（D-09 沿用到导入）——此前断言导入谱不是固定版宽 */
+      if (!I.fixed || I.n !== NB || I.dig < 16.5) bad.push(`${w} 真实导入异常 ${JSON.stringify({ fixed: I.fixed, n: I.n, dig: I.dig, title: I.title })}`);
       for (const sc of SC) { const { A, A2, B } = res[w][sc];
         if (!A.panel || !A.fixed || A.n !== NB || A.docs < 1) { bad.push(`${w} ${sc} 深链新建异常 ${JSON.stringify({ panel: A.panel, fixed: A.fixed, n: A.n })}`); continue; }
         if (A.digFs !== 17 || B.digFs !== 17 || I.digFs !== 17) bad.push(`${w} ${sc} 简谱数字刻版字号不是 17（${A.digFs}/${B.digFs}/${I.digFs}）`);
@@ -228,14 +229,15 @@ const FILL = ([sc, MEL]) => {
       if (!g2 || !g2.flyH) bad.push(`${w} 再收 ${JSON.stringify(g2 && { flyH: g2.flyH })}`);
       if (!g3 || !(!g3.flyH && g3.tight && g3.svgW >= g0.svgW - 2)) bad.push(`${w} 再开（不应二次自动收起）${JSON.stringify(g3 && { flyH: g3.flyH, tight: g3.tight, w: g3.svgW })}`);
       const I = res[w] && res[w].imp;
-      if (!I || I.flyH || I.tight || I.auto) bad.push(`${w} 导入谱触发了收起 ${JSON.stringify(I && { flyH: I.flyH, tight: I.tight, auto: I.auto })}`);
+      /* v70.7 B 组（§3.5 ⑤，有意迁移）：导入谱写了固定版宽，与新建谱同一口径——1366 / 1440 同样自动收起左栏一次（此前导入谱非固定版宽、不触发） */
+      if (!I || !I.fixed || !I.flyH || I.tight || I.auto !== true) bad.push(`${w} 导入谱（v70.7 起固定版宽）没有像新建谱一样收起 ${JSON.stringify(I && { fixed: I.fixed, flyH: I.flyH, tight: I.tight, auto: I.auto })}`);
       seen.push(`${w}:收起 k${g0.k}→浮层 ${g1 && g1.svgW}/${g0.svgW}`);
     }
     for (const w of [1536, 1600, 1920]) { const x = d3[w]; const g0 = x && x.g0;
       if (!g0 || !(!g0.flyH && !g0.tight && g0.auto === false && g0.k >= DOCK && g0.clipped === 0)) bad.push(`${w} 不应收起 ${JSON.stringify(g0 && { flyH: g0.flyH, auto: g0.auto, k: g0.k })}`);
       else seen.push(`${w}:停靠 k${g0.k}`);
     }
-    T(bad.length === 0, `D3 D7：1366 / 1440 新建谱左栏自动收起一次、显示 ≥${DOCK}；再打开＝浮层不挤窄谱面、不二次收起；1536 / 1600 / 1920 停靠不收起且 ≥${DOCK}；导入谱不触发`,
+    T(bad.length === 0, `D3 D7：1366 / 1440 新建谱左栏自动收起一次、显示 ≥${DOCK}；再打开＝浮层不挤窄谱面、不二次收起；1536 / 1600 / 1920 停靠不收起且 ≥${DOCK}；导入谱（v70.7 起固定版宽）同新建谱收起`,
       bad.join(' | ') || seen.join(' ; '));
   });
 
@@ -442,7 +444,7 @@ const FILL = ([sc, MEL]) => {
     await Promise.all([0, 1].map(async () => { while (queue.length) await runVp(queue.shift()); }));
     const bad = [], seen = [], mx = a => Math.max(...a);
     for (const [w] of FVP) { const I = fr[w].imp;
-      if (!I.flow || I.fixed || I.n !== NB || I.dig < 16.5 || I.digFs !== 17) bad.push(`${w} 真实导入异常 ${JSON.stringify({ flow: I.flow, fixed: I.fixed, n: I.n, dig: I.dig, fs: I.digFs, title: I.title })}`);
+      if (!I.flow || !I.fixed || I.n !== NB || I.dig < 16.5 || I.digFs !== 17) bad.push(`${w} 真实导入异常 ${JSON.stringify({ flow: I.flow, fixed: I.fixed, n: I.n, dig: I.dig, fs: I.digFs, title: I.title })}`);
       for (const sc of FSCW(w)) { const { A, A2 } = fr[w][sc];
         if (!A.flow || !A.panel || !A.fixed || A.n !== NB) { bad.push(`${w} ${sc} 深链新建异常 ${JSON.stringify({ flow: A.flow, panel: A.panel, fixed: A.fixed, n: A.n })}`); continue; }
         if (A.digFs !== 17) bad.push(`${w} ${sc} 简谱数字刻版字号不是 17（${A.digFs}）`);
