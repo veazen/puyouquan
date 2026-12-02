@@ -36,12 +36,13 @@ LAT1 = R(0xA0, 0xFF)                       # Latin-1 补充：西文歌词的重
 LAT1L = R(0xC0, 0xFF)                      # 只要 Latin-1 字母（À–ÿ，含 × ÷ 两个符号）：粗体 / 斜体面省地方
 PUNC = '–—‘’“”…•′″'   # – — ‘ ’ “ ” … • ′ ″
 MUS = '♭♮♯'                 # ♭ ♮ ♯（简谱变化音、1=♭B）
+LATX = 'āēīōūĀĒĪŌŪʻʼ'          # v70.7 集成补：长音符元音与夏威夷语 ʻokina（曲库《夏威夷骊歌（Aloha ʻOe）》标题 / 歌词；不补则回落系统字体，本机与 CI 字宽不同）
 NUMSET = '0123456789 =+-/.,:()#' + 'ABCDEFGabcdefg' + '–—' + MUS
 
 FACES = [
     # (family, weight, style, 源文件, 字符集, 说明)
-    ('PQ Sans', 400, 'normal', 'DejaVuSans.ttf', ASCII + LAT1 + PUNC + MUS, '简谱数字 / 变化音、歌词、和弦名、页头'),
-    ('PQ Sans', 700, 'normal', 'DejaVuSans-Bold.ttf', ASCII + LAT1L + PUNC + MUS, '标题、排练号、粗体标注'),
+    ('PQ Sans', 400, 'normal', 'DejaVuSans.ttf', ASCII + LAT1 + PUNC + MUS + LATX, '简谱数字 / 变化音、歌词、和弦名、页头'),
+    ('PQ Sans', 700, 'normal', 'DejaVuSans-Bold.ttf', ASCII + LAT1L + PUNC + MUS + LATX, '标题、排练号、粗体标注'),
     ('PQ Num', 400, 'normal', 'DejaVuSerif.ttf', NUMSET, '1=X、拍号、页码'),
     ('PQ Num', 700, 'normal', 'DejaVuSerif-Bold.ttf', NUMSET, 'TAB / 简谱曲中拍号'),
     ('PQ Serif', 400, 'italic', 'LiberationSerif-Italic.ttf', ASCII, 'rit. / accel. 等常规斜体'),
