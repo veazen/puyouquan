@@ -102,6 +102,22 @@ cat /var/lib/puyouquan/backup-status.json     # offsite.encrypted 应为 true，
 
 前提：异地备份 `BACKUP_S3_*` 已配置（`api/s3.js` 文件头有各项说明；建议子账号、只授权该桶 `pyq-db/` 前缀读写删，并在对象存储侧开版本保留或对象锁）。未配置时后台显示「异地备份未配置」。
 
+### 3.2a 启用加密后：清理异地历史明文对象（v70.7 审核修补）
+
+启用公钥后，脚本只删「当天」的明文旧对象（同一天只留一份）；**此前各天的明文 `pyq-日期.db` 仍留在桶里**，要等 30 份轮换才会挤掉，开了版本保留的桶里还会留着历史版本。按下面一次性清掉（不涉及任何密钥值，凭据照旧从 api.env 读）：
+
+1. 先确认加密链路可用：`backup-status.json` 的 `offsite.encrypted` 为 `true`，且按 §5 用离线私钥对**最新一份 `.db.enc`** 做过一次恢复演练、`integrity_check=ok`（没演练通过前不要删明文——明文是此时唯一能直接恢复的异地副本）。
+2. 列出要删的明文对象（只读，先看清单）：
+   ```bash
+   sudo -u pyq bash -c 'set -a; . /etc/puyouquan/api.env; cd /opt/puyouquan/api; /opt/node/bin/node -e "const S3=require(\"./s3\"),c=S3.cfgFromEnv();S3.listKeys(c,c.prefix).then(k=>console.log(k.filter(x=>/pyq-\d{4}-\d{2}-\d{2}\.db$/.test(x)).join(\"\n\")))"'
+   ```
+3. 核对清单只含 `pyq-日期.db`（不带 `.enc`）后删除：
+   ```bash
+   sudo -u pyq bash -c 'set -a; . /etc/puyouquan/api.env; cd /opt/puyouquan/api; /opt/node/bin/node -e "const S3=require(\"./s3\"),c=S3.cfgFromEnv();S3.listKeys(c,c.prefix).then(async k=>{for(const x of k.filter(x=>/pyq-\d{4}-\d{2}-\d{2}\.db$/.test(x))){await S3.deleteObject(c,x);console.log(\"已删\",x)}})"'
+   ```
+4. 桶开了**版本保留 / 对象锁**时，上面的删除只是加了删除标记，历史明文版本仍在：到对象存储控制台对 `pyq-db/` 前缀筛「历史版本」，删除 `.db`（非 `.enc`）的历史版本；或加一条生命周期规则「历史版本 N 天后删除」（N 不小于对象锁期限）。对象锁未到期的版本删不掉，到期后再删。
+5. 再列一次（第 2 步命令）应为空；`.db.enc` 份数不变。登记备查：`node admin.js drill other ok 0 清理异地历史明文`（写 cli:drill 审计）。
+
 ### 3.3 换钥
 
 重新按 3.1 生成，替换 `/etc/puyouquan/backup_pub.pem` 并重启。旧私钥要继续保管到用它加密的最后一份异地副本过了保留期（默认 30 天）。
@@ -170,3 +186,4 @@ sudo -u pyq /opt/node/bin/node admin.js logs 20                   # 审计里能
 | 6 | 发版前快照 | `ls -l /var/backups/puyouquan/predeploy/` | 有本次发版的快照 |
 | 7 | 部署记录 | `cat /var/lib/puyouquan/deploy-info.json` | 最后一条是本次 commit |
 | 8 | 演练登记 | §5 | 系统状态不再提示「还没有恢复演练记录」 |
+| 9 | 异地无历史明文 | §3.2a 第 2 步 | 启用加密并演练通过后，清单为空（开版本保留的桶另查历史版本） |
