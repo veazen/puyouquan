@@ -124,6 +124,21 @@ curl -s 127.0.0.1:3127/api/pub/cats | head -c 300; echo
   - 抽一首已发布谱：`curl -s 127.0.0.1:3199/api/pub/scores/<id>` 与 3127 端口同一 id 的 `data` 逐字节相同（`diff <(curl …3199…) <(curl …3127…)`）。
 - **回滚**：`kill %1`；已不在当前 shell 时用 `sudo ss -ltnp | grep 3199` 找到进程号再 `sudo kill <进程号>`。线上 3127 不受影响。
 
+## 5b. （配置异地备份后）异地加密副本解密演练
+
+平台方案期 0 起，配了备份公钥（`BACKUP_PUBKEY_FILE`，见 `docs/runbook-admin-p0.md` §3）的异地副本是 `pyq-日期.db.enc`，只有离线私钥能解。两种做法任选：
+
+- **A（推荐，私钥不碰服务器）**：从对象存储控制台把最新的 `.db.enc` 下载到持有私钥的本机，在仓库目录执行
+  `PYQ_BACKUP_KEY_PASS='<私钥口令>' node api/backup-crypt.js decrypt pyq-日期.db.enc /tmp/drill.db --key pyq-backup-priv.pem`，
+  再按本文 §3 对 `/tmp/drill.db` 做 `PRAGMA integrity_check` 与行数核对。
+- **B（服务器上）**：私钥临时拷到 `/tmp/k.pem`（`chmod 600`），
+  `sudo -u pyq bash -c 'set -a; . /etc/puyouquan/api.env; PYQ_BACKUP_KEY_PASS=… /opt/node/bin/node /opt/puyouquan/api/db-restore-s3.js --out /tmp/drill.db --key /tmp/k.pem'`，
+  完成后**立即** `shred -u /tmp/k.pem /tmp/drill.db`。
+
+- **检查点**：解密成功（标签校验不过会报错，说明文件被改过或钥匙不对）、`integrity_check` 为 `ok`、行数与线上同量级。
+
+演练完成后在服务器登记：`cd /opt/puyouquan/api && sudo -u pyq /opt/node/bin/node admin.js drill decrypt ok <RTO秒> "<备注>"`（本机快照演练登记为 `drill restore ok …`）。后台系统状态读这张演练表；下表仍照填，供 PROJECT.md 记录。
+
 ## 6. 记 RPO / RTO
 
 - **RPO**＝快照时间到现在的间隔（每日快照 → 最多丢约 24 小时的写入）。

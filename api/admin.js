@@ -21,6 +21,7 @@
      node admin.js reports [n]                      v62.9 最近 n 条未处理举报（默认 50）
      node admin.js seed-fix [--apply] [--force]     v63.3 官方示例谱（小星星/欢乐颂）按仓库新内容修订：默认只列计划；
                                                     --apply 写入并刷新发布快照；只动官方账号、从未被人改过的同名谱（--force 连改过的也覆盖）
+     node admin.js drill <restore|decrypt|other> <ok|fail> [RTO秒] [备注]   期 0 登记一次恢复演练（后台系统状态读它）
      node admin.js scan-xss [--quarantine]          v62.5 扫描全部云端谱面的危险字段（与 PUT 校验同口径）；
                                                     加 --quarantine 把命中的已发布/待审谱打回「驳回」并写明原因（谱主在个人中心可见）
    kind 约定：vip=会员(配额2000) / pack_kaobian=考编内容包 / 其他自定义。
@@ -182,6 +183,20 @@ const cmds = {
     cs.forEach(c => console.log(`兑换码 ${c.code}  user=${String(c.used_by).slice(0, 8)}  兑换 ${fmtTs(c.used_at)}`));
     console.log(`${kind}：已付款订单 ${os.length} 笔（合计 ¥${(os.reduce((a, o) => a + o.amount_fen, 0) / 100).toFixed(2)}），已兑换码 ${cs.length} 个`);
   },
+  /* 平台方案期 0 §4.8：恢复演练登记（后台「系统」与 /api/admin/sys/health 读 ops_drills）。kind＝restore / decrypt / other，result＝ok / fail */
+  drill(kind, result, rto, ...note) {
+    if (!['restore', 'decrypt', 'other'].includes(kind) || !['ok', 'fail'].includes(result)) {
+      console.error('用法：drill <restore|decrypt|other> <ok|fail> [RTO 秒] [备注]'); process.exit(1);
+    }
+    const sec = rto != null && /^\d+$/.test(String(rto)) ? +rto : null;
+    const txt = (sec == null && rto != null ? [rto, ...note] : note).join(' ').slice(0, 500);
+    const id = tx(() => {
+      const r = q.drillAdd.run(now(), 'cli:' + ACTOR, kind, sec, result, txt);
+      cliAudit('cli:drill', String(r.lastInsertRowid), kind + ' ' + result + (sec != null ? ' ' + sec + 's' : '') + (txt ? ' · ' + txt : ''));
+      return r.lastInsertRowid;
+    });
+    console.log(`已登记演练 #${id}：${kind} ${result}${sec != null ? ' RTO ' + sec + ' 秒' : ''}${txt ? ' · ' + txt : ''}`);
+  },
   reserves() { const r = q.reserveCount.all(); if (!r.length) console.log('还没有预约'); r.forEach(x => console.log(`${x.kind}  ${x.n} 人`)); },
   reports(n) {
     q.reportOpen.all(Math.min(500, +n || 50)).forEach(r => console.log(`${fmtTs(r.created_at)}  ${r.score_id}  《${r.title || ''}》  ${r.reason}  ${r.note || ''}  （该谱未处理 ${r.n} 条）`));
@@ -242,7 +257,7 @@ const cmds = {
 };
 
 if (!cmds[cmd]) {
-  console.log('可用命令：user / users / set-role / admins / logs / grant / revoke / gen-codes / codes / orders / stats / sold / reserves / reports / scan-xss（详见文件头注释）');
+  console.log('可用命令：user / users / set-role / admins / logs / grant / revoke / gen-codes / codes / orders / stats / sold / reserves / reports / scan-xss / seed-fix / drill（详见文件头注释）');
   process.exit(cmd ? 1 : 0);
 }
 cmds[cmd](...args);
