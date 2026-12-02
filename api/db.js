@@ -6,7 +6,9 @@ const { DatabaseSync } = require('node:sqlite');
 const crypto = require('node:crypto');
 
 const DB_PATH = process.env.DB_PATH || '/var/lib/puyouquan/pyq.db';
-const db = new DatabaseSync(DB_PATH);
+/* 平台方案期 0（docs/plan-2026-12-admin.md §2.3）：API 与 CLI 两个进程同库写——带 5 秒锁等待，
+   对方持写锁时等锁而不是立刻「database is locked」（busy_timeout） */
+const db = new DatabaseSync(DB_PATH, { timeout: 5000 });
 db.exec('PRAGMA journal_mode=WAL');
 db.exec('PRAGMA foreign_keys=ON');
 
@@ -167,6 +169,54 @@ db.exec(`UPDATE scores SET pub_data = data, pub_title = title, pub_singer = sing
 
 const now = () => Math.floor(Date.now() / 1000);
 const today = () => new Date().toISOString().slice(0, 10);
+
+/* ---------- 平台方案期 0（§5.7 / §6.1 / §6.2）：审计补列、系统账号、预览令牌、演练记录、探针 ----------
+   表只增、列只增（全部可空或带 DEFAULT：旧代码回滚后照样能插入）；迁移幂等（ALTER 失败＝列已存在）。
+   admin_logs 新列：via＝http / cli / sys；actor＝CLI 执行人（SUDO_USER / USER）或定时任务名，HTTP 为空；
+   ok＝1 成功 / 0 被拒（越权、跨站、Content-Type 不对也记）；ip / ua＝后台成员请求来源（UA 截 120 字）。
+   系统账号 sys0000：phone='sys:cli' 不匹配手机号格式→永远登不进来；CLI 与定时任务的审计 admin_id 一律填它，
+   真实执行人记 actor、目标用户记 target（admin_id 是 NOT NULL 外键，CLI 没有「操作人账号」可填）。
+   不用 official0000：那是官方曲库的内容账号，混作操作人会让统计与筛选都错。统计一律剔除这两个账号。 */
+for (const col of ['via TEXT', 'actor TEXT', 'ok INTEGER NOT NULL DEFAULT 1', 'ip TEXT', 'ua TEXT']) {
+  try { db.exec('ALTER TABLE admin_logs ADD COLUMN ' + col); } catch { /* 列已存在 */ }
+}
+const SYS_ID = 'sys0000', SYS_PHONE = 'sys:cli';
+db.exec(`CREATE INDEX IF NOT EXISTS idx_adminlogs_admin ON admin_logs(admin_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_adminlogs_action ON admin_logs(action, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_scores_stupd ON scores(status, updated_at DESC);
+-- 审核预览一次性令牌（§5.2）：库里只存哈希；绑谱 id 与签发人；5 分钟、最多读 3 次；过期行定时清理
+CREATE TABLE IF NOT EXISTS review_tickets(
+  h TEXT PRIMARY KEY, score_id TEXT NOT NULL, user_id TEXT NOT NULL,
+  exp INTEGER NOT NULL, uses INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+-- 恢复演练记录（§4.8）：kind＝restore / decrypt / other；result＝ok / fail；rto_sec＝从开始到可用的秒数
+CREATE TABLE IF NOT EXISTS ops_drills(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, by TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'restore', rto_sec INTEGER, result TEXT NOT NULL DEFAULT 'ok', note TEXT NOT NULL DEFAULT '');
+-- 健康检查写探针（§4.8 /api/admin/sys/health「库读写探测」）：一个键一行，反复覆盖
+CREATE TABLE IF NOT EXISTS sys_probe(k TEXT PRIMARY KEY, at INTEGER NOT NULL);`);
+try { db.prepare('INSERT OR IGNORE INTO users(id,phone,nickname,role,created_at) VALUES(?,?,?,?,?)').run(SYS_ID, SYS_PHONE, '系统', 'user', now()); }
+catch (e) { console.error('系统账号补建失败（不影响启动）:', e.message); }
+
+/* ---------- 可重入事务 tx(fn)（§2.3）：最外层 BEGIN IMMEDIATE（一开始就拿写锁，配合 timeout 等锁），
+   嵌套时用 SAVEPOINT / RELEASE，失败只回滚到对应层再把错抛给外层。
+   fn 必须是同步函数——异步函数会在 await 之前就提交，这里直接拒绝（并回滚已执行的部分）。
+   业务写与审计写放进同一个 tx：审计写失败＝整体回滚（不再吞错）。 */
+let spSeq = 0;
+function tx(fn) {
+  const outer = !db.isTransaction, sp = 'pyq_sp' + (++spSeq);
+  db.exec(outer ? 'BEGIN IMMEDIATE' : 'SAVEPOINT ' + sp);
+  let r;
+  try {
+    r = fn();
+    if (r && typeof r.then === 'function') throw new Error('tx() 只接受同步函数');
+  } catch (e) {
+    try { db.exec(outer ? 'ROLLBACK' : 'ROLLBACK TO ' + sp + '; RELEASE ' + sp); } catch { /* ignore */ }
+    throw e;
+  }
+  try { db.exec(outer ? 'COMMIT' : 'RELEASE ' + sp); }
+  catch (e) { if (outer) { try { db.exec('ROLLBACK'); } catch { /* ignore */ } } throw e; }   /* 提交时的外键延迟检查失败等 */
+  return r;
+}
 
 const q = {
   // 用户
@@ -422,9 +472,23 @@ const q = {
   // v60.0 平台管理（全部只读或后台写，均需 role='admin'，见 server.js requireAdmin）
   userSearch:   db.prepare(`SELECT id,phone,nickname,avatar,role,created_at FROM users
                             WHERE phone LIKE ? OR nickname LIKE ? ORDER BY created_at DESC, rowid DESC LIMIT ?`),
-  userRecent:   db.prepare('SELECT id,phone,nickname,avatar,role,created_at FROM users ORDER BY created_at DESC, rowid DESC LIMIT ?'),
-  userCount:    db.prepare('SELECT COUNT(*) AS n FROM users'),
-  userCountRole:db.prepare('SELECT role, COUNT(*) AS n FROM users GROUP BY role'),
+  userRecent:   db.prepare("SELECT id,phone,nickname,avatar,role,created_at FROM users WHERE id <> 'sys0000' ORDER BY created_at DESC, rowid DESC LIMIT ?"),
+  /* 平台方案期 0：系统账号 sys0000 是期 0 新建的审计用账号，旧口径计数把它排除（旧字段数值与之前一致） */
+  userCount:    db.prepare("SELECT COUNT(*) AS n FROM users WHERE id <> 'sys0000'"),
+  userCountRole:db.prepare("SELECT role, COUNT(*) AS n FROM users WHERE id <> 'sys0000' GROUP BY role"),
+  /* 期 0 §1.2：手机号只接受完整 11 位精确匹配（此前 LIKE 片段可逐位猜号）；昵称仍按片段 */
+  userByPhoneX: db.prepare('SELECT id,phone,nickname,avatar,role,created_at FROM users WHERE phone = ?'),
+  userSearchNick: db.prepare(`SELECT id,phone,nickname,avatar,role,created_at FROM users
+                            WHERE nickname LIKE ? AND id <> 'sys0000' ORDER BY created_at DESC, rowid DESC LIMIT ?`),
+  /* 期 0 §4.1.4 统计卡新口径（*_v2，旧字段保留）：剔除软删除 / 官方 / 系统账号；UGC 谱剔除官方账号名下与 lib-* 公版谱；
+     已支付只算 amount_fen>0（CLI grant / 兑换码写的 0 元 paid 单另计 free） */
+  userCountV2:  db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(created_at > ?),0) AS new7, COALESCE(SUM(role = 'creator'),0) AS creators, COALESCE(SUM(role = 'admin'),0) AS admins
+                            FROM users WHERE deleted_at IS NULL AND phone NOT IN ('00000000000', 'sys:cli')`),
+  scoreCountV2: db.prepare(`SELECT status, COUNT(*) AS n, COALESCE(SUM(status = 'published' AND rev_status = 'pending'),0) AS rev FROM scores
+                            WHERE id NOT LIKE 'lib-%' AND user_id NOT IN (SELECT id FROM users WHERE phone IN ('00000000000', 'sys:cli')) GROUP BY status`),
+  libCountV2:   db.prepare("SELECT COUNT(*) AS n FROM scores WHERE id LIKE 'lib-%' AND status = 'published'"),
+  orderPaidV2:  db.prepare(`SELECT COALESCE(SUM(amount_fen > 0),0) AS n, COALESCE(SUM(CASE WHEN amount_fen > 0 THEN amount_fen ELSE 0 END),0) AS fen,
+                            COALESCE(SUM(amount_fen = 0),0) AS free FROM orders WHERE status = 'paid'`),
   scoreCountAll:db.prepare('SELECT COUNT(*) AS n FROM scores'),
   scoreCountBySt:db.prepare('SELECT status, COUNT(*) AS n FROM scores GROUP BY status'),
   revPendingCount: db.prepare("SELECT COUNT(*) AS n FROM scores WHERE status = 'published' AND rev_status = 'pending'"),
@@ -432,14 +496,45 @@ const q = {
   /* v62.5 A1b：待审队列同时列出「已发布谱的更新审核」（revision=1，审的是草稿，公开端仍是旧快照） */
   reviewList:   db.prepare(`SELECT s.id,s.title,s.singer,s.status,s.review_note,s.updated_at,s.rev_status,s.rev_note,
                               CASE WHEN s.status = 'published' AND s.rev_status = 'pending' THEN 1 ELSE 0 END AS revision,
-                              u.id AS user_id,u.nickname AS author,u.phone
+                              u.id AS user_id,u.nickname AS author,u.phone,s.rowid AS rid,s.pub_at
                             FROM scores s JOIN users u ON u.id = s.user_id
                             WHERE s.status = ?1 OR (?1 = 'pending' AND s.status = 'published' AND s.rev_status = 'pending')
                             ORDER BY s.updated_at DESC, s.rowid DESC LIMIT ?2`),
+  /* 期 0 §6.5 keyset 分页：cursor＝<排序时间>:<rowid>（上一页最后一行），只取轻字段（不选 data / pub_data / 缩图）。
+     sort=updated（默认，与不带参数时同序）/ pub_at（按上架时间，作者改草稿不会让行在页间跳动） */
+  reviewPageUpd: db.prepare(`SELECT s.id,s.title,s.singer,s.status,s.review_note,s.updated_at,s.rev_status,s.rev_note,
+                              CASE WHEN s.status = 'published' AND s.rev_status = 'pending' THEN 1 ELSE 0 END AS revision,
+                              u.id AS user_id,u.nickname AS author,u.phone,s.rowid AS rid,s.pub_at
+                            FROM scores s JOIN users u ON u.id = s.user_id
+                            WHERE (s.status = ?1 OR (?1 = 'pending' AND s.status = 'published' AND s.rev_status = 'pending'))
+                              AND (s.updated_at < ?2 OR (s.updated_at = ?2 AND s.rowid < ?3))
+                            ORDER BY s.updated_at DESC, s.rowid DESC LIMIT ?4`),
+  reviewListPub: db.prepare(`SELECT s.id,s.title,s.singer,s.status,s.review_note,s.updated_at,s.rev_status,s.rev_note,
+                              CASE WHEN s.status = 'published' AND s.rev_status = 'pending' THEN 1 ELSE 0 END AS revision,
+                              u.id AS user_id,u.nickname AS author,u.phone,s.rowid AS rid,s.pub_at
+                            FROM scores s JOIN users u ON u.id = s.user_id
+                            WHERE (s.status = ?1 OR (?1 = 'pending' AND s.status = 'published' AND s.rev_status = 'pending'))
+                              AND (COALESCE(s.pub_at,0) < ?2 OR (COALESCE(s.pub_at,0) = ?2 AND s.rowid < ?3))
+                            ORDER BY COALESCE(s.pub_at,0) DESC, s.rowid DESC LIMIT ?4`),
   scoreReview:  db.prepare('UPDATE scores SET status = ?, review_note = ? WHERE id = ?'),   // 管理员改状态：不带 user_id 约束
   orderPaidAgg: db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(amount_fen),0) AS fen FROM orders WHERE status='paid'"),
   adminLogAdd:  db.prepare('INSERT INTO admin_logs(admin_id,action,target,detail,created_at) VALUES(?,?,?,?,?)'),
-  adminLogList: db.prepare(`SELECT l.id,l.admin_id,l.action,l.target,l.detail,l.created_at,u.nickname AS admin_name,u.phone AS admin_phone
+  adminLogAddX: db.prepare('INSERT INTO admin_logs(admin_id,action,target,detail,created_at,via,actor,ok,ip,ua) VALUES(?,?,?,?,?,?,?,?,?,?)'),
+  /* 期 0：审核预览令牌 / 演练记录 / 探针 / 清理 */
+  rtAdd:        db.prepare('INSERT INTO review_tickets(h,score_id,user_id,exp,uses,created_at) VALUES(?,?,?,?,0,?)'),
+  rtGet:        db.prepare('SELECT * FROM review_tickets WHERE h = ?'),
+  rtUse:        db.prepare('UPDATE review_tickets SET uses = uses + 1 WHERE h = ? AND uses < ? AND exp > ?'),
+  rtPurge:      db.prepare('DELETE FROM review_tickets WHERE exp < ?'),
+  ipQuotaPurge: db.prepare('DELETE FROM ip_quota WHERE day < ?'),
+  drillAdd:     db.prepare('INSERT INTO ops_drills(at,by,kind,rto_sec,result,note) VALUES(?,?,?,?,?,?)'),
+  drillList:    db.prepare('SELECT * FROM ops_drills ORDER BY at DESC, id DESC LIMIT ?'),
+  probeWrite:   db.prepare('INSERT INTO sys_probe(k,at) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET at = excluded.at'),
+  /* 期 0 北极星新口径（§4.1.4，D5）与建谱人数去重：现场只算 7 天 */
+  eventScanX:   db.prepare("SELECT user_id, anon_id, name, meta FROM events WHERE created_at > ? AND name IN ('export_png','export_mxl','export_mid','export_icard','print_dialog','publish')"),
+  eventCreateStackP: db.prepare("SELECT DISTINCT meta AS k, COALESCE(user_id, 'a:' || anon_id) AS p FROM events WHERE name = 'create_stack' AND created_at > ?"),
+  /* 匿名与账号的缝合（同 eventMetrics）：7 天窗口内同时带 user_id 与 anon_id 的事件 */
+  eventLink7:   db.prepare('SELECT DISTINCT anon_id, user_id FROM events WHERE created_at > ? AND user_id IS NOT NULL AND anon_id IS NOT NULL'),
+  adminLogList: db.prepare(`SELECT l.id,l.admin_id,l.action,l.target,l.detail,l.created_at,l.via,l.actor,l.ok,u.nickname AS admin_name,u.phone AS admin_phone
                             FROM admin_logs l JOIN users u ON u.id = l.admin_id
                             /* v60.8 加 id DESC 破同秒并列：created_at 是秒级，同一秒内的多条
                                操作靠它排序结果是未定义的——审计日志要求严格时序，且 CI 快机器上
@@ -452,10 +547,9 @@ const q = {
    已有同类未过期权益时顺延（在现有到期时间上累加天数），买断类(days=0)直接给永久。 */
 function redeemApply(code, userId) {
   const t = now();
-  db.exec('BEGIN');
-  try {
+  return tx(() => {   /* 期 0：改走可重入 tx（外层可再包一层与审计同提交） */
     const r = q.redeemUse.run(userId, t, code);
-    if (!r.changes) { db.exec('ROLLBACK'); return null; }   // 码不存在或已被用（含并发竞争失败）
+    if (!r.changes) return null;   // 码不存在或已被用（含并发竞争失败）——这一步什么也没写，提交即等于回滚
     const rc = q.redeemGet.get(code);
     let expires = 0;
     if (rc.days > 0) {
@@ -465,19 +559,17 @@ function redeemApply(code, userId) {
     }
     q.entAdd.run(crypto.randomUUID(), userId, rc.kind, expires, 'redeem:' + code, t);
     q.orderCreate.run(crypto.randomUUID(), userId, rc.kind, 0, 'redeem', null, 'paid', t, t);
-    db.exec('COMMIT');
     return { kind: rc.kind, expires_at: expires };
-  } catch (e) { try { db.exec('ROLLBACK'); } catch { /* ignore */ } throw e; }
+  });
 }
 
 /* v45.4 支付发货（单事务·幂等）：orderMarkPaid 仅 pending→paid 生效，重复回调/轮询不会二次发权益。
    entKind/days 由调用方按价目表传入（days=0 买断永久；否则同类未过期顺延）。 */
 function fulfillOrder(orderId, entKind, days) {
   const t = now();
-  db.exec('BEGIN');
-  try {
+  return tx(() => {
     const r = q.orderMarkPaid.run(t, orderId);
-    if (!r.changes) { db.exec('ROLLBACK'); return false; }   // 已发过货（或订单不存在/非 pending）
+    if (!r.changes) return false;   // 已发过货（或订单不存在/非 pending）——这一步什么也没写
     const o = q.orderGet.get(orderId);
     let expires = 0;
     if (days > 0) {
@@ -486,9 +578,8 @@ function fulfillOrder(orderId, entKind, days) {
     }
     q.entAdd.run(crypto.randomUUID(), o.user_id, entKind, expires, 'order:' + orderId, t);
     q.eventAdd.run(o.user_id, 'order_paid', o.kind, t);
-    db.exec('COMMIT');
     return true;
-  } catch (e) { try { db.exec('ROLLBACK'); } catch { /* ignore */ } throw e; }
+  });
 }
 
 /* Sprint0 安全：删除自有谱（事务）。调用方必须已校验 userId 拥有该谱。
@@ -500,8 +591,7 @@ function fulfillOrder(orderId, entKind, days) {
 function mergeUserInto(oldId, newId, wxIds) {
   if (!oldId || !newId || oldId === newId) return false;
   const t = now();
-  db.exec('BEGIN');
-  try {
+  return tx(() => {
     for (const tb of ['scores', 'collections', 'entitlements', 'orders', 'events', 'messages'])
       db.prepare(`UPDATE ${tb} SET user_id = ? WHERE user_id = ?`).run(newId, oldId);
     db.prepare('INSERT OR IGNORE INTO favorites(user_id,score_id,created_at) SELECT ?,score_id,created_at FROM favorites WHERE user_id = ?').run(newId, oldId);
@@ -511,33 +601,33 @@ function mergeUserInto(oldId, newId, wxIds) {
     for (const tb of ['favorites', 'likes', 'shelf', 'msg_reads']) db.prepare(`DELETE FROM ${tb} WHERE user_id = ?`).run(oldId);
     q.userRetire.run(t, oldId);
     if (wxIds && (wxIds.openid || wxIds.unionid)) q.userTakeWx.run(wxIds.openid || null, wxIds.unionid || null, newId);
-    db.exec('COMMIT');
     return true;
-  } catch (e) { try { db.exec('ROLLBACK'); } catch { /* ignore */ } throw e; }
+  });
 }
 function deleteScoreCascade(id, userId) {
-  db.exec('BEGIN');
-  try {
+  return tx(() => {
     q.collItemsDelByScore.run(id);
     q.favDelByScore.run(id);
     q.likeDelByScore.run(id);
     q.shelfDelByScore.run(id);
-    const r = q.scoreDelete.run(id, userId);
-    db.exec('COMMIT');
-    return r;
-  } catch (e) { try { db.exec('ROLLBACK'); } catch { /* ignore */ } throw e; }
+    return q.scoreDelete.run(id, userId);
+  });
 }
 
 /* v60.88 撤回公告（事务）：先清已读记录（外键）再删本体；只删广播行（user_id IS NULL 条件在 SQL 里），
    定向消息不可经此删除。返回是否真的删了。 */
 function retractBroadcast(id) {
-  db.exec('BEGIN');
-  try {
+  return tx(() => {
     q.msgReadsDelByMsg.run(id);
-    const r = q.msgDelBroadcast.run(id);
-    db.exec('COMMIT');
-    return r.changes > 0;
-  } catch (e) { try { db.exec('ROLLBACK'); } catch { /* ignore */ } throw e; }
+    return q.msgDelBroadcast.run(id).changes > 0;
+  });
+}
+
+/* 期 0 §5.7 审计写：admin_id 缺省＝系统账号；via 缺省 http；ok 缺省 1。**不吞错**——调用方放在 tx 里，审计失败＝业务回滚。
+   被拒请求的 ok=0 记录由调用方 try/catch（记录拒绝本身不能变成 500）。 */
+function audit(o) {
+  return q.adminLogAddX.run(o.admin_id || SYS_ID, String(o.action || ''), String(o.target == null ? '' : o.target), String(o.detail == null ? '' : o.detail).slice(0, 2000),
+    now(), o.via || 'http', o.actor ? String(o.actor).slice(0, 64) : null, o.ok === 0 ? 0 : 1, o.ip ? String(o.ip).slice(0, 64) : null, o.ua ? String(o.ua).slice(0, 120) : null);
 }
 
 /* v63.3 A5（评审团 P2-69 种子谱 / D-05）：官方示例谱内容单一来源——seedPublished 首次建库用，
@@ -642,7 +732,6 @@ function seedLibrary(list){
   if(!sys){ const id='official0000'; q.userCreate.run(id, '00000000000', '谱友圈官方', now()); q.userSetRole.run('creator', id); sys={id}; }
   const rowOf = db.prepare('SELECT user_id,status,title,singer,data,created_at,updated_at,pub_at FROM scores WHERE id = ?');
   const logged = db.prepare('SELECT at FROM seed_log WHERE id = ?'), logIt = db.prepare('INSERT INTO seed_log(id, at) VALUES(?, ?)');
-  const tx = fn => { db.exec('BEGIN'); try { fn(); db.exec('COMMIT'); } catch (e) { try { db.exec('ROLLBACK'); } catch { /* ignore */ } throw e; } };
   const t = now(); let n = 0; const fresh = [], moved = [];
   for(const it of list){
     if(!it || !/^lib-[a-z0-9-]+$/.test(it.id)) continue;
@@ -682,4 +771,4 @@ function seedLibrary(list){
 try{ seedLibrary(); }catch(e){ console.error('曲库种子插入失败（不影响启动）:', e.message); }
 
 /* seedCourses 导出供 db.test.js 直接驱动（测真实函数而不是复刻一遍判定逻辑） */
-module.exports = { db, q, now, today, mergeUserInto, deleteScoreCascade, redeemApply, fulfillOrder, retractBroadcast, seedCourses, seedDemoScores, seedLibrary };
+module.exports = { db, q, now, today, tx, audit, SYS_ID, mergeUserInto, deleteScoreCascade, redeemApply, fulfillOrder, retractBroadcast, seedCourses, seedDemoScores, seedLibrary };
