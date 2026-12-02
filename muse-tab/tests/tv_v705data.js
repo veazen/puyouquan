@@ -193,7 +193,7 @@ async function writeBase(b) {
   const O = await oRun(pg);
   await pg._ctx.close();
   const { Z } = await zRun(b, BASE_ED);
-  fs.writeFileSync(BASE_F, JSON.stringify({ commit: BASE_COMMIT, note: '由 node tv_v705data.js --write-base 用 git show ' + BASE_COMMIT.slice(0, 7) + ':muse-tab/index.html（线上 v70.4）生成：O＝旧页面编辑后的谱，Z＝无层谱的载入 JSON / MIDI / MusicXML / 播放事件摘要；CI 直接读本文件', O, Z }));
+  fs.writeFileSync(BASE_F, JSON.stringify({ commit: BASE_COMMIT, note: '由 node tv_v705data.js --write-base 用 git show ' + BASE_COMMIT.slice(0, 7) + ':muse-tab/index.html（线上 v70.4）生成：O＝旧页面编辑后的谱，Z＝无层谱的载入 JSON / MIDI / MusicXML / 播放事件摘要；CI 直接读本文件', O, Z, Z2: (() => { try { return JSON.parse(fs.readFileSync(BASE_F, 'utf8')).Z2; } catch (_) { return undefined; } })() }));   /* v70.7：保留 Z2 快照 */
   console.log('写入 ' + path.relative(ROOT, BASE_F) + '：O ' + O.length + ' 例（出错 ' + O.filter(x => x.r.err).length + '）· Z ' + Object.keys(Z).length + ' 份');
 }
 
@@ -201,6 +201,13 @@ async function writeBase(b) {
   const b = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/opt/pw-browsers/chromium' });
   try {
     if (WRITE) { await writeBase(b); return; }
+    if (process.argv.includes('--write-z2')) {   /* v70.7 基线前移②：用被测页（缺省本版 index.html）重写 Z2 快照，其余键不动 */
+      const pz = await openEditor(b, ED);
+      const sl = await EV(pz, () => EXAMPLES.map((p, i) => ({ name: (i < 16 ? '预设' : '示例') + i + '·' + p.name, data: p.make() }))), h = {};
+      for (const x of sl) { const a = await EV(pz, s => __off(s), x.data); if (typeof a !== 'string') throw new Error('Z2 离屏失败 ' + x.name); h[x.name] = sha(a) + ':' + a.length; }
+      await pz._ctx.close();
+      const all = JSON.parse(fs.readFileSync(BASE_F, 'utf8')); all.Z2 = { base: process.env.Z2_BASE || 'v70.7 集成', note: 'v70.7 基线前移②：无层谱 21 份离屏谱面（paperW 870）摘要，取代对 579ada0 的现场比；node tv_v705data.js --write-z2 生成', h };
+      fs.writeFileSync(BASE_F, JSON.stringify(all)); console.log('写入 Z2 快照 ' + Object.keys(h).length + ' 份'); return; }
     const html = fs.readFileSync(ED, 'utf8');
 
     /* ================= G0 计数闸 ================= */
@@ -574,12 +581,13 @@ async function writeBase(b) {
         for (const k of ['json', 'mid', 'mxl', 'play']) if (Z[x.name][k] !== z[k]) bad.push(x.name + '·' + k);
       }
       T(songs.length === 21 && !bad.length, 'Z1 无层谱（21 份：16 预设＋5 示例）载入 JSON / MIDI / MusicXML / 播放事件与基线 v70.4 逐字节相同', bad.join('、'));
-      if (BASE_ED && !process.env.CI) {
-        const po = await openEditor(b, BASE_ED); const badS = [];
-        for (const x of songs) { const a = await EV(pg, s => __off(s), x.data), c2 = await EV(po, s => __off(s), x.data); if (a !== c2) badS.push(x.name); }
-        await po._ctx.close();
-        T(!badS.length, 'Z2 无层谱离屏谱面与基线页（git show 579ada0）逐份相同（' + songs.length + ' 份）', badS.join('、'));
-      } else console.log('· Z2 跳过：没有基线页（CI 浅克隆）——谱面零差异由 tv_inplace Z / tv_parts PAZ / tv_pgbrk 的基线对拍兜底');
+      /* v70.7 基线前移②（方案 §3.0-6）：v70.7 有意改了全部谱面的力度 / 连音 / 指法字形与谱面字体，Z2 不再对 git show 579ada0 现场比——
+         改比 fixtures/v705data_base.json 的 Z2 快照（v70.7 集成页离屏谱面的 sha256 前 16 位：长度，node tv_v705data.js --write-z2 生成）；字体内嵌后本机＝CI，CI 也比 */
+      const Z2B = BASE.Z2;
+      if (Z2B && Z2B.h) { const badS = [];
+        for (const x of songs) { const a = await EV(pg, s => __off(s), x.data), h = typeof a === 'string' ? sha(a) + ':' + a.length : 'ERR'; if (h !== Z2B.h[x.name]) badS.push(x.name + ' ' + h + ' / ' + Z2B.h[x.name]); }
+        T(songs.length === 21 && Object.keys(Z2B.h).length === 21 && !badS.length, 'Z2 无层谱离屏谱面与基线快照（' + Z2B.base + '）逐份相同（' + songs.length + ' 份）', badS.join('、'));
+      } else T(false, 'Z2 缺快照：fixtures/v705data_base.json 没有 Z2（node tv_v705data.js --write-z2 生成）');
     });
 
     if (!hasFn) console.log('（被测页没有 PQ_KIND.voxLayerOk / voxStaffRows：修前副本）');

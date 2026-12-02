@@ -1,6 +1,6 @@
 {
- "ref": "7af5743",
- "note": "v70.6 G10 存档：git show 7af5743:muse-tab/index.html 页面在六种环境下的成品摘要（sha1）；node tests/tv_v706eng.js --write-base 生成",
+ "ref": "v70.7 回落形态",
+ "note": "v70.6 G10 存档（v70.7 基线前移②：改为 v70.7 回落形态＝本版 VOX_LAYER_DRAW 置 0 的副本）在六种环境下的成品摘要（sha1）；V706_REF=<回落副本> node tests/tv_v706eng.js --write-base 生成",
  "songs": {
   "F07": {
    "v": 3,
@@ -1093,253 +1093,253 @@
  "env": {
   "flow": {
    "F07": {
-    "score": "71477a7bcbade335a93de4fd4c5308ec5f9ca9ab",
+    "score": "0d0093784b4cd3ea46571af0d7cb56a1d7a566e6",
     "pages": 1,
     "geo": "ddc96d224c10e6144999a1fb45236e039ec00352",
     "nsys": 1,
-    "print": "ee61feb0cb91106dd84f860d85a0e6d4f068ce61",
+    "print": "cbf47efb1d3adc1a1d7a772c36deaec19ec59650",
     "pp": 1,
-    "off": "dee62543ed5bd0b99c66f1334e8ccaf68ac5c28b",
+    "off": "87c84f860e3c248be00117b7285e8fa72bb668b5",
     "lines": 20
    },
    "F06": {
-    "score": "e6ce45b07a30dadcac728cca1e4152104b3a9bb4",
+    "score": "41411efc8dda1c9b16bf21a0288116285e91e845",
     "pages": 1,
     "geo": "d8edcb6dbcdfae5e33e6b3e171e0666053b84ec0",
     "nsys": 1,
-    "print": "749e6b5853d0e51a3810672187eda3959a9881be",
+    "print": "327f4b3ddffb93a158ba1c6109bfdeae97a9f20a",
     "pp": 1,
-    "off": "c43a9e1c85e726e9ecd356ce06b9702f1180b5e3",
+    "off": "c72303a1aa6e09aa5e6923886ddab48af96cca1b",
     "lines": 15
    },
    "heads": {
-    "score": "78c3a3e0f410d0e6a827647da7585b4c0d77cdab",
+    "score": "2cc7f77cc0aa5dd0579d327e30b7e53e245789e9",
     "pages": 1,
     "geo": "19f65a78f73ced902fbce649cd7090f6367362f1",
     "nsys": 1,
-    "print": "d08a478802f98c4c1f7a2b0b891153b425b0cc8a",
+    "print": "4f8ef846b35b93a0f7e89433c37e9cdc60204e7b",
     "pp": 1,
-    "off": "032b7cd8c189970cbd1f886f3da47ffc16de3e1b",
+    "off": "f516c3c4e74ccab53bae37d0af508e632cf61b05",
     "lines": 10
    },
    "dyn": {
-    "score": "bd96d769166134b0d98492b7b486a0e38e27d981",
+    "score": "c26f60cf739ab7f3d4a89ec718c12bc7a1fea3db",
     "pages": 1,
     "geo": "25838630a481eeba78636a95e4d450a087578646",
     "nsys": 1,
-    "print": "46974c7b471cd6b32b8a612dbf6aed1b21abfad3",
+    "print": "171e2e663a4cb574b4ba863975dd874f890e232b",
     "pp": 1,
-    "off": "5cc7e161d86f7f2098e6a0a1a72c9885c06d8525",
+    "off": "b66a0fedf460fe30729953d47f72cf8c4c828847",
     "lines": 20
    }
   },
   "classic": {
    "F07": {
-    "score": "71477a7bcbade335a93de4fd4c5308ec5f9ca9ab",
+    "score": "0d0093784b4cd3ea46571af0d7cb56a1d7a566e6",
     "pages": 1,
     "geo": "ddc96d224c10e6144999a1fb45236e039ec00352",
     "nsys": 1,
-    "print": "ee61feb0cb91106dd84f860d85a0e6d4f068ce61",
+    "print": "cbf47efb1d3adc1a1d7a772c36deaec19ec59650",
     "pp": 1,
-    "off": "dee62543ed5bd0b99c66f1334e8ccaf68ac5c28b",
+    "off": "87c84f860e3c248be00117b7285e8fa72bb668b5",
     "lines": 20
    },
    "F06": {
-    "score": "e6ce45b07a30dadcac728cca1e4152104b3a9bb4",
+    "score": "41411efc8dda1c9b16bf21a0288116285e91e845",
     "pages": 1,
     "geo": "d8edcb6dbcdfae5e33e6b3e171e0666053b84ec0",
     "nsys": 1,
-    "print": "749e6b5853d0e51a3810672187eda3959a9881be",
+    "print": "327f4b3ddffb93a158ba1c6109bfdeae97a9f20a",
     "pp": 1,
-    "off": "c43a9e1c85e726e9ecd356ce06b9702f1180b5e3",
+    "off": "c72303a1aa6e09aa5e6923886ddab48af96cca1b",
     "lines": 15
    },
    "heads": {
-    "score": "78c3a3e0f410d0e6a827647da7585b4c0d77cdab",
+    "score": "2cc7f77cc0aa5dd0579d327e30b7e53e245789e9",
     "pages": 1,
     "geo": "19f65a78f73ced902fbce649cd7090f6367362f1",
     "nsys": 1,
-    "print": "d08a478802f98c4c1f7a2b0b891153b425b0cc8a",
+    "print": "4f8ef846b35b93a0f7e89433c37e9cdc60204e7b",
     "pp": 1,
-    "off": "032b7cd8c189970cbd1f886f3da47ffc16de3e1b",
+    "off": "f516c3c4e74ccab53bae37d0af508e632cf61b05",
     "lines": 10
    },
    "dyn": {
-    "score": "bd96d769166134b0d98492b7b486a0e38e27d981",
+    "score": "c26f60cf739ab7f3d4a89ec718c12bc7a1fea3db",
     "pages": 1,
     "geo": "25838630a481eeba78636a95e4d450a087578646",
     "nsys": 1,
-    "print": "46974c7b471cd6b32b8a612dbf6aed1b21abfad3",
+    "print": "171e2e663a4cb574b4ba863975dd874f890e232b",
     "pp": 1,
-    "off": "5cc7e161d86f7f2098e6a0a1a72c9885c06d8525",
+    "off": "b66a0fedf460fe30729953d47f72cf8c4c828847",
     "lines": 20
    }
   },
   "next0": {
    "F07": {
-    "score": "71477a7bcbade335a93de4fd4c5308ec5f9ca9ab",
+    "score": "0d0093784b4cd3ea46571af0d7cb56a1d7a566e6",
     "pages": 1,
     "geo": "ddc96d224c10e6144999a1fb45236e039ec00352",
     "nsys": 1,
-    "print": "ee61feb0cb91106dd84f860d85a0e6d4f068ce61",
+    "print": "cbf47efb1d3adc1a1d7a772c36deaec19ec59650",
     "pp": 1,
-    "off": "dee62543ed5bd0b99c66f1334e8ccaf68ac5c28b",
+    "off": "87c84f860e3c248be00117b7285e8fa72bb668b5",
     "lines": 20
    },
    "F06": {
-    "score": "e6ce45b07a30dadcac728cca1e4152104b3a9bb4",
+    "score": "41411efc8dda1c9b16bf21a0288116285e91e845",
     "pages": 1,
     "geo": "d8edcb6dbcdfae5e33e6b3e171e0666053b84ec0",
     "nsys": 1,
-    "print": "749e6b5853d0e51a3810672187eda3959a9881be",
+    "print": "327f4b3ddffb93a158ba1c6109bfdeae97a9f20a",
     "pp": 1,
-    "off": "c43a9e1c85e726e9ecd356ce06b9702f1180b5e3",
+    "off": "c72303a1aa6e09aa5e6923886ddab48af96cca1b",
     "lines": 15
    },
    "heads": {
-    "score": "78c3a3e0f410d0e6a827647da7585b4c0d77cdab",
+    "score": "2cc7f77cc0aa5dd0579d327e30b7e53e245789e9",
     "pages": 1,
     "geo": "19f65a78f73ced902fbce649cd7090f6367362f1",
     "nsys": 1,
-    "print": "d08a478802f98c4c1f7a2b0b891153b425b0cc8a",
+    "print": "4f8ef846b35b93a0f7e89433c37e9cdc60204e7b",
     "pp": 1,
-    "off": "032b7cd8c189970cbd1f886f3da47ffc16de3e1b",
+    "off": "f516c3c4e74ccab53bae37d0af508e632cf61b05",
     "lines": 10
    },
    "dyn": {
-    "score": "bd96d769166134b0d98492b7b486a0e38e27d981",
+    "score": "c26f60cf739ab7f3d4a89ec718c12bc7a1fea3db",
     "pages": 1,
     "geo": "25838630a481eeba78636a95e4d450a087578646",
     "nsys": 1,
-    "print": "46974c7b471cd6b32b8a612dbf6aed1b21abfad3",
+    "print": "171e2e663a4cb574b4ba863975dd874f890e232b",
     "pp": 1,
-    "off": "5cc7e161d86f7f2098e6a0a1a72c9885c06d8525",
+    "off": "b66a0fedf460fe30729953d47f72cf8c4c828847",
     "lines": 20
    }
   },
   "viewer": {
    "F07": {
-    "score": "5d7938276fb7e92387ed026e60924fd91b186acf",
+    "score": "0f767043fe9c4faf163225399b7f9fa38dff63f3",
     "pages": 1,
     "geo": "ddc96d224c10e6144999a1fb45236e039ec00352",
     "nsys": 4,
-    "print": "940dedc0f07d1159ed9dc17816706b77d7fb9968",
+    "print": "c012a16968723f8e8fda969f5613f6236bfd54dd",
     "pp": 1,
-    "off": "dee62543ed5bd0b99c66f1334e8ccaf68ac5c28b",
+    "off": "87c84f860e3c248be00117b7285e8fa72bb668b5",
     "lines": 20
    },
    "F06": {
-    "score": "295d40c1d8ed3b91a74aa035f2e1ff0e2911b4a9",
+    "score": "0805b90af4887ad881bc5cf8b8cbe305d7d55199",
     "pages": 1,
     "geo": "d8edcb6dbcdfae5e33e6b3e171e0666053b84ec0",
     "nsys": 4,
-    "print": "601f3798a0a7901c8f3201a9fafd5feda95bd3cd",
+    "print": "e3a2ff4eb2bac3c632acc63bf05242d295abb9f8",
     "pp": 1,
-    "off": "c43a9e1c85e726e9ecd356ce06b9702f1180b5e3",
+    "off": "c72303a1aa6e09aa5e6923886ddab48af96cca1b",
     "lines": 15
    },
    "heads": {
-    "score": "6f3dc32bf0b85980298d86cc8396652bfe821bbe",
+    "score": "895e7f8d3289f4eabbf525db847403590ff66007",
     "pages": 1,
     "geo": "19f65a78f73ced902fbce649cd7090f6367362f1",
     "nsys": 4,
-    "print": "eb34fdb87d49180e79518ffd8c34e64c770c3d51",
+    "print": "7fa5a4688410e3fa35892dc3b9949d0fd5d05a1a",
     "pp": 1,
-    "off": "032b7cd8c189970cbd1f886f3da47ffc16de3e1b",
+    "off": "f516c3c4e74ccab53bae37d0af508e632cf61b05",
     "lines": 10
    },
    "dyn": {
-    "score": "a34db9b59f259029cafb4e75404062ffdd843539",
+    "score": "589d8f13b80e4c692bf6b28b93d0ff45ca0b06d1",
     "pages": 1,
     "geo": "25838630a481eeba78636a95e4d450a087578646",
     "nsys": 4,
-    "print": "443e23f41f4fa64d475aab2deff909c639c0ccfd",
+    "print": "b631a7d3d36ea2afbac59ec1ed0947b570e92d53",
     "pp": 1,
-    "off": "5cc7e161d86f7f2098e6a0a1a72c9885c06d8525",
+    "off": "b66a0fedf460fe30729953d47f72cf8c4c828847",
     "lines": 20
    }
   },
   "stand": {
    "F07": {
-    "score": "71477a7bcbade335a93de4fd4c5308ec5f9ca9ab",
+    "score": "0d0093784b4cd3ea46571af0d7cb56a1d7a566e6",
     "pages": 1,
     "geo": "ddc96d224c10e6144999a1fb45236e039ec00352",
     "nsys": 1,
-    "print": "ee61feb0cb91106dd84f860d85a0e6d4f068ce61",
+    "print": "cbf47efb1d3adc1a1d7a772c36deaec19ec59650",
     "pp": 1,
-    "off": "dee62543ed5bd0b99c66f1334e8ccaf68ac5c28b",
+    "off": "87c84f860e3c248be00117b7285e8fa72bb668b5",
     "lines": 20
    },
    "F06": {
-    "score": "e6ce45b07a30dadcac728cca1e4152104b3a9bb4",
+    "score": "41411efc8dda1c9b16bf21a0288116285e91e845",
     "pages": 1,
     "geo": "d8edcb6dbcdfae5e33e6b3e171e0666053b84ec0",
     "nsys": 1,
-    "print": "749e6b5853d0e51a3810672187eda3959a9881be",
+    "print": "327f4b3ddffb93a158ba1c6109bfdeae97a9f20a",
     "pp": 1,
-    "off": "c43a9e1c85e726e9ecd356ce06b9702f1180b5e3",
+    "off": "c72303a1aa6e09aa5e6923886ddab48af96cca1b",
     "lines": 15
    },
    "heads": {
-    "score": "78c3a3e0f410d0e6a827647da7585b4c0d77cdab",
+    "score": "2cc7f77cc0aa5dd0579d327e30b7e53e245789e9",
     "pages": 1,
     "geo": "19f65a78f73ced902fbce649cd7090f6367362f1",
     "nsys": 1,
-    "print": "d08a478802f98c4c1f7a2b0b891153b425b0cc8a",
+    "print": "4f8ef846b35b93a0f7e89433c37e9cdc60204e7b",
     "pp": 1,
-    "off": "032b7cd8c189970cbd1f886f3da47ffc16de3e1b",
+    "off": "f516c3c4e74ccab53bae37d0af508e632cf61b05",
     "lines": 10
    },
    "dyn": {
-    "score": "bd96d769166134b0d98492b7b486a0e38e27d981",
+    "score": "c26f60cf739ab7f3d4a89ec718c12bc7a1fea3db",
     "pages": 1,
     "geo": "25838630a481eeba78636a95e4d450a087578646",
     "nsys": 1,
-    "print": "46974c7b471cd6b32b8a612dbf6aed1b21abfad3",
+    "print": "171e2e663a4cb574b4ba863975dd874f890e232b",
     "pp": 1,
-    "off": "5cc7e161d86f7f2098e6a0a1a72c9885c06d8525",
+    "off": "b66a0fedf460fe30729953d47f72cf8c4c828847",
     "lines": 20
    }
   },
   "m390": {
    "F07": {
-    "score": "5a996db4ce07f810c24a17872fc3881874d3aff4",
+    "score": "50216c51ccab06dbe700f8a9028a8240ba729d54",
     "pages": 1,
     "geo": "7a8f9193de25a22cc2fa2ffeb7991821ef85e5d1",
     "nsys": 1,
-    "print": "ee61feb0cb91106dd84f860d85a0e6d4f068ce61",
+    "print": "cbf47efb1d3adc1a1d7a772c36deaec19ec59650",
     "pp": 1,
-    "off": "dee62543ed5bd0b99c66f1334e8ccaf68ac5c28b",
+    "off": "87c84f860e3c248be00117b7285e8fa72bb668b5",
     "lines": 20
    },
    "F06": {
-    "score": "e4e18f6594c94c7d56d2863d45ec1b149cdd5373",
+    "score": "df581f94e2232c7335c1bf6a92fbec92984d3e80",
     "pages": 1,
     "geo": "65b7f9669c6c35a519722cdc14efaf7c12716d11",
     "nsys": 1,
-    "print": "749e6b5853d0e51a3810672187eda3959a9881be",
+    "print": "327f4b3ddffb93a158ba1c6109bfdeae97a9f20a",
     "pp": 1,
-    "off": "c43a9e1c85e726e9ecd356ce06b9702f1180b5e3",
+    "off": "c72303a1aa6e09aa5e6923886ddab48af96cca1b",
     "lines": 15
    },
    "heads": {
-    "score": "f4a26671225a7a9701204cfd075adc85ba88b9a5",
+    "score": "631f5a9d72bd81e37ec241b991f19479c011c147",
     "pages": 2,
     "geo": "1a38dc498608383ff290c4c443e228ab305efaa5",
     "nsys": 2,
-    "print": "d08a478802f98c4c1f7a2b0b891153b425b0cc8a",
+    "print": "4f8ef846b35b93a0f7e89433c37e9cdc60204e7b",
     "pp": 1,
-    "off": "032b7cd8c189970cbd1f886f3da47ffc16de3e1b",
+    "off": "f516c3c4e74ccab53bae37d0af508e632cf61b05",
     "lines": 20
    },
    "dyn": {
-    "score": "932cde911166366178ecf3bb16eb8b0e89510a89",
+    "score": "2ebe90eab1bf0b89b39c9364626db92c29d0b795",
     "pages": 2,
     "geo": "18235f07e3e5146248a2bb385a8ecd458fde1717",
     "nsys": 2,
-    "print": "46974c7b471cd6b32b8a612dbf6aed1b21abfad3",
+    "print": "171e2e663a4cb574b4ba863975dd874f890e232b",
     "pp": 1,
-    "off": "5cc7e161d86f7f2098e6a0a1a72c9885c06d8525",
+    "off": "b66a0fedf460fe30729953d47f72cf8c4c828847",
     "lines": 40
    }
   }

@@ -27,7 +27,7 @@ const withQ = (u, q) => u + (u.includes('?') ? '&' : '?') + q;
 const WSNAP = process.argv.includes('--write-snap');
 const ONLY = WSNAP ? ['I'] : (process.env.ONLY || '').split(',').map(s => s.trim()).filter(Boolean);
 const want = k => !ONLY.length || ONLY.includes(k);
-const REF_COMMIT = SNAPM.REF;
+const REF_COMMIT = SNAPM.BASE707;   /* v70.7 基线前移②：I3 对 v70.7 回落形态快照（见 v706_snap.js） */
 const SNAP = WSNAP ? null : SNAPM.section('int');
 const H1 = SNAPM.H1;
 let pass = 0, total = 0; const fails = [];
@@ -39,9 +39,7 @@ const FX = n => fs.readFileSync(path.join(FXD, n + '.musicxml'), 'utf8');
 const refUrl = () => {
   if (process.env.V706_NOREF) return null;
   if (process.env.V706_REF) return toUrl(process.env.V706_REF);
-  try { const t = path.join(os.tmpdir(), 'v706_ref_' + REF_COMMIT + '.html');
-    if (!fs.existsSync(t) || fs.statSync(t).size < 1e5) { const x = t + '.' + process.pid; fs.writeFileSync(x, execFileSync('git', ['-C', path.resolve(__dirname, '..', '..'), 'show', REF_COMMIT + ':muse-tab/index.html'], { maxBuffer: 1 << 28 })); fs.renameSync(x, t); }
-    return 'file://' + t; } catch (_) { return null; }
+  return null;   /* v70.7 基线前移②：不再 git show 7af5743（字形 / 字体已有意改变），平时一律比快照 int 段；重写快照时 V706_REF 指 v70.7 回落副本 */
 };
 
 /* 页内助手：__ld 载入（清撤销栈）· __off 离屏 SVG 文本 · __geo 离屏几何（data-g 叶子元素的谱面坐标；sb＝列热区 data-staffb）· __scr #score 摘要 */
@@ -250,7 +248,7 @@ const REF8 = ['F01', 'F04', 'F05', 'F09', 'F12', 'F23', 'F24', 'F27'];
         else if (IS) { RH = IS.h; src = REF_COMMIT + '（快照）'; }
         if (WSNAP) {
           if (!RH || !ru) throw new Error('--write-snap：基线页取不到');
-          SNAPM.save('int', { songs: Object.fromEntries(smp), h: RH }); console.log('→ ' + SNAPM.FILE + '（int 段）');
+          SNAPM.save('int', { base: SNAPM.BASE707, songs: Object.fromEntries(smp), h: RH }); console.log('→ ' + SNAPM.FILE + '（int 段）');
         } else if (!RH) T(false, 'I3 基线页取不到（git show ' + REF_COMMIT + '），也没有快照 int 段');
         else {
           const cur = { classic: await hashRun(URL0, 'shell=classic'), next0: await hashRun(URL0, 'next=0') };

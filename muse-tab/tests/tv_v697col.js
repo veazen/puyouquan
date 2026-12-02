@@ -32,6 +32,7 @@ const GC = require('./geom_census');
 const toUrl = u => /^file:/.test(u) ? u : 'file://' + path.resolve(u);
 const URL0 = process.env.MUSETAB_URL ? toUrl(process.env.MUSETAB_URL) : 'file://' + path.resolve(__dirname, '../index.html');
 const withQ = (u, q) => u + (u.includes('?') ? '&' : '?') + q;
+const V7 = require('./v707_snap.js');   /* v70.7 基线前移②：B4 谱面快照 */
 const ONLY = (process.env.ONLY || '').split(',').map(s => s.trim()).filter(Boolean);
 const want = k => !ONLY.length ? k !== 'Z1' || !!process.env.V697_REF : ONLY.includes(k);
 const AVE = 'lib-os-lc6389103';   /* 圣母颂（验收 L1；按 id 找不到时按曲名） */
@@ -305,8 +306,24 @@ const refUrl = () => {
       const nearB = Object.entries(R.near).filter(([k]) => /(^|×)(tup|mnum|verse)(×|$)/.test(k)).map(([k, v]) => k + ' ' + v.n);
       T(!nearB.length, 'B3 连音数字 / 弧、行首小节号、歌词段号与墨迹净空 ≥1.5px（贴近 0 处）', nearB.join('、') || '0');
       /* B4 简谱 / 六线谱谱面逐字节不变：不含五线谱声部、也不是联排五线谱的样本（曲库 / 压力 / 预设），离屏谱面与 v69.6 基线相同 */
-      const RU = refUrl();
-      if (!RU) console.log('⚠️ B4 跳过：拿不到基线页（git show ' + REF_COMMIT + ' 失败；可设 env V697_REF）');
+      /* v70.7 基线前移②：v70.7 改了简谱 / 六线谱上的力度字形与谱面字体，B4 改比仓库内快照 fixtures/v707_off_snap.json 的 v697col 段（v70.7 集成页输出，见 v707_snap.js）；
+         没有快照时才对 e8dc1c8 现场比（--write-snap707 重写快照） */
+      const S7 = V7.WRITE ? null : V7.section('v697col');
+      if (S7 || V7.WRITE) {
+        const A = await open(b);
+        const P = await EV(A.pg, () => PRESETS.map((p, i) => ({ name: '预设' + i, song: p.make() })));
+        const ALL = SAMPLES.map(s => ({ name: s.name, song: s.song })).concat(Array.isArray(P) ? P : []);
+        const JP = ALL.filter(x => !(x.song.voxNotations || []).some(n => n === 'staff' || n === 'bass' || n === 'alto') && !x.song.tabStaff);
+        const now = await EV(A.pg, L => L.map(s => { const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); document.body.appendChild(svg);
+          renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(s.song))), target: svg, paperW: 870, crop: true }); const h = svg.innerHTML; svg.remove(); return h; }), JP);
+        if (V7.WRITE && Array.isArray(now)) V7.save('v697col', Object.fromEntries(JP.map((x, i) => [x.name, V7.H1(now[i])])));
+        else { const diff = Array.isArray(now) ? JP.filter((x, i) => V7.H1(now[i]) !== S7.h[x.name]).map(x => x.name) : ['运行失败'];
+          T(JP.length >= 8 && JP.length === Object.keys(S7.h).length && !diff.length, 'B4 纯简谱 / 六线谱谱面（' + JP.length + ' 份，含预设）离屏输出与 v70.7 快照（' + V7.BASE + '，v707_off_snap.json）逐字节相同', diff.join('、') || JP.length + ' / ' + JP.length); }
+        allErrs.push(...A.errs); await A.close();
+      }
+      const RU = S7 || V7.WRITE ? null : refUrl();
+      if (S7 || V7.WRITE) {}
+      else if (!RU) console.log('⚠️ B4 跳过：拿不到基线页（git show ' + REF_COMMIT + ' 失败；可设 env V697_REF）');
       else {
         const A = await open(b), X = await open(b, { url: RU });
         const P = await EV(A.pg, () => PRESETS.map((p, i) => ({ name: '预设' + i, song: p.make() })));
@@ -520,7 +537,9 @@ const refUrl = () => {
            根因与修法见 index.html「v70.7 B 组（基石方案 §3.5 ④）版宽断崖」：圣母颂（轻压上限 2% → 6%）修到口径内；侏儒 / 天鹅之歌的页数断崖是「行高固定像素、页高随版宽同比」
            的离散结果，固定像素的容差只能平移断崖（实测 PG_SQZ），留给 v70.9 竖向排版；6–8 个系统的短曲差 1 行即超 10%。
            门：W3a 已在口径内的曲目不许退出口径；W3b 不在口径内的只降不升（页数 / 系统数最大变化不超过 W3_CAP，降了就把这里改小）；W3c 圣母颂在口径内（修前系统数 14%）。 */
-        const W3_CAP = { '夏威夷骊歌': [1, 1], '侏儒': [5, 5], '铁匠': [1, 1], '土拨鼠': [1, 1], '天鹅之歌': [4, 2] };
+        /* v70.7 集成（基线前移②）：天鹅之歌 [4, 2] → [5, 4]。B 组的 [4, 2] 是在本机 Inter 字体下量的；字体内嵌后本机＝CI（DejaVu 度量），
+           v707-B 单独在去掉 Inter 的字体环境（模拟 CI）下同样是 844 / 870 / 896＝12 / 7 / 7 页、23 / 19 / 19 系统——不是集成引入的退化，按新的确定环境重定上限 */
+        const W3_CAP = { '夏威夷骊歌': [1, 1], '侏儒': [5, 5], '铁匠': [1, 1], '土拨鼠': [1, 1], '天鹅之歌': [5, 4] };
         const flag = [], bad = [], rows3 = {};
         console.log('—— W3 版宽 ±3% 稳定性（844 / 870 / 896；§1.1 口径：页数变化 ≤1、系统数变化 ≤10%）');
         ST.forEach(x => { const [a, m, c] = PWS.map(pw => x.o[pw]), dp = Math.max(Math.abs(a.pages - m.pages), Math.abs(c.pages - m.pages)), dn = Math.max(Math.abs(a.sys - m.sys), Math.abs(c.sys - m.sys)), ds = dn / m.sys;

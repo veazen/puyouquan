@@ -53,7 +53,9 @@ const URL0 = process.env.MUSETAB_URL ? toUrl(process.env.MUSETAB_URL) : 'file://
 const withQ = (u, q) => u + (u.includes('?') ? '&' : '?') + q;
 const ONLY = (process.env.ONLY || '').split(',').map(s => s.trim()).filter(Boolean);
 const want = k => !process.argv.includes('--write-snap') && (!ONLY.length || ONLY.includes(k));
-const REF_COMMIT = '7af5743';
+/* v70.7 基线前移②（方案 §3.0-6）：Z / G / B 的基线由 7af5743 前移为「v70.7 回落形态」（本版 VOX_LAYER_DRAW 置 0 的副本，见 v706_snap.js）——
+   只比快照 fixtures/v706_ref_snap.json 的 eng 段与存档 fixtures/v706_v705_base.json；重写：V706_REF=<回落副本> node tv_v706eng.js --write-snap / --write-base */
+const REF_COMMIT = 'v70.7 回落形态';
 let pass = 0, total = 0; const fails = [];
 const T = (ok, name, d) => { total++; if (ok) pass++; else fails.push(name.split(' ')[0]); console.log((ok ? '✅' : '❌') + ' ' + name + (d != null && !ok ? '：' + String(d).slice(0, 1600) : '')); };
 const J = x => JSON.stringify(x);
@@ -73,9 +75,7 @@ const SNAPW = {};
 const refUrl = () => {
   if (process.env.V706_NOREF) return null;   /* 模拟 CI 浅克隆（取不到基线提交）：走快照 */
   if (process.env.V706_REF) return toUrl(process.env.V706_REF);
-  try { const t = path.join(os.tmpdir(), 'v706_ref_' + REF_COMMIT + '.html');
-    if (!fs.existsSync(t) || fs.statSync(t).size < 1e5) { const x = t + '.' + process.pid; fs.writeFileSync(x, execFileSync('git', ['-C', path.resolve(__dirname, '..', '..'), 'show', REF_COMMIT + ':muse-tab/index.html'], { maxBuffer: 1 << 28 })); fs.renameSync(x, t); }
-    return 'file://' + t; } catch (_) { return null; }
+  return null;   /* v70.7：不再 git show 7af5743（字形 / 字体已有意改变），平时一律比快照 / 存档 */
 };
 /* 回滚副本：被测页「const VOX_LAYER_DRAW = 1;」（恰一处、独占一行）换成 0，写进 os.tmpdir()；那串字不是恰一处就抛错 */
 const rollbackUrl = u => {
@@ -166,7 +166,7 @@ const BASE_SONGS = async pg => { const im = await EV(pg, xs => xs.map(x => JSON.
     const P = await open(b, ru, 'x=1'), songs = await BASE_SONGS(P.pg); await P.ctx.close();
     const errs = [], env = {};
     for (const E of ENVS) env[E[0]] = await envRun(b, ru, E, songs, errs);
-    fs.writeFileSync(BASE_PATH, JSON.stringify({ ref: REF_COMMIT, note: 'v70.6 G10 存档：git show ' + REF_COMMIT + ':muse-tab/index.html 页面在六种环境下的成品摘要（sha1）；node tests/tv_v706eng.js --write-base 生成', songs: Object.fromEntries(songs), env }, null, 1) + '\n');
+    fs.writeFileSync(BASE_PATH, JSON.stringify({ ref: REF_COMMIT, note: 'v70.6 G10 存档（v70.7 基线前移②：改为 v70.7 回落形态＝本版 VOX_LAYER_DRAW 置 0 的副本）在六种环境下的成品摘要（sha1）；V706_REF=<回落副本> node tests/tv_v706eng.js --write-base 生成', songs: Object.fromEntries(songs), env }, null, 1) + '\n');
     console.log('→ ' + BASE_PATH + (errs.length ? '（页面错误 ' + errs.slice(0, 3).join(' | ') + '）' : ''));
     await b.close(); process.exit(errs.length ? 1 : 0);
   }
@@ -452,7 +452,7 @@ const BASE_SONGS = async pg => { const im = await EV(pg, xs => xs.map(x => JSON.
         let rb = null, rbErr = ''; try { rb = rollbackUrl(URL0); } catch (e) { rbErr = e.message; }
         /* v70.6 CI 修：基线页取得到（本机 / CI 补取 7af5743）时在同一环境现场渲染基线再比——存档 sha1 是本机字体下生成的，CI 字体不同（DejaVu / CJK）坐标会变；
            取不到时才比存档（样本谱 base.songs 与字体无关，两路共用） */
-        const ruB = refUrl(), BE = ruB ? {} : BE, bErr = [];
+        const ruB = refUrl(), BE = ruB ? {} : base.env, bErr = [];   /* v70.7 集成修：原为「: BE」自引用（TDZ），取不到基线页时这条存档分支一直跑不通（CI 因补取 7af5743 从未走到） */
         if (ruB) for (const E of ENVS) BE[E[0]] = await envRun(b, ruB, E, songs, bErr);
         const bsrc = base.ref + (ruB ? '（现场渲染）' : '（存档）');
         const R0 = {}, R1 = {};
@@ -484,7 +484,7 @@ const BASE_SONGS = async pg => { const im = await EV(pg, xs => xs.map(x => JSON.
     }
     if (WSNAP) {
       if (!SNAPW.Z || !SNAPW.Z.h || !SNAPW.G || !SNAPW.G.F04 || !SNAPW.G.rests || !SNAPW.G.dyn) throw new Error('--write-snap：基线页取不到（git show ' + REF_COMMIT + ' 或 V706_REF）');
-      SNAPM.save('eng', SNAPW); console.log('→ ' + SNAPM.FILE + '（eng 段）');
+      SNAPW.base = SNAPM.BASE707; SNAPM.save('eng', SNAPW); console.log('→ ' + SNAPM.FILE + '（eng 段）');
     }
   } catch (e) { console.log('❌ 运行异常 ' + (e.stack || e)); total++; fails.push('异常'); }
   for (const P of pages) { allErrs.push(...P.errs); await P.ctx.close(); }

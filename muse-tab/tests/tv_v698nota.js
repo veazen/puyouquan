@@ -25,6 +25,7 @@ const URL0 = process.env.MUSETAB_URL ? toUrl(process.env.MUSETAB_URL) : 'file://
 const withQ = (u, q) => u + (u.includes('?') ? '&' : '?') + q;
 const ONLY = (process.env.ONLY || '').split(',').map(s => s.trim()).filter(Boolean);
 const want = k => !ONLY.length || ONLY.includes(k);
+const V7 = require('./v707_snap.js');   /* v70.7 基线前移②：Z1 谱面快照 */
 const REF_COMMIT = 'cd08ca0';   /* v69.8 第 0 步（v69.7 行为） */
 let pass = 0, total = 0; const fails = [];
 const T = (ok, name, d) => { total++; if (ok) pass++; else fails.push(name.split(' ')[0]); console.log((ok ? '✅' : '❌') + ' ' + name + (d ? '：' + String(d).slice(0, 600) : '')); };
@@ -357,13 +358,19 @@ const E8STRIP = (h, cur) => { let s = String(h);
              谱面：纯五线谱去掉 E8（B 组：页头 ♩= → 首行谱表上方，两边用 tv_v698play 同一套正则剥掉）后须相同；带五线谱倚音的放行（A 组 T9 按时值画符尾 / 符杠）；
              MIDI：带跳音 / 重音 / 延长号 / 踏板 / 渐强渐弱的放行（B 组 F3）；MusicXML 一律逐字节相同。其余样本仍须与 cd08ca0 逐字节相同（C 组本身零差异） */
           const bad = { h: [], xml: [], mid: [] }, allow = { e8: [], t9: [], f3: [] };
+          /* v70.7 基线前移②：谱面改比仓库内快照 fixtures/v707_off_snap.json 的 v698nota 段（v70.7 集成页输出；见 v707_snap.js），E8 / T9 已含在快照里不再另放行；
+             MusicXML / MIDI 仍对 cd08ca0 现场比 */
+          const S7 = V7.WRITE ? null : V7.section('v698nota'), W7 = {};
+          if (!V7.WRITE && !S7) bad.h.push('缺快照 v707_off_snap.json 的 v698nota 段');
           samples.forEach((s, i) => { if (!a[i] || !r[i]) { bad.h.push(s.name); return; }
             const ft = FEAT698(s.song);
-            if (a[i].h !== r[i].h) { if (ft.stGr) allow.t9.push(s.name); else if (ft.pure && E8STRIP(a[i].h, true) === E8STRIP(r[i].h, false)) allow.e8.push(s.name); else bad.h.push(s.name); }
+            if (V7.WRITE) W7[s.name] = V7.H1(a[i].h);
+            else if (S7 && V7.H1(a[i].h) !== S7.h[s.name]) bad.h.push(s.name);
             if (a[i].xml !== r[i].xml) bad.xml.push(s.name);
             if (a[i].mid !== r[i].mid) { if (ft.f3) allow.f3.push(s.name); else bad.mid.push(s.name); } });
           console.log('ℹ️ Z 放行（别组拍板的变化）：E8 ' + allow.e8.length + ' 份 ' + J(allow.e8) + '；T9 ' + allow.t9.length + ' 份 ' + J(allow.t9) + '；F3（MIDI）' + allow.f3.length + ' 份 ' + J(allow.f3));
-          T(!bad.h.length, 'Z1 老谱离屏谱面与 ' + REF_COMMIT + ' 逐字节相同（16 预设 + 曲库 10 首去掉新字段 + 压力小样，共 ' + samples.length + ' 份；E8 / T9 按类放行）', J(bad.h.slice(0, 6)));
+          if (V7.WRITE) V7.save('v698nota', W7);
+          T(!bad.h.length && (V7.WRITE || Object.keys(S7.h).length === samples.length), 'Z1 老谱离屏谱面与 v70.7 快照（' + V7.BASE + '，v707_off_snap.json）逐字节相同（16 预设 + 曲库 10 首去掉新字段 + 压力小样，共 ' + samples.length + ' 份）', J(bad.h.slice(0, 6)));
           T(!bad.xml.length, 'Z2 老谱 MusicXML 导出与 ' + REF_COMMIT + ' 逐字节相同', J(bad.xml.slice(0, 6)));
           T(!bad.mid.length, 'Z3 老谱 MIDI 与 ' + REF_COMMIT + ' 逐字节相同（F3 记号按类放行）', J(bad.mid.slice(0, 6)));
         }
