@@ -13,6 +13,7 @@
       设 V698_BASE＝基线 index.html（如 git show cd08ca0）时另与基线逐字节对拍：谱面（带五线谱倚音的谱按 T9 放行，列名）与 MusicXML 导出
    G1 导入 <grace/> / slash="no" → slash:false，slash="yes" → 无键 · G2 导出往返 · G3 刻版：长倚音无斜线、短倚音 1 条；单个十六分倚音带 flag16thUp、
       两音十六分 2 道符杠且符干够到符杠（修前符尾 0 / 符杠 1）· G4 倚音弹窗「短倚音 / 长倚音」（两外壳，点谱面倚音热区打开）写入 / 删除 slash、一步撤销、改时值不丢
+   L9 连字符不省略（v70.7 审核修）：窄版宽五线谱 / 曲库切简谱 870 普查 M12 连字符缺失 0 处；简谱连字符与音节净距 ≥1.5px
    E  页面脚本错误 0
    修前红：MUSETAB_URL 指向 git show cd08ca0:muse-tab/index.html、V698_SERVER 指向 git show cd08ca0:api/server.js 复跑：红 39/48（「不变」守卫 L1c / L2b / L4e / L5b / L7b / L8a / E 在修前也绿）。
    env：MUSETAB_URL 被测页 · V698_BASE 对拍基线页 · V698_SERVER server.js 路径 · ONLY=L3,G3 只跑部分段 */
@@ -388,6 +389,38 @@ const FIX = '<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0"
         T(!r.err && r.b16.nB === 2 && r.b32.nB === 3 && !r.b16.flags.length && r.b16.stemTops.every(y => Math.abs(y - r.b16.beamTop) < 0.05) && r.b32.stemTops.every(y => Math.abs(y - r.b32.beamTop) < 0.05),
           'G3c 多个倚音：十六分 2 道、三十二分 3 道符杠，各符干都够到符杠（修前一律 1 道、低处符干够不着）', J({ b16: r.b16, b32: r.b32 }));
       }
+    }
+    /* ================= L9 连字符不省略（v70.7 审核修 major 1；Gould：同一词的音节之间必须有连字符） =================
+       L9a 曲库《圣母颂》五线谱在窄版宽（600 / 360，单小节都放不下的强压版面、行末音节贴行尾）每个有后续音节的音节都有连字符（普查 M12 0 处；修前 1 / 9 处）
+       L9b 曲库全部切到简谱、版宽 870：M12 0 处（修前《城市》第 8 小节跨小节线的「er-」1 处：简谱列按每字 9.9 估宽，PQ Sans 实测更宽）
+       L9c 同 L9b：每个连字符与左右音节墨迹净距 ≥1.5px（measureLayout 按实测字宽给简谱的带音节列留位，不靠最短 3px 兜底） */
+    if (want('L9')) {
+      const GC = require('./geom_census');
+      await GC.inject(pg);
+      const lib = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../api/seed-library.json'), 'utf8')).map(x => ({ name: x.title || x.data.title, song: x.data }));
+      const ave = lib.filter(x => /圣母颂/.test(x.name));
+      const jp = lib.map(x => { const s = JSON.parse(JSON.stringify(x.song)); s.voxNotations = (s.voxNotations || []).map(() => ''); return { name: x.name, song: s }; });
+      const m12 = R => { const o = R.met.lyrHyMiss || { n: 0, ex: [] }; return o; };
+      for (const w of [600, 360]) {
+        const R = await GC.census(pg, ave, { pageW: w, presets: false });
+        const o = m12(R);
+        T(ave.length === 1 && o.n === 0, 'L9a 《圣母颂》五线谱版宽 ' + w + '：有后续音节的音节都画连字符（普查 M12 0 处）', o.n + ' 处 ' + J(o.ex.slice(0, 3)));
+      }
+      const RJ = await GC.census(pg, jp, { pageW: 870, presets: false });
+      const oj = m12(RJ);
+      T(oj.n === 0, 'L9b 曲库 ' + jp.length + ' 首切到简谱、版宽 870：连字符缺失 0 处', oj.n + ' 处 ' + J(oj.ex.slice(0, 3)));
+      const cl = await EV(pg, smp => { const bad = []; let n = 0;
+        smp.forEach(x => { __gcRun(x, { pageW: 870, keep: true, jp: true }); const { host, items } = window.__gcLast;
+          const lyr = items.filter(it => it.cls === 'lyr');
+          items.filter(it => it.cls === 'lyrhy').forEach(h => { n++;
+            const x1 = Math.min(+h.el.getAttribute('x1'), +h.el.getAttribute('x2')), x2 = Math.max(+h.el.getAttribute('x1'), +h.el.getAttribute('x2')), y = +h.el.getAttribute('y1') + 5.2;
+            const row = lyr.filter(l => l.vi === h.vi && Math.abs(+l.el.getAttribute('y') - y) < 0.3 && Math.abs(l.box[1] - h.box[1]) < 30);
+            const Lt = row.filter(l => l.box[2] <= x1 + 3).sort((p, q) => q.box[2] - p.box[2])[0], Rt = row.filter(l => l.box[0] >= x2 - 3).sort((p, q) => p.box[0] - q.box[0])[0];
+            const d = Math.min(Lt ? x1 - Lt.box[2] : 99, Rt ? Rt.box[0] - x2 : 99);
+            if (d < 1.5) bad.push(x.name + ' m' + (h.mi + 1) + ' ' + d.toFixed(2)); });
+          if (host) host.remove(); });
+        return { n, bad }; }, jp);
+      T(!cl.err && cl.n > 400 && !cl.bad.length, 'L9c 简谱版宽 870：' + (cl.n || 0) + ' 个连字符与左右音节墨迹净距都 ≥1.5px', J(cl));
     }
     allErrs.push(...A.errs.filter(x => !allErrs.includes('flow: ' + x)).map(x => 'main: ' + x));
     await A.ctx.close();

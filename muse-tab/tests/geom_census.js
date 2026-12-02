@@ -304,12 +304,30 @@ function GC_PAGE(CFG) {
       const vb = svg.viewBox.baseVal; svg.setAttribute('width', vb.width); svg.setAttribute('height', vb.height);
     } else { song0 = song; r = { sysMea: (window.__gcSysMea || []) }; }
     let items = collect(svg);
+    /* v70.7 审核修 M12 连字符缺失（Gould：同一词的音节之间必须有连字符）：本段有后续音节（lyrSylNext）且带位 1 的音节，在画出的那一段（同列 lyr 文字的基线 −5.2）
+       必须有 lyrhy；按数据数、不分五线谱 / 简谱行（在拿掉简谱行之前算） */
+    const hyMiss = [];
+    if (song0 && typeof lyrSylAt === 'function') {
+      const byK = new Map(); items.forEach(it => { if (it.cls !== 'lyr' && it.cls !== 'lyrhy') return; const k = it.vi + ':' + it.mi + ':' + it.ci; let L = byK.get(k); if (!L) byK.set(k, L = []); L.push(it); });
+      (song0.measures || []).forEach((m, mi) => ((m.voxes || [])).forEach((cs, vi) => (cs || []).forEach((c, ci) => {
+        const LL = byK.get(vi + ':' + mi + ':' + ci); if (!LL) return;
+        const ys = [...new Set(LL.filter(x => x.cls === 'lyr').map(x => +x.el.getAttribute('y')))].sort((a, b) => a - b);
+        const lis = []; for (let li = 0; li < (song0.lyricLines || 0); li++) { const t = (c.lyrics || [])[li]; if (t && String(t).trim()) lis.push(li); }
+        if (ys.length !== lis.length) return;   /* 层词与宿主相同只印一行等：对不上行就不判 */
+        lis.forEach((li, k) => {
+          if (!(lyrSylAt(c, li) & 1) || !lyrSylNext(song0, vi, li, mi, ci)) return;
+          const y = ys[k] - 5.2, lyr = LL.find(x => x.cls === 'lyr' && +x.el.getAttribute('y') === ys[k]);
+          if (!LL.some(x => x.cls === 'lyrhy' && Math.abs(+x.el.getAttribute('y1') - y) < 0.3)) hyMiss.push({ a: lyr, v: li });
+        });
+      })));
+    }
     /* v70.7：纯简谱行（声部不是五线谱）的元素标 jp——类别对记 J/、不进五线谱的度量（M7 段号「1.」等是五线谱口径）。
        opt.jp 不给（缺省）时把简谱行的元素（纯简谱行全部、对照谱简谱行的 jnum 等）整个拿掉——普查结果与 v70.6 相同（既有套件的「全部类别 0」不受影响）；J 段传 jp:true */
     const NT0 = (song0 && song0.voxNotations) || [], JS = new Set(CFG.JINK || []);
     items.forEach(it => { it.jp = !it.tab && !!song0 && !isStaffNota(NT0[it.vi]); });
     if (!opt.jp) items = items.filter(it => !it.jp && !it.tab && !JS.has(it.cls));
     const P = pairs(items, opt.nearPad), Mx = metrics(svg, items.filter(it => !it.jp && !it.tab), song0, r);
+    Mx.lyrHyMiss = hyMiss;
     let lbl = null; try { lbl = meaNoBuild(song0).lbl; } catch (_) {}
     const mno = mi => lbl && lbl[mi] ? String(lbl[mi]) : (mi + 1) + '（不编号）';
     const cnt = {}; items.forEach(it => { cnt[it.cls] = (cnt[it.cls] || 0) + 1; });
@@ -518,6 +536,7 @@ const METRICS = [
   { id: 'M8', key: 'verseGap', what: '歌词段号紧贴首字（净距 <3px）', grp: 'B' },
   { id: 'M9', key: 'lyrTight', what: '同一行相邻歌词音节相贴（净距 <2px，含重叠）', grp: 'B' },
   { id: 'M10', key: 'puncGap', what: '歌词标点与词之间多出空隙（比照常排字多 >1.5px，「weckt .」）', grp: 'B' },
+  { id: 'M12', key: 'lyrHyMiss', what: '连字符缺失（同一词的音节之间没画连字符；五线谱与简谱行都算，v70.7 审核修）', grp: 'B' },
   { id: 'M11', key: 'stemShortBeamed', what: '（参考）符杠组内符干短于 2.75 线距', grp: 'B', info: true },
 ];
 function groupCounts(r) {
