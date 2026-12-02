@@ -1,7 +1,7 @@
 'use strict';
 /* v69.7 刻版质量 · 五线谱碰撞普查（可复用工具；套件 tv_v697col 用它出断言，两组实现人在各自工作副本里反复跑看修后计数）。
    原理：index.html 在 window.__pyqGeom 为真时给五线谱声部的绘制元素打 data-g="类别" data-gq="vi:mi:ci"（见 geomTag；缺省不打，谱面逐字节不变）。
-   这里在页面里用 renderOffscreen（paperW 870，与正式谱面同一份引擎）把样本谱排出来，取每个带标记的叶子元素：
+   这里在页面里用 renderOffscreen（v70.7 起缺省版宽 870＝编辑器固定版宽〔pageW〕；此前 paperW 870＝版宽 840；与正式谱面同一份引擎）把样本谱排出来，取每个带标记的叶子元素：
      · 几何元素（path / line / rect / circle）：getBBox 经 getScreenCTM 映射到谱面坐标得外接框；是否「真墨迹相交」用 isPointInFill / isPointInStroke 在两框交集里按网格逐点判
        （符头、符杠斜块、连音弧、发夹折线都按真实形状算，不是外接框）；
      · 文字（text）：canvas measureText 的 actualBoundingBox（真实字墨范围，非字体行框）按 text-anchor 落位。
@@ -12,7 +12,7 @@
 
    用法（Node）：
      const GC = require('./geom_census');
-     const r = await GC.census(page, GC.allSamples(), {paperW:870});   // page 已打开 index.html
+     const r = await GC.census(page, GC.allSamples(), {pageW:870});   // page 已打开 index.html；{paperW:870}＝旧口径（版宽 840）
      GC.printReport(r);
    命令行：node tests/geom_census.js [--url=被测页] [--only=lib,preset,stress] [--json=输出路径] [--pairs]（列出全部类别对）
           截图：--shot=曲库 id 或样本名:小节下标,…:声部,…:类别,…:输出.png（如 --shot=lib-os-lc5100543:2,3:1,2:ped:/tmp/swan.png；类别写 stemShort 等度量键也可）
@@ -286,7 +286,8 @@ function GC_PAGE(CFG) {
       svg = document.createElementNS(NS, 'svg'); host.appendChild(svg); document.body.appendChild(host);
       song0 = migrate(JSON.parse(JSON.stringify(sample.song)));
       window.__pyqGeom = true;
-      try { r = renderOffscreen({ song: song0, target: svg, paperW: opt.paperW || 870, crop: true }) || {}; } finally { window.__pyqGeom = false; }
+      /* v70.7 B 组（基石方案 §3.5 ③）opt.pageW＝直接给版宽（编辑器固定版宽 870）；只给 paperW＝容器宽（版宽＝paperW−30，v70.6 及以前的口径）；都不给＝版宽 870 */
+      try { r = renderOffscreen({ song: song0, target: svg, pageW: opt.pageW || (opt.paperW ? 0 : 870), paperW: opt.paperW || 0, crop: true }) || {}; } finally { window.__pyqGeom = false; }
       const vb = svg.viewBox.baseVal; svg.setAttribute('width', vb.width); svg.setAttribute('height', vb.height);
     } else { song0 = song; r = { sysMea: (window.__gcSysMea || []) }; }
     const items = collect(svg);
@@ -418,7 +419,7 @@ async function census(page, samples, opt) {
   if (opt.presets !== false) { const P = await page.evaluate(() => __gcPresets()); P.forEach(p => list.push(Object.assign(p, { kind: 'preset' }))); }
   const per = [];
   for (const s of list) {
-    const r = await page.evaluate(([smp, o]) => __gcRun(smp, o), [{ name: s.name, song: s.song }, { paperW: opt.paperW || 870 }]);
+    const r = await page.evaluate(([smp, o]) => __gcRun(smp, o), [{ name: s.name, song: s.song }, { paperW: opt.paperW || 0, pageW: opt.pageW || 0 }]);
     r.kind = s.kind; per.push(r);
   }
   return summarize(per);
@@ -505,7 +506,7 @@ function printReport(r, o) {
 async function shot(page, sample, o) {
   await inject(page);
   const r = await page.evaluate(([s, o]) => {
-    const res = __gcRun(s, { paperW: o.paperW || 870, keep: true });
+    const res = __gcRun(s, { paperW: o.paperW || 0, pageW: o.pageW || 0, keep: true });
     const { svg, host, items } = window.__gcLast;
     host.style.cssText = 'position:fixed;left:0;top:0;background:#fff;z-index:2147483000;pointer-events:none';
     const sel = items.filter(it => o.mis.includes(it.mi) && o.vis.includes(it.vi));

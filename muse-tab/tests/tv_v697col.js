@@ -40,7 +40,8 @@ let pass = 0, total = 0; const fails = [];
 const T = (ok, name, d) => { total++; if (ok) pass++; else fails.push(name.split(' ')[0]); console.log((ok ? '✅' : '❌') + ' ' + name + (d ? '：' + d : '')); };
 const J = x => JSON.stringify(x);
 const SWAN = 'lib-os-lc5100543';
-const C17_MAX = 218;   /* v70.4 C17（圆滑线穿中间音）只降不升的阈值＝v70.3 计数（840 版宽）；降了就把这里改小 */
+const C17_MAX = 210;   /* v70.4 C17（圆滑线穿中间音）只降不升的阈值；v70.7 门改到 870 版宽，取 87e842b 在 870 版宽下的计数 210（840 版宽时是 218）；降了就把这里改小 */
+const GATE_W = 870;   /* v70.7 B 组（基石方案 §3.5 ③）：普查以编辑器固定版宽 870 为门（renderOffscreen pageW） */
 
 const HELP = () => {
   window.SF_PLAYWAIT = false;
@@ -126,7 +127,7 @@ const refUrl = () => {
     let R = null;
     if (want('G') || want('S') || want('B')) {
       const A = await open(b);
-      R = await GC.census(A.pg, SAMPLES, { paperW: 870 });
+      R = await GC.census(A.pg, SAMPLES, { pageW: GATE_W });   /* v70.7 B 组（§3.5 ③）普查的门改到编辑器版宽 870（此前 paperW 870＝版宽 840） */
       allErrs.push(...A.errs); await A.close();
     }
     if (want('G') && R) {
@@ -135,7 +136,7 @@ const refUrl = () => {
         const cats = g.cats && Object.keys(g.cats).length ? '｜' + Object.entries(g.cats).sort((p, q) => q[1] - p[1]).map(([k, v]) => k + ' ' + v).join(' · ') : '';
         const ex = g.ex && g.ex.length ? '｜例：' + g.ex.slice(0, 2).join(' ／ ') : '';
         /* later 组（本版不修：圆滑线避让要等 T3 独立圆滑线字段）与参考度量只打印，不断言——A / B 两组修完后本套件应全绿。
-           v70.4（基石方案 §3.2 F / E-1）C17 计入普查、只降不升：阈值取 v70.3 的计数 218（840 版宽，全部样本），独立圆滑线（v71.0）之后归零 */
+           v70.4（基石方案 §3.2 F / E-1）C17 计入普查、只降不升：阈值取 v70.3 的计数 218（840 版宽，全部样本），独立圆滑线（v71.0）之后归零；v70.7 门改到 870 版宽（C17_MAX） */
         if (g.id === 'C17') { T(g.n <= C17_MAX, 'C17 [later] ' + g.what + '：只降不升（≤' + C17_MAX + '）', g.n + ' 处' + cats + ex); return; }
         if (g.info || g.grp === 'later') { console.log('ℹ️ ' + g.id + ' [' + g.grp + '] ' + g.what + '：' + g.n + ' 处（不断言）' + cats + ex); return; }
         T(g.n === 0, g.id + ' [' + g.grp + '] ' + g.what + '：全部样本 0 处', g.n + ' 处' + cats + ex);
@@ -162,7 +163,7 @@ const refUrl = () => {
        A6 只在真的相撞时才挪：关掉避让（window.__pyqAvOff）排出的谱面若 A 组 0 处、净空足，开避让后逐字节相同（全部样本里逐份比）。 */
     if (want('A')) {
       const A = await open(b);
-      const AR = R || await GC.census(A.pg, SAMPLES, { paperW: 870 });
+      const AR = R || await GC.census(A.pg, SAMPLES, { pageW: GATE_W });
       await GC.inject(A.pg);
       const G = GC.groupCounts(AR);
       const aIds = ['C01', 'C02', 'C03', 'C04', 'C05', 'C06', 'C07', 'C19', 'M5'];
@@ -437,9 +438,9 @@ const refUrl = () => {
        W3 版宽 ±3%（844 / 870 / 896）稳定性报告：逐首页数、系统数与变化量，标出超过 §1.1 口径（页数变化 >1 或系统数变化 >10%）的——不设门。 */
     if (want('W')) {
       const A = await open(b);
-      const R840 = R || await GC.census(A.pg, SAMPLES, { paperW: 870 }), R870 = await GC.census(A.pg, SAMPLES, { paperW: 900 });
+      const R870 = R || await GC.census(A.pg, SAMPLES, { pageW: GATE_W }), R840 = await GC.census(A.pg, SAMPLES, { pageW: 840 });
       const G1 = GC.groupCounts(R840), G2 = GC.groupCounts(R870);
-      console.log('—— W1 碰撞普查两种版宽并列（' + R870.per.length + ' 份样本；840＝离屏 paperW 870〔G 段的门〕· 870＝编辑器版宽〔paperW 900，只报告〕）');
+      console.log('—— W1 碰撞普查两种版宽并列（' + R870.per.length + ' 份样本；870＝编辑器版宽〔v70.7 起 G 段的门〕· 840＝v70.6 及以前的门〔只报告〕）');
       Object.keys(G1).forEach(k => { const a = G1[k], c = G2[k]; if (!a.n && !c.n) return;
         console.log('   ' + k + ' [' + a.grp + '] 840：' + a.n + ' · 870：' + c.n + (c.cats && Object.keys(c.cats).length ? '（870：' + Object.entries(c.cats).sort((p, q) => q[1] - p[1]).map(([x, v]) => x + ' ' + v).join(' · ') + '）' : '') + (c.ex && c.ex.length && c.n ? '  例：' + c.ex.slice(0, 2).join(' ／ ') : '')); });
       console.log('   其余各类两种版宽都是 0（' + Object.keys(G1).filter(k => !G1[k].n && !G2[k].n).join(' ') + '）');

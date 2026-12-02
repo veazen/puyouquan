@@ -13887,7 +13887,10 @@ function renderOffscreen(o){
     sel = {mi:0, row:(s.tabVoices||[]).length? 'tab' : 'vox', vi:0, ci:0, si:1};
     blurSel = true; noteSel = []; barSel = null; selRange = null; measureSel = null; measureRange = null; meaHandleOn = false; lyrSel = null; activeLyr = 0;
     const ms = +o.maxSystems;
-    RENDER_OFF = {target:o.target, src:o.song, paperW: Math.max(200, +o.paperW || 660), maxSys: ms>0? Math.floor(ms) : Infinity, crop: o.crop!==false, fixed: !!o.fixed, out:null};
+    /* v70.7 B 组（基石方案 §3.5 ③）paperW 语义：paperW＝容器宽（同编辑器的 #paper.clientWidth，引擎版宽＝paperW−30）；o.pageW＝直接给版宽（A4 版宽，编辑器固定版宽谱恒 870）。
+       两个都给时 pageW 优先；只给 paperW 与 v70.6 逐字节相同。返回值 out.pageW＝这次实际的引擎版宽（PAGE_W，A5 / A3 等纸张按比例缩放后的值） */
+    const pgW = +o.pageW>0? Math.max(170, +o.pageW) + 30 : 0;
+    RENDER_OFF = {target:o.target, src:o.song, paperW: pgW || Math.max(200, +o.paperW || 660), maxSys: ms>0? Math.floor(ms) : Infinity, crop: o.crop!==false, fixed: !!o.fixed, out:null};
     /* v68.6 E1 分谱（o.part＝{name, run, keepSolo}；只有 partRender 传）：分谱名（trim、≤40 字）印在第 1 页左上角（E2）、续页眉（E3）、联排独奏语境随源谱（E4）。不传＝与 v68.5 逐字节相同 */
     /* v69.0 S2 停留预览（FLOW.nx.pv）：o.yWin＝[y0, y1] 版面单位——只画与这一段纵向窗口相交的谱行（长谱只预览可见行）；不传＝与 v68.9 逐字节相同 */
     if(Array.isArray(o.yWin) && o.yWin.length===2 && isFinite(o.yWin[0]) && isFinite(o.yWin[1])) RENDER_OFF.yWin = [+o.yWin[0], +o.yWin[1]];
@@ -13896,7 +13899,7 @@ function renderOffscreen(o){
     JP_MEMO = tabJpAny()? new Map() : null;
     RMEMO = window.__noRenderCache? null : new Map();
     renderCore();
-    out = Object.assign({ms: performance.now()-t0, boxes: colBoxes, sysGeo: SYS_GEO}, RENDER_OFF.out);
+    out = Object.assign({ms: performance.now()-t0, boxes: colBoxes, sysGeo: SYS_GEO, pageW: PAGE_W}, RENDER_OFF.out);
   } finally {
     RENDER_OFF = null;
     song = K.song; sel = K.sel; blurSel = K.blurSel; noteSel = K.noteSel; barSel = K.barSel; selRange = K.selRange;
@@ -42281,7 +42284,10 @@ var NWP = (function(){
     if(!a){ const off=st.imp.src==='audio'||st.imp.src==='image';
       impErr(off? '这里还不能直接导入：先用 AI 转谱 / 识谱工具导出 MusicXML，再选择或拖进来。' : '还没有读进文件：先点「选择文件…」，或把文件拖进来。'); return; }
     const t=impTarget(); const c=!a.dis[t] && cvOf(a, t); if(!c){ draw(); return; }
-    const s=clone(c), r=a.r;   /* 版式沿用 v67.4 导入口径（不置固定版宽：导入的是已有音乐，不是新建谱） */
+    const s=clone(c), r=a.r;
+    /* v70.7 B 组（基石方案 §3.5 ⑤，沿用 D-09「新建谱固定纸宽、存量自愿」）：新导入的 MusicXML 写 layout.fixed——同一份谱在任何设备上断行、页数相同。
+       此前（v67.4–v70.6）导入不置固定版宽、随屏宽重排；已存的老谱不动（只在这一刻写进新谱） */
+    s.layout = Object.assign({}, s.layout||{}, {fixed:true});
     const kind=a.kinds[t];
     close();
     const d0=curDocI;   /* v68.7 S1：新窗口里出结果——提示条「撤销」关掉它回到这个窗口（toastSay act:'close'） */
@@ -47823,6 +47829,7 @@ function showMidiImport(smf){
     const kc=keyChoiceRead(det);
     const r=buildSongFromMIDI(smf, sel);
     r.song.src={via:'midi'};   /* v70.4 D 谱面来源 */
+    r.song.layout = Object.assign({}, r.song.layout||{}, {fixed:true});   /* v70.7 B 组（§3.5 ⑤，D-09）新导入的 MIDI 写固定版宽；老谱不动 */
     importKeyApply(r.song, kc);
     closeModal();
     const d0=curDocI;   /* v68.7 S1：新窗口里出结果——提示条「撤销」关掉它回到这个窗口（toastSay act:'close'） */
