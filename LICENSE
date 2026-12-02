@@ -11,4 +11,6 @@ modify, distribute, deploy, or commercially use any part of this repository.
 
 第三方组件按其各自许可证使用 / Third-party components remain under their own licenses:
 - Bravura 字形轮廓（SMuFL）— © Steinberg Media Technologies GmbH，SIL Open Font License 1.1
+- 谱面内嵌字体子集 PQ Sans / PQ Num（改名自 DejaVu Sans / Serif 2.37，Bitstream Vera 许可，DejaVu 修改为公有领域）
+  与 PQ Serif（改名自 Liberation Serif 2.1.5，© Red Hat / Google，SIL Open Font License 1.1）——许可全文见 muse-tab/tools/FONT-LICENSES.txt
 - .claude/agents/ 下的部分代理定义 — 见 .claude/agents/LICENSE-agency-agents
