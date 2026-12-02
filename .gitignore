@@ -14,3 +14,6 @@ dist/
 *.key
 *.pem
 secrets/
+
+# 多代理工作流的临时 git worktree（不入库）
+.claude/worktrees/
