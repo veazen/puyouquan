@@ -482,6 +482,8 @@ const refUrl = () => {
         T(tot.jnum > 500 && tot.jmark > 50 && tot.jdash > 10 && tot.jbeam > 50 && tT && tT.tfret > 100 && tT.tstem > 50 && tT.tbeam > 20,
           'J0 简谱行 / 六线谱行打上普查标记（曲库 10 首切简谱：数字 / 八度点·附点 / 增时线 / 成组减时线；带六线谱的样本：品位 / 符干 / 符杠）', J({ jp: tot, tab: tT }));
         ['J1', 'J2', 'J4', 'T1', 'T2', 'T3'].forEach(k => { const g = G[k]; console.log('ℹ️ ' + k + ' [J，先报告] ' + g.what + '：' + g.n + ' 处' + (g.n ? '｜' + Object.entries(g.cats).sort((p, q) => q[1] - p[1]).slice(0, 8).map(([c, v]) => c + ' ' + v).join(' · ') + '｜例：' + g.ex.slice(0, 3).join(' ／ ') : '')); });
+        /* v70.7 审核修：「跳音 × 八度点」先报告不设门（JP2 跳音换楔形顺延 v70.8，见 PROJECT.md §9.0） */
+        { const g = G.M13; console.log('ℹ️ M13 [J，先报告] ' + g.what + '：' + g.n + ' 处' + (g.n ? '｜例：' + g.ex.slice(0, 3).join(' ／ ') : '')); }
         const nearJ3 = []; RJ.per.forEach(p => p.near.forEach(x => { const c = x.cat.replace(/^J\//, '').split('×'); if (['ped', 'ott'].includes(c[0]) && GC.JINK.includes(c[1])) nearJ3.push(p.name + ' 第' + x.m + '小节 ' + x.cat); }));
         const pd = JS3.map(p => p.nItems);
         T(G.J3.n === 0 && !nearJ3.length && JS3.length === 2 && pd.every(n => n > 50), 'J3 对照谱谱表下 Ped. / 8vb × 简谱行（数字 / 八度点 / 减时线…）：' + RJ.per.length + ' 份 0 处、净空 ≥1.5',
