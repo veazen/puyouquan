@@ -1,0 +1,172 @@
+# 运维手册：平台管理中心期 0「止血与数据安全」上线后管理员要做的事
+
+> 依据：`docs/plan-2026-12-admin.md` §0.5、§5、§7.1（负责人 2026-12-02 拍板 D1–D12 按推荐）。
+> 代码侧已随发版生效的：服务端 `/api/admin/*` 的 Host / Origin / Content-Type 校验、审核预览一次性令牌、网页不能任免管理员、审计同事务与 CLI 审计、统计新口径、系统状态接口、发版前 DB 快照与 `.prev` 回滚、`ip_quota` 7 天清理。
+> **本文只列需要人在服务器或本机上动手的部分**。所有命令在服务器上以 root（或 sudo）执行，除非写明「本机」。**任何密钥都不进仓库、不发对话、不贴进工单。**
+
+---
+
+## 1. nginx 收口（大部分随发版自动生效，apex 一步手工）
+
+### 1.1 自动生效的部分（核对即可）
+
+发版流水线「刷新 nginx 安全响应头 snippet」一步会把 `deploy/pyq-api.conf`、`deploy/pyq-headers.conf` 复制到 `/etc/nginx/snippets/` 并 `nginx -t` 通过才 reload（失败自动还原）。期 0 在里面加了：
+
+- `/api/admin/`：Host 不是 `www.puyouquan.com` 一律 404（zhipu、puku、apex、IP 直访都算）；
+- `/admin.html`、`/kcadmin.html`、`/admin/`：非 www 一律 301 到 `https://www.puyouquan.com` 同路径；后台页加 `Cache-Control: no-cache` 与 CSP（只上报不拦截，Report-Only）；
+- 全站 HSTS：`max-age=15552000`（180 天，不含子域、不进 preload 列表）。
+
+核对（任意机器）：
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' https://zhipu.puyouquan.com/api/admin/overview   # 期望 404
+curl -s -o /dev/null -w '%{http_code}\n' https://puku.puyouquan.com/api/admin/overview    # 期望 404
+curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' https://puku.puyouquan.com/admin.html   # 期望 301 https://www.puyouquan.com/admin.html
+curl -s -o /dev/null -w '%{http_code}\n' https://www.puyouquan.com/api/admin/overview      # 期望 401（未登录）
+curl -sI https://www.puyouquan.com/ | grep -i strict-transport                              # 期望出现 max-age=15552000
+# 服务端校验（nginx 之外的第二道）：外域 Origin 打写接口 → 403
+curl -s -X POST -H 'Content-Type: application/json' -H 'Origin: https://evil.example' https://www.puyouquan.com/api/admin/broadcast -d '{}'
+```
+
+若流水线日志出现「nginx -t 失败，已还原全部 nginx 改动」，在服务器上跑 `nginx -t` 看报错，按报错修 `/etc/nginx/snippets/pyq-api.conf` 后 `systemctl reload nginx`，并把原因告诉集成人。
+
+### 1.2 手工：apex（puyouquan.com）整站 301 到 www
+
+`/etc/nginx/conf.d/pu8.conf` 由 certbot 管理，流水线不覆盖，需手工改一次：
+
+1. 备份：`cp -a /etc/nginx/conf.d/pu8.conf /root/pu8.conf.bak-$(date +%F)`
+2. 在 443 段里，把 `server_name puyouquan.com www.puyouquan.com _;` 的 server 块中的 `puyouquan.com` 去掉（保留 `www.puyouquan.com` 与 `_`），再新增一个只管 apex 的 server 块（证书路径照抄原块里 certbot 写的两行）：
+
+   ```nginx
+   server {
+       listen 443 ssl;
+       listen [::]:443 ssl;
+       server_name puyouquan.com;
+       ssl_certificate     /etc/letsencrypt/live/<原块里的目录>/fullchain.pem;   # 照抄原块
+       ssl_certificate_key /etc/letsencrypt/live/<原块里的目录>/privkey.pem;     # 照抄原块
+       include /etc/letsencrypt/options-ssl-nginx.conf;                          # 原块有就照抄
+       location /.well-known/acme-challenge/ { root /var/www/puyouquan/site; }   # 证书续期验证不跳转
+       location / { return 301 https://www.puyouquan.com$request_uri; }
+   }
+   ```
+
+   80 端口那段若是 certbot 生成的 `if ($host = puyouquan.com) { return 301 https://$host$request_uri; }`，保持不动（它先跳到 https 的 apex，再由上面这块跳到 www）。
+3. `nginx -t`，通过后 `systemctl reload nginx`。
+4. 核对：`curl -sI https://puyouquan.com/kecheng.html | head -3` 期望 `301` 且 `location: https://www.puyouquan.com/kecheng.html`；`certbot renew --dry-run` 通过。
+5. 出问题立即还原：`cp -a /root/pu8.conf.bak-<日期> /etc/nginx/conf.d/pu8.conf && nginx -t && systemctl reload nginx`。
+
+默认站 `_`（备案前 IP 直访）保持原样。
+
+---
+
+## 2. api.env 新增的可选项
+
+都在 `/etc/puyouquan/api.env`，改完 `systemctl restart pyq-api`。没有一项是必填的，留空即保持现状。
+
+| 变量 | 作用 | 缺省 |
+|---|---|---|
+| `BACKUP_PUBKEY_FILE` | 备份加密公钥 PEM 文件路径（§3） | 空＝异地备份不加密，后台标红 |
+| `BACKUP_PUBKEY` | 同上，单行写法（PEM 里换行写成 `\n`，或整个 PEM 的 base64）；与上一项二选一 | 空 |
+| `ADMIN_HOST` | 后台唯一域名 | `www.puyouquan.com` |
+| `PYQ_STATE_DIR` | `backup-status.json`、`deploy-info.json` 所在目录 | 与库同目录 `/var/lib/puyouquan` |
+
+---
+
+## 3. 备份加密密钥对（负责人或管理员在**本机**生成，私钥离线保管）
+
+### 3.1 生成（本机，不在服务器上）
+
+需要 OpenSSL（macOS / Linux 自带；Windows 用 Git Bash）。私钥加口令：
+
+```bash
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:4096 -aes-256-cbc -out pyq-backup-priv.pem   # 按提示设口令（记在密码管理器里）
+openssl pkey -in pyq-backup-priv.pem -pubout -out pyq-backup-pub.pem                                 # 导出公钥（要输一次口令）
+```
+
+- `pyq-backup-priv.pem`（私钥）：**不上服务器、不进仓库、不发对话**。存两份离线副本（如加密 U 盘 + 密码管理器附件），口令另存。
+- `pyq-backup-pub.pem`（公钥）：可以公开，只能加密、不能解密。
+
+### 3.2 公钥放服务器
+
+```bash
+# 本机：scp pyq-backup-pub.pem <服务器>:/tmp/
+install -m 644 -o root -g root /tmp/pyq-backup-pub.pem /etc/puyouquan/backup_pub.pem && rm -f /tmp/pyq-backup-pub.pem
+echo 'BACKUP_PUBKEY_FILE=/etc/puyouquan/backup_pub.pem' >> /etc/puyouquan/api.env
+systemctl restart pyq-api
+systemctl start pyq-backup.service            # 立即跑一次备份
+journalctl -u pyq-backup -n 20 --no-pager     # 期望「异地备份完成 → …pyq-日期.db.enc（已加密）」
+cat /var/lib/puyouquan/backup-status.json     # offsite.encrypted 应为 true，keyfp 为公钥指纹
+```
+
+核对指纹一致（本机）：`node api/backup-crypt.js fingerprint pyq-backup-pub.pem` 应与 `backup-status.json` 的 `offsite.keyfp` 相同。
+
+前提：异地备份 `BACKUP_S3_*` 已配置（`api/s3.js` 文件头有各项说明；建议子账号、只授权该桶 `pyq-db/` 前缀读写删，并在对象存储侧开版本保留或对象锁）。未配置时后台显示「异地备份未配置」。
+
+### 3.3 换钥
+
+重新按 3.1 生成，替换 `/etc/puyouquan/backup_pub.pem` 并重启。旧私钥要继续保管到用它加密的最后一份异地副本过了保留期（默认 30 天）。
+
+---
+
+## 4. 发版回滚与发版前快照
+
+每次发版 `publish.sh` 会：
+
+- 落位前做一份 DB 快照到 `/var/backups/puyouquan/predeploy/pyq-predeploy-<UTC时间>-<commit>.db`（保留最近 5 份，权限 600）；
+- 留上一版：`/var/www/puyouquan/index.html.prev`、`/var/www/puyouquan/site.prev/`、`/opt/puyouquan/api.prev/`；
+- 写部署记录 `/var/lib/puyouquan/deploy-info.json`（后台系统状态读它）；把自己留在 `/opt/puyouquan/publish.sh`。
+
+回滚（秒级，部署记录会追加一条 rollback）：
+
+```bash
+bash /opt/puyouquan/publish.sh --rollback index   # 只回滚编辑器
+bash /opt/puyouquan/publish.sh --rollback site    # 只回滚官网（含后台页）
+bash /opt/puyouquan/publish.sh --rollback api     # 回滚 API 代码并重启 pyq-api（库不动：新加的表 / 列旧代码会忽略）
+bash /opt/puyouquan/publish.sh --rollback all
+```
+
+数据库**不自动回滚**。确需用发版前快照恢复时：先按 `docs/runbook-restore-drill.md` §3 校验快照完整性 → `systemctl stop pyq-api` → 备份现库（连同 `-wal`、`-shm`）→ 用快照替换 `/var/lib/puyouquan/pyq.db`（属主 pyq、权限 600）→ `systemctl start pyq-api` → `/api/health` 的 `db` 为 `ok`。快照之后到恢复之间的新数据会丢，务必先与负责人确认。
+
+---
+
+## 5. 恢复演练（含解密）与登记
+
+1. 本机演练步骤照 `docs/runbook-restore-drill.md`；异地副本按 §5b（解密）走。
+2. 演练做完登记一条（后台系统状态与告警读它，没有记录时标红）：
+
+   ```bash
+   cd /opt/puyouquan/api && sudo -u pyq /opt/node/bin/node admin.js drill restore ok 900 "本机快照恢复演练，RPO 1 天"
+   sudo -u pyq /opt/node/bin/node admin.js drill decrypt ok 600 "异地加密副本解密演练"
+   ```
+
+   参数：种类 `restore` / `decrypt` / `other`，结果 `ok` / `fail`，RTO 秒数（可省），备注。也可在后台调用 `POST /api/admin/sys/drills`。
+
+---
+
+## 6. 管理员任免只走服务器命令行
+
+期 0 起网页只能在「普通用户 / 创作者」之间改角色，不能任命管理员、也不能改动其他管理员。新增或撤销管理员：
+
+```bash
+cd /opt/puyouquan/api
+sudo -u pyq /opt/node/bin/node admin.js set-role <手机号> admin   # 任命
+sudo -u pyq /opt/node/bin/node admin.js set-role <手机号> user    # 撤销
+sudo -u pyq /opt/node/bin/node admin.js logs 20                   # 审计里能看到 via=cli、执行人（sudo 前的登录账号）
+```
+
+`grant`、`revoke`、`gen-codes`、`seed-fix --apply`、`scan-xss --quarantine`、`drill` 同样写审计（操作人记「系统」，执行人记登录账号）。
+
+---
+
+## 7. 上线后一次性核对清单
+
+| # | 项 | 怎么看 | 期望 |
+|---|---|---|---|
+| 1 | 子域打不到后台接口 | §1.1 前两条 curl | 404 |
+| 2 | 后台页只在 www | §1.1 第三条 | 301 到 www |
+| 3 | apex 跳 www | §1.2 第 4 步 | 301 |
+| 4 | 审核预览能打开 | 后台「待审核」点「预览谱面」 | 新标签页在 zhipu 打开谱面；5 分钟后刷新提示「请从后台重新打开预览」 |
+| 5 | 备份状态 | 后台概览下方系统状态一行 | 「备份 x 小时前」；异地未配置 / 未加密时为红字 |
+| 6 | 发版前快照 | `ls -l /var/backups/puyouquan/predeploy/` | 有本次发版的快照 |
+| 7 | 部署记录 | `cat /var/lib/puyouquan/deploy-info.json` | 最后一条是本次 commit |
+| 8 | 演练登记 | §5 | 系统状态不再提示「还没有恢复演练记录」 |

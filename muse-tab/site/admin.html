@@ -38,6 +38,7 @@
   <section class="me-card ad-card">
     <div class="ad-stats" id="ad-stats"></div>
     <p class="ad-funnel" id="ad-funnel"></p>
+    <p class="ad-funnel ad-sys" id="ad-sys" hidden></p>
     <div class="ad-tabs" id="ad-tabs">
       <button type="button" class="ad-tab on" data-ad="review">待审核<span class="ad-dot" id="ad-dot" hidden></span></button>
       <button type="button" class="ad-tab" data-ad="done">已上架</button>
@@ -58,10 +59,12 @@
 <script src="pyq.js"></script>
 <script>
 (function(){
-  var esc=function(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); };
-  function api(path,opts){ opts=opts||{};
-    return fetch('/api'+path,{method:opts.method||'GET',credentials:'include',
-      headers:opts.body?{'Content-Type':'application/json'}:{},body:opts.body?JSON.stringify(opts.body):undefined})
+  /* 期 0：esc 补单引号（属性值即使用单引号包也安全） */
+  var esc=function(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
+  /* 平台方案期 0 §5.6：后台写接口一律要求 Content-Type: application/json（服务端非 GET 不是 JSON 回 415）——没有请求体的 POST / DELETE 也带上并发 {} */
+  function api(path,opts){ opts=opts||{}; var m=opts.method||'GET', w=m!=='GET';
+    return fetch('/api'+path,{method:m,credentials:'include',
+      headers:(opts.body||w)?{'Content-Type':'application/json'}:{},body:opts.body?JSON.stringify(opts.body):(w?'{}':undefined)})
       .then(function(r){ return r.json().catch(function(){return {};}).then(function(j){
         if(!r.ok){ var e=new Error(j.error||('请求失败（'+r.status+'）')); e.status=r.status; throw e; } return j; }); }); }
   var FMT=function(t){ if(!t) return '—'; var d=new Date(t*1000);
@@ -95,28 +98,53 @@
       /* v62.5 A1b：待审数含「已上架谱的更新审核」 */
       var pend=(j.pending|0)+(j.revisions|0);
       document.getElementById('ad-sum').textContent='待审 '+pend+' · 已上架 '+(j.published|0)+' · 用户 '+(j.users|0);
-      document.getElementById('ad-stats').innerHTML=[
+      /* 平台方案期 0 §4.1.4：接口带 *_v2（新口径）时卡片显示新口径——用户剔除注销 / 官方 / 系统账号；曲谱只算 UGC（剔除官方账号与 lib- 公版谱）；
+         已支付只算实付（后台赠送与兑换的 0 元单另计）。旧口径数放在悬停提示里并列。接口没有 *_v2（旧服务端）时照旧 */
+      var v2=j.users_v2!=null, o2=j.orders_v2||null;
+      document.getElementById('ad-stats').innerHTML=(v2? [
+        ['用户', j.users_v2|0, (j.creators_v2|0)+' 创作者 · '+(j.admins_v2|0)+' 管理员 · 7 日 +'+(j.users_new7_v2|0), '旧口径 '+(j.users|0)+'（含注销与官方账号）'],
+        ['UGC 曲谱', j.scores_v2|0, (j.published_v2|0)+' 已上架 · 官方曲库 '+(j.lib_v2|0), '旧口径 '+(j.scores|0)+'（含官方公版谱与草稿）'],
+        ['待审核', pend, (pend?((j.revisions|0)?('含 '+(j.revisions|0)+' 条更新审核'):'需要处理'):'队列已清空'), ''],
+        ['已支付订单', o2? o2.paid|0 : o.paid|0, '¥'+((((o2||o).amount_fen|0)/100).toFixed(2))+(o2&&o2.free? ' · 另有 0 元单 '+(o2.free|0) : ''), '旧口径 '+(o.paid|0)+'（含后台赠送与兑换的 0 元单）']
+      ] : [
         ['用户', j.users|0, (r.creator|0)+' 创作者 · '+(r.admin|0)+' 管理员'],
         ['曲谱', j.scores|0, (j.published|0)+' 已上架'],
         ['待审核', pend, (pend?((j.revisions|0)?('含 '+(j.revisions|0)+' 条更新审核'):'需要处理'):'队列已清空')],
         ['已支付订单', o.paid|0, '¥'+(((o.amount_fen|0)/100).toFixed(2))]
-      ].map(function(t){ return '<div class="ad-stat"><b>'+t[1]+'</b><span>'+t[0]+'</span><i>'+esc(t[2])+'</i></div>'; }).join('');
+      ]).map(function(t){ return '<div class="ad-stat"'+(t[3]?' title="'+esc(t[3])+'"':'')+'><b>'+t[1]+'</b><span>'+t[0]+'</span><i>'+esc(t[2])+'</i></div>'; }).join('');
       var d=document.getElementById('ad-dot');
       d.hidden=!pend; d.textContent=pend;
       var rd=document.getElementById('ad-rdot'); if(rd){ rd.hidden=!(j.reports|0); rd.textContent=j.reports|0; }
       /* v60.88 近 7 日事件漏斗上墙（接口早就返回，此前从未展示）
          v63.4 A7 ⑤ 按人去重：每项「人数/次数」（人＝登录账号，未登录按匿名标识 pyq_anon；登录后的匿名历史并入账号）；
          另起一行北极星（7 日内做出成品谱的人数：配伴奏/打印/导出图片/发布任一）与 D1/D7 留存 */
-      var fl=(j.funnel||[]).slice(0,8), fn=fl.map(function(e){ return e.name+' '+(e.u!=null? e.u+'/'+e.n : e.n); }).join(' · ');
+      /* 期 0：接口带 events7（关键事件固定列出：注册、登录、建谱、导入、导出、发布、看谱、收藏，其余按次数补足）时用它；否则照旧取次数前 8 */
+      var fl=j.events7? j.events7 : (j.funnel||[]).slice(0,8), fn=fl.map(function(e){ return e.name+' '+(e.u!=null? e.u+'/'+e.n : e.n); }).join(' · ');
       var mt=j.metrics, pct=function(r){ return r&&r.rate!=null? (r.rate+'%（'+r.back+'/'+r.base+'）') : '样本不足'; };
       /* v68.2 编辑器新外壳界面命令（ui_cmd，只记命令名；漏斗里不含它）：拍板 2「两周后看模式使用率」读这一行 */
       var um=j.uiModes;
       document.getElementById('ad-funnel').textContent = (fn? ('近 7 日事件'+(fl.length&&fl[0].u!=null?'（人数/次数）':'')+'：'+fn) : '')
-        + (mt? ('\n北极星（7 日做出成品谱）'+mt.north7+' 人 · 7 日访客 '+mt.visitors7+' · D1 留存 '+pct(mt.d1)+' · D7 留存 '+pct(mt.d7)) : '')
+        /* 期 0（D5）：北极星新旧并列——新口径＝编辑器内做出成品（导出图片 / MusicXML / MIDI / 互动卡、编辑器里打印、发布），剔除看谱页打印；配伴奏不再算 */
+        + (mt? ('\n北极星（7 日做出成品谱）'+(j.north7_v2!=null? '新口径 '+(j.north7_v2|0)+' 人（编辑器内成品，其中只打印 '+(j.print_only7|0)+' 人）· 旧口径 ' : '')+mt.north7+' 人 · 7 日访客 '+mt.visitors7+' · D1 留存 '+pct(mt.d1)+' · D7 留存 '+pct(mt.d7)) : '')
         /* v68.2 收尾 ENG-6：两个分母——新外壳有操作的人（窄口径，发过任何界面命令）与编辑访客（含手机、旧版布局、只开启动台，偏大） */
         + (um? ('\n界面：7 日用过「排版」'+(um.engrave|0)+' 人 · 「输出」'+(um.output|0)+' 人 / '+(um.flow!=null? '新外壳有操作 '+(um.flow|0)+' 人（' : '')+'编辑访客 '+(um.editors|0)+' 人'+(um.flow!=null? '，含手机、旧版布局、只开启动台）' : '')) : '')
         + stackLine(j.createStack) + libLine(j.libCmd);
     }).catch(function(e){ document.getElementById('ad-stats').innerHTML='<p class="pc-empty">概览暂时无法加载（'+esc(e.message||'')+'）</p>'; });
+    loadSys();
+  }
+  /* 平台方案期 0 §4.8：概览下一行系统状态（备份距今 · 异地 · 版本 · 演练），有告警时标红；接口没有（旧服务端）就不显示 */
+  function loadSys(){
+    var el=document.getElementById('ad-sys'); if(!el) return;
+    api('/admin/sys/health').then(function(h){
+      if(!h || h.ts==null){ el.hidden=true; return; }
+      var bk=h.backup, off=h.offsite||{}, ago=function(s){ return s==null? '—' : (s<3600? Math.max(1,Math.round(s/60))+' 分钟前' : (s<172800? Math.round(s/3600)+' 小时前' : Math.round(s/86400)+' 天前')); };
+      var parts=['备份：'+(bk&&bk.at? ago(bk.age) : '无记录'),
+        '异地：'+(!off.configured? '未配置' : (!off.encrypt? '未加密' : (bk&&bk.offsite&&bk.offsite.encrypted? '已加密' : '已配置加密'))),
+        '版本：'+((h.deploy&&h.deploy.app)||'—'),
+        '演练：'+(h.drill? FMT(h.drill.at)+(h.drill.result==='ok'?'':'（失败）') : '无记录')];
+      el.innerHTML=esc('系统 · '+parts.join(' · '))+((h.alerts||[]).length? ' '+h.alerts.map(function(a){ return '<i class="k k-no">'+esc(a.msg)+'</i>'; }).join(' ') : '');
+      el.hidden=false;
+    }).catch(function(){ el.hidden=true; });
   }
   /* 分类升级 P0 接口、P1 上墙：新建谱分布（create_stack 按用途 / 谱行 / 入口 / 首次拆分，次数与人数；段内人数按值去重、段与段不可相加）与谱库筛选点击（ui_cmd lib:*） */
   var STK_SEG={scene:'用途', stack:'谱行', entry:'入口', first:'首次'};
@@ -132,6 +160,18 @@
   }
   function boot(){
     loadOverview();
+    /* 平台方案期 0 §5.2：「预览谱面」先在 www 签发一次性令牌（5 分钟、最多读 3 次），再在新标签页打开 zhipu 的 ?review=&rt=。
+       新标签页先同步开空白页（不被弹窗拦截），拿到令牌再跳过去；被拦时在提示条给出链接 */
+    document.getElementById('ad-pane').addEventListener('click', function(e){
+      var a=e.target && e.target.closest ? e.target.closest('a[data-pv]') : null; if(!a) return;
+      e.preventDefault();
+      var w=null; try{ w=window.open('about:blank','_blank'); }catch(_){}
+      api('/admin/review-ticket',{method:'POST',body:{id:a.getAttribute('data-pv')}}).then(function(j){
+        var url=j.url || (a.href+'&rt='+encodeURIComponent(j.rt||''));
+        if(w){ try{ w.opener=null; }catch(_){} w.location.href=url; adMsg('已打开预览（链接 5 分钟内有效）'); }
+        else document.getElementById('ad-msg').innerHTML='浏览器拦截了新窗口，<a href="'+esc(url)+'" target="_blank" rel="noopener">点此打开预览</a>（5 分钟内有效）';
+      }).catch(function(er){ try{ if(w) w.close(); }catch(_){} adMsg('预览打开失败：'+(er.message||'请稍后再试')); });
+    });
     Array.prototype.forEach.call(document.querySelectorAll('#ad-tabs .ad-tab'), function(b){
       b.onclick=function(){
         Array.prototype.forEach.call(document.querySelectorAll('#ad-tabs .ad-tab'), function(x){ x.classList.toggle('on', x===b); });
@@ -155,9 +195,12 @@
   }
 
   /* ---- 审核 / 已上架 ---- */
-  function adReviews(status){
-    api('/admin/reviews?status='+status).then(function(j){
-      var rows=j.scores||[];
+  /* 期 0 §7.1：列表不再写死 50 条——接口给出 next 时末尾出「加载更多」（cursor 翻页，无重无漏），累积行整表重绘 */
+  function adReviews(status, acc, cursor){
+    acc=acc||[];
+    api('/admin/reviews?status='+status+(cursor?'&cursor='+encodeURIComponent(cursor):'')).then(function(j){
+      if(adTab!==(status==='pending'?'review':'done')) return;
+      var rows=acc.concat(j.scores||[]);
       if(!rows.length) return adPane('<p class="pc-empty">'+(status==='pending'?'待审核队列已清空 🎉':'还没有已上架的曲谱')+'</p>');
       adPane(rows.map(function(s){
         var acts=status==='pending'
@@ -168,9 +211,11 @@
           +'<b>'+esc(s.title||'未命名曲谱')+(s.revision?' <i class="k k-wait" title="谱已上架，这次审的是作者提交的修改；通过才替换谱库里的版本，驳回不下架">更新审核</i>':'')+'</b>'
           +'<small>'+esc(s.author||'佚名')+(s.phone?(' · '+esc(s.phone)):'')+' · '+FMTS(s.updated_at)
           +(s.review_note?(' · 上次驳回：'+esc(s.review_note)):'')+'</small></div>'
-          +'<div class="ad-racts"><a class="ad-b" href="//zhipu.puyouquan.com/?review='+encodeURIComponent(s.id)+'" target="_blank" rel="noopener">预览谱面</a>'+acts+'</div></div>';
-      }).join(''));
+          +'<div class="ad-racts"><a class="ad-b" data-pv="'+esc(s.id)+'" href="//zhipu.puyouquan.com/?review='+encodeURIComponent(s.id)+'" target="_blank" rel="noopener">预览谱面</a>'+acts+'</div></div>';
+      }).join('')+(j.next? '<div class="ad-racts" style="justify-content:center;margin-top:10px"><button class="ad-b" id="ad-more">加载更多</button><small class="pc-empty" style="margin:0 0 0 8px">已显示 '+rows.length+' 首</small></div>' : ''));
       var pane=document.getElementById('ad-pane');
+      var more=document.getElementById('ad-more');
+      if(more) more.onclick=function(){ more.disabled=true; more.textContent='加载中…'; adReviews(status, rows, j.next); };
       pane.querySelectorAll('[data-ok]').forEach(function(b){ b.onclick=function(){ adReview(b.dataset.ok,'approve',''); }; });
       pane.querySelectorAll('[data-no]').forEach(function(b){ b.onclick=function(){ rejectModal(b.dataset.no, b.dataset.t); }; });
       pane.querySelectorAll('[data-off]').forEach(function(b){ b.onclick=function(){
@@ -214,7 +259,7 @@
       adPane(rows.map(function(r){
         return '<div class="ad-row"><div class="ad-rmain"><b>'+esc(r.title||r.score_id)+' <i class="k k-no">'+(r.n|0)+' 条举报</i></b>'
           +'<small>'+esc(RP_CN[r.reason]||r.reason)+(r.note?(' · '+esc(r.note)):'')+' · '+FMTS(r.created_at)+(r.status!=='published'?' · 当前未上架':'')+'</small></div>'
-          +'<div class="ad-racts"><a class="ad-b" href="//zhipu.puyouquan.com/?review='+encodeURIComponent(r.score_id)+'" target="_blank" rel="noopener">预览谱面</a>'
+          +'<div class="ad-racts"><a class="ad-b" data-pv="'+esc(r.score_id)+'" href="//zhipu.puyouquan.com/?review='+encodeURIComponent(r.score_id)+'" target="_blank" rel="noopener">预览谱面</a>'
           +(r.status==='published'? '<button class="ad-b no" data-rp-off="'+esc(r.score_id)+'">下架</button>' : '')
           +'<button class="ad-b" data-rp-close="'+esc(r.score_id)+'">标记已处理</button></div></div>';
       }).join(''));
@@ -232,7 +277,7 @@
 
   /* ---- 用户（v60.88 增详情展开：权益 / 订单 / 曲谱分状态计数）---- */
   function adUsers(kw){
-    var head='<div class="ad-search"><input id="ad-q" placeholder="按手机号或昵称搜索" value="'+esc(kw)+'"><button class="ad-b" id="ad-qgo">搜索</button></div>';
+    var head='<div class="ad-search"><input id="ad-q" placeholder="按完整手机号或昵称搜索" value="'+esc(kw)+'"><button class="ad-b" id="ad-qgo">搜索</button></div>';
     api('/admin/users'+(kw?('?q='+encodeURIComponent(kw)):'')).then(function(j){
       var rows=j.users||[];
       adPane(head+(rows.length? rows.map(function(x){
@@ -240,8 +285,9 @@
           +'<small>'+esc(x.phone||'（微信登录）')+' · 注册 '+FMT(x.created_at)+' · '+adRole(x.role)+'</small></div>'
           +'<div class="ad-racts">'
           +'<button class="ad-b" data-detail="'+esc(x.id)+'">详情</button>'
-          +'<select class="ad-sel" data-role="'+esc(x.id)+'">'
-          +['user','creator','admin'].map(function(r){ return '<option value="'+r+'"'+(x.role===r?' selected':'')+'>'+adRole(r)+'</option>'; }).join('')
+          /* 期 0：网页只能在普通用户 / 创作者之间改；管理员的任免只走服务器命令行（管理员行整个下拉锁住） */
+          +'<select class="ad-sel" data-role="'+esc(x.id)+'"'+(x.role==='admin'?' disabled title="管理员只能在服务器上用命令行任免"':'')+'>'
+          +['user','creator','admin'].map(function(r){ return '<option value="'+r+'"'+(x.role===r?' selected':'')+(r==='admin'&&x.role!=='admin'?' disabled':'')+'>'+adRole(r)+'</option>'; }).join('')
           +'</select>'
           +'<button class="ad-b" data-grant="'+esc(x.id)+'">发权益</button>'
           +'<button class="ad-b no" data-revoke="'+esc(x.id)+'">撤权益</button></div></div>'
@@ -395,14 +441,17 @@
   /* ---- 审计日志 ---- */
   var AD_ACT={approve:'审核通过', reject:'驳回', unpublish:'下架', 'rev-approve':'通过更新', 'rev-reject':'驳回更新', 'report-close':'处理举报', role:'改角色', grant:'发放权益', revoke:'撤销权益',
     broadcast:'发布公告', 'bcast-del':'撤回公告', codes:'生成兑换码',
-    course:'编辑课程', 'course-pub':'发布课程', 'course-off':'下架课程', 'course-del':'删除课程', 'cli:set-role':'服务器改角色'};
+    course:'编辑课程', 'course-pub':'发布课程', 'course-off':'下架课程', 'course-del':'删除课程', 'cli:set-role':'服务器改角色',
+    /* 期 0 新动作（只增） */
+    'review-ticket':'签发预览', 'sys:drill':'登记演练', deny:'被拒请求', 'cli:grant':'服务器发权益', 'cli:revoke':'服务器撤权益',
+    'cli:gen-codes':'服务器生成兑换码', 'cli:seed-fix':'服务器修订示例谱', 'cli:scan-xss':'服务器安全隔离', 'cli:drill':'服务器登记演练'};
   function adLogs(){
     api('/admin/logs').then(function(j){
       var rows=j.logs||[];
       adPane(rows.length? rows.map(function(l){
         return '<div class="ad-log"><span class="ad-t">'+FMTS(l.created_at)+'</span>'
-          +'<b>'+esc(l.admin_name||l.admin_phone||'管理员')+'</b>'
-          +'<i>'+esc(AD_ACT[l.action]||l.action)+'</i>'
+          +'<b>'+esc(l.admin_name||l.admin_phone||'管理员')+(l.via==='cli'? '（命令行'+(l.actor?' · '+esc(l.actor):'')+'）' : '')+'</b>'
+          +'<i>'+esc(AD_ACT[l.action]||l.action)+(l.ok===0?' · 被拒':'')+'</i>'
           +'<span class="ad-d">'+esc(l.detail||l.target||'')+'</span></div>';
       }).join('') : '<p class="pc-empty">还没有管理操作记录</p>');
     }).catch(function(e){ adPane('<p class="pc-empty">'+esc(e.message||'加载失败')+'</p>'); });

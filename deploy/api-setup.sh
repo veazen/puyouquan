@@ -70,6 +70,9 @@ BACKUP_S3_BUCKET=
 BACKUP_S3_REGION=
 BACKUP_S3_KEY=
 BACKUP_S3_SECRET=
+# 平台方案期 0：异地备份加密公钥（PEM 文件路径；留空＝明文上传、后台标红）。私钥离线保管，绝不放服务器。
+# 生成密钥对与上传公钥的步骤见仓库 docs/runbook-admin-p0.md §3。
+BACKUP_PUBKEY_FILE=
 EOF
   chmod 600 /etc/puyouquan/api.env
   echo "已生成 /etc/puyouquan/api.env（短信参数待填写）"

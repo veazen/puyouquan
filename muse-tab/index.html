@@ -51289,11 +51289,18 @@ function pubShareTitle(s, max){
   return h+'…'+tail;
 }
 /* ===== 谱库观看：从公开接口按 id 拉取已发布谱进入观看模式（zhipu.puyouquan.com/?pub=ID） =====
-   v60.0 第二形态「审核预览」：管理员从个人中心待审核队列点进来（?review=ID），走 /api/admin/scores/:id
+   v60.0 第二形态「审核预览」：管理员从后台待审核队列点进来（?review=ID&rt=令牌，期 0 起走 /api/review/scores/:id）
    读取尚未上架的 pending 谱；除接口与提示外与谱库观看完全同路（同样过 sanitizeUntrusted 清洗）。*/
 async function openRemotePub(id, review, nota){   /* 分类升级 P1：nota＝jp / st / dual 时观看页直接用该记谱法视图（只改观看副本，同 v69.6 vwNota；非法值忽略） */
-  let sc, pubStats=null;
-  try{ const r=await apiCall((review?'/admin/scores/':'/pub/scores/')+id); sc=r.score; pubStats=r.stats||null; }
+  let sc, pubStats=null, rvPath='';
+  /* 平台方案期 0（docs/plan-2026-12-admin.md §5.2）：后台接口只在 www 暴露，zhipu 上的审核预览改走一次性令牌——
+     后台点「预览谱面」签发 rt（5 分钟、最多读 3 次、绑谱与签发人），这里带着它读 /api/review/scores/:id?rt=；不带令牌的旧链接提示回后台重开 */
+  if(review){
+    const rt=new URLSearchParams(location.search).get('rt')||'';
+    if(!/^[A-Za-z0-9_-]{16,64}$/.test(rt)){ bootVeilDone(); toast('审核预览链接缺少凭证：请从后台重新打开预览'); return; }
+    rvPath='/review/scores/'+id+'?rt='+encodeURIComponent(rt);
+  }
+  try{ const r=await apiCall(review? rvPath : '/pub/scores/'+id); sc=r.score; pubStats=r.stats||null; }
   catch(e){ bootVeilDone(); toast(review?('审核预览打开失败：'+(e.message||'请确认已用管理员账号登录')):('曲谱加载失败：'+(e.message||'请稍后重试'))); return; }
   const data=sanitizeUntrusted(sc && sc.data);   // Sprint0 安全：他人发布谱走 XSS 清洗
   if(!data || !data.measures || !data.measures.length){ bootVeilDone(); toast('曲谱数据异常'); return; }
@@ -52869,7 +52876,7 @@ window.addEventListener('DOMContentLoaded', ()=>{
   try{
     const pub=new URLSearchParams(location.search).get('pub');
     if(pub && /^[A-Za-z0-9_-]{1,40}$/.test(pub) && typeof openRemotePub==='function'){ openRemotePub(pub, false, new URLSearchParams(location.search).get('nota')||''); return; }   /* 分类升级 P1：?nota=jp|st|dual 观看页初始记谱法（谱库「用简谱看」的卡片带它） */
-    /* v60.0 ?review=<id> 管理员审核预览：同一观看模式，改走 /api/admin/scores/:id（非管理员会被服务端 403 拒） */
+    /* v60.0 ?review=<id> 管理员审核预览：同一观看模式；期 0 起带一次性令牌 &rt= 走 /api/review/scores/:id（见 openRemotePub） */
     const rvw=new URLSearchParams(location.search).get('review');
     if(rvw && /^[A-Za-z0-9_-]{1,40}$/.test(rvw) && typeof openRemotePub==='function'){ openRemotePub(rvw, true); return; }
     const mine=new URLSearchParams(location.search).get('mine');
