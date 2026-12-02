@@ -270,10 +270,10 @@ const WORDS = (w, st) => DT(`<words${st ? ' font-style="italic"' : ''}>${w}</wor
       for (const q of ['shell=classic', '']) {
         const pg = await open(q);
         const r = await pg.evaluate(x => { loadSong(importMusicXML(x).song); render(); const h = document.getElementById('score').innerHTML;
-          const n98 = (h.match(/>9:8</g) || []).length, n9 = (h.match(/>9</g) || []).length;
+          const n98 = (h.match(/>9:8<|data-tupn="9:8"/g) || []).length, n9 = (h.match(/>9<|data-tupn="9"/g) || []).length;   /* v70.7 连音数字＝Bravura 字形 path[data-tupn]（一位数一个路径） */
           const s = createSong('instr', { title: 'x', key: 'C', beats: 4, unit: 4, nMea: 1, nVox: 1, lyr: 0, clef: 'staff' });
           s.measures[0].voxes[0] = Array.from({ length: 8 }, (_, i) => ({ dur: 16, dotted: false, deg: (i % 7) + 1, acc: '', oct: 0, lyrics: [], tie: false, tup: 8, tupM: 7 })).concat([{ dur: 2, dotted: false, deg: 1, acc: '', oct: 0, lyrics: [], tie: false }]);
-          loadSong(s); render(); const h2 = document.getElementById('score').innerHTML; return { n98, n9, n87: (h2.match(/>8:7</g) || []).length, lbl: typeof tupLabel === 'function' ? [tupLabel(9, 8), tupLabel(3, 2), tupLabel(5, 4), tupLabel(8, 7), tupLabel(2, 3), tupLabel(7)] : null }; }, SRC[ID.stadt]);
+          loadSong(s); render(); const h2 = document.getElementById('score').innerHTML; return { n98, n9, n87: (h2.match(/>8:7<|data-tupn="8:7"/g) || []).length, lbl: typeof tupLabel === 'function' ? [tupLabel(9, 8), tupLabel(3, 2), tupLabel(5, 4), tupLabel(8, 7), tupLabel(2, 3), tupLabel(7)] : null }; }, SRC[ID.stadt]);
         await pg.close();
         T(r.n98 === 0 && r.n9 >= 17 && r.n87 >= 1 && J(r.lbl) === J(['9', '3', '5', '8:7', '2:3', '7']), 'X3 城市 9:8 连音只印「9」（' + r.n9 + ' 处）、自定 8:7 照印比值（' + (q || '新外壳') + '）', J(r));
       }

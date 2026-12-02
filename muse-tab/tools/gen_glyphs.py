@@ -8,7 +8,28 @@ from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.misc.transform import Transform
 
-BASE = '/tmp/claude-0/-home-user-My-claude-code-project/394d17e8-2f77-5e48-9185-52b2decb2b69/scratchpad'
+import os, sys
+BASE = os.environ.get('BRAVURA_DIR') or '/tmp/claude-0/-home-user-My-claude-code-project/394d17e8-2f77-5e48-9185-52b2decb2b69/scratchpad'
+
+# v70.7 版面①：谱面力度 / 连音数字 / 指法字形（index.html 的 SM_V707 一行）。
+#   BRAVURA_DIR=<目录> python3 gen_glyphs.py --v707  → 打印 JSON（d / bb / adv）。目录里放 Bravura.otf（steinbergmedia/bravura redist/otf，v1.482 起）
+#   与 glyphnames.json（w3c/smufl metadata）；bb 由轮廓量出（与 bravura_metadata 的 glyphBBoxes 逐值相同，已核 dynamicMF / tuplet3 / fingering3），adv＝步进宽。
+if '--v707' in sys.argv:
+    from fontTools.pens.boundsPen import BoundsPen
+    V707 = (['dynamicPiano', 'dynamicMezzo', 'dynamicForte', 'dynamicSforzando', 'dynamicZ', 'dynamicRinforzando', 'dynamicNiente']
+            + ['tuplet%d' % i for i in range(10)] + ['tupletColon'] + ['fingering%d' % i for i in range(6)])
+    names = json.load(open(f'{BASE}/glyphnames.json'))
+    font = TTFont(f'{BASE}/Bravura.otf'); sps = font['head'].unitsPerEm / 4.0; cmap = font.getBestCmap(); gset = font.getGlyphSet()
+    out = {}
+    for nm in V707:
+        g = cmap[int(names[nm]['codepoint'][2:], 16)]
+        pen = SVGPathPen(gset, ntos=lambda v: f'{round(v,3):g}')
+        gset[g].draw(TransformPen(pen, Transform().scale(1.0/sps, -1.0/sps)))
+        d = re.sub(r'(\.\d*?)0+\b', r'\1', pen.getCommands()).replace('.0 ', ' ')
+        bp = BoundsPen(gset); gset[g].draw(bp); x0, y0, x1, y1 = bp.bounds
+        out[nm] = {'d': d, 'bb': [round(x0/sps, 3), round(-y1/sps, 3), round(x1/sps, 3), round(-y0/sps, 3)], 'adv': round(gset[g].width/sps, 3)}
+    print(json.dumps(out, separators=(',', ':')))
+    sys.exit(0)
 WANT = ['gClef','fClef',
   'noteheadWhole','noteheadHalf','noteheadBlack',
   'restWhole','restHalf','restQuarter','rest8th','rest16th','rest32nd',

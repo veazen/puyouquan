@@ -46,7 +46,7 @@ const F = process.env.MUSETAB_URL || 'file://' + require('path').resolve(__dirna
     const cols = song.measures[0].tabs[0];
     const svg = document.getElementById('score').innerHTML;
     return { tups: cols.map(c => c.tup), ms: cols.map(c => c.tupM), b1: beatsOf(cols[0], 4),
-      lbl: svg.indexOf('>8:7</text>') >= 0, nan: svg.includes('NaN') };
+      lbl: svg.indexOf('>8:7</text>') >= 0 || svg.indexOf('data-tupn="8:7"') >= 0,   /* v70.7 连音数字＝Bravura 字形 path[data-tupn] */ nan: svg.includes('NaN') };
   });
   T(r.tups.every(t => t === 8) && r.ms.every(m => m === 7) && Math.abs(r.b1 - 0.25 * 7 / 8) < 1e-9 && r.lbl && !r.nan,
     'T2 选区套用8:7+括线标注', JSON.stringify({ b1: r.b1, lbl: r.lbl, nan: r.nan }));
@@ -70,7 +70,7 @@ const F = process.env.MUSETAB_URL || 'file://' + require('path').resolve(__dirna
     pm.querySelector('#tup-ok').click();
     const nine = song.measures[0].tabs[0].slice(0, 9);
     return { has, durs: nine.map(c => c.dur), tups: nine.map(c => c.tup), ms: nine.map(c => c.tupM),
-      beat: nine.reduce((a, c) => a + beatsOf(c, 4), 0), svg97: (h => h.indexOf('>9</text>') >= 0 && h.indexOf('>9:8</text>') < 0)(document.getElementById('score').innerHTML) };   /* v69.4 A9 有意迁移：9:8 是惯例比例（M＝小于 N 的最大 2 的幂），括线只印「9」（tupLabel）；8:7 等自定比例照印 N:M（见 T2 / tv_v694imp X3） */
+      beat: nine.reduce((a, c) => a + beatsOf(c, 4), 0), svg97: (h => (h.indexOf('>9</text>') >= 0 || h.indexOf('data-tupn="9"') >= 0) && h.indexOf('>9:8</text>') < 0 && h.indexOf('data-tupn="9:8"') < 0)(document.getElementById('score').innerHTML) };   /* v69.4 A9 有意迁移：9:8 是惯例比例（M＝小于 N 的最大 2 的幂），括线只印「9」（tupLabel）；8:7 等自定比例照印 N:M（见 T2 / tv_v694imp X3） */
   });
   T(r.has && r.durs.every(d => d === 32) && r.tups.every(t => t === 9) && r.ms.every(m => m === 8)
     && Math.abs(r.beat - 1) < 1e-9 && r.svg97, 'T4 弹窗拆分9:8（括线印 9）', JSON.stringify({ beat: r.beat, svg: r.svg97 }));
@@ -136,7 +136,7 @@ const F = process.env.MUSETAB_URL || 'file://' + require('path').resolve(__dirna
     applyTuplet(4, 3);
     const four = song.measures[0].tabs[0].slice(0, 4);
     return { selOk, tups: four.map(c => c.tup), ms: four.map(c => c.tupM),
-      lbl: document.getElementById('score').innerHTML.indexOf('>4:3</text>') >= 0 };
+      lbl: document.getElementById('score').innerHTML.indexOf('>4:3</text>') >= 0 || !!document.querySelector('#score path[data-tupn="4:3"]') };
   });
   T(r.selOk && r.tups.every(t => t === 4) && r.ms.every(m => m === 3) && r.lbl,
     'T8 时值线选拍套用4:3', JSON.stringify(r));
@@ -174,7 +174,7 @@ const F = process.env.MUSETAB_URL || 'file://' + require('path').resolve(__dirna
     const seven = cols.slice(0, 7);
     return { n: cols.length, tups: seven.map(c => c.tup), ms: seven.map(c => c.tupM),
       first: (seven[0].notes || []).length === 1, empt: seven.slice(1).every(c => !(c.notes || []).length),
-      b1: beatsOf(seven[0], 4), lbl: document.getElementById('score').innerHTML.indexOf('>7:6</text>') >= 0 };
+      b1: beatsOf(seven[0], 4), lbl: document.getElementById('score').innerHTML.indexOf('>7:6</text>') >= 0 || !!document.querySelector('#score path[data-tupn="7:6"]') };
   });
   T(r.n === 10 && r.tups.every(t => t === 7) && r.ms.every(m => m === 6) && r.first && r.empt
     && Math.abs(r.b1 - 0.5 * 6 / 7) < 1e-9 && r.lbl, 'T10 单音7:6→补齐6空拍', JSON.stringify({ n: r.n, b1: r.b1, lbl: r.lbl }));
@@ -247,7 +247,7 @@ const F = process.env.MUSETAB_URL || 'file://' + require('path').resolve(__dirna
     return { tups: cols.map(c => c.tup || 0).join(','), nCols: cols.length,
       beats: +cols.reduce((a, c) => a + beatsOf(c, 4), 0).toFixed(4),
       errN: beatErrors().length, nsCleared: noteSel.length === 0,
-      has3: [...document.querySelectorAll('#score text')].some(t => t.textContent === '3' && t.getAttribute('font-style') === 'italic'),
+      has3: [...document.querySelectorAll('#score text')].some(t => t.textContent === '3' && t.getAttribute('font-style') === 'italic') || !!document.querySelector('#score path[data-tupn="3"]'),
       nan: svg.includes('NaN') };
   });
   T(r.tups === '0,0,0,0,3,3,3' && r.nCols === 7 && r.beats === 4 && r.errN === 0 && r.nsCleared && r.has3 && !r.nan,
@@ -268,7 +268,7 @@ const F = process.env.MUSETAB_URL || 'file://' + require('path').resolve(__dirna
     const cols = song.measures[0].tabs[0];
     return { tups: cols.map(c => c.tup || 0).join(','),
       beats: +cols.reduce((a, c) => a + beatsOf(c, 4), 0).toFixed(4), errN: beatErrors().length,
-      has3: [...document.querySelectorAll('#score text')].some(t => t.textContent === '3' && t.getAttribute('font-style') === 'italic') };
+      has3: [...document.querySelectorAll('#score text')].some(t => t.textContent === '3' && t.getAttribute('font-style') === 'italic') || !!document.querySelector('#score path[data-tupn="3"]') };
   });
   T(r.tups === '0,3,3,3' && r.beats === 3 && r.errN === 1 && r.has3,
     'T14 TAB四分三连音(同列两弦去重成组)', JSON.stringify(r));
@@ -288,7 +288,7 @@ const F = process.env.MUSETAB_URL || 'file://' + require('path').resolve(__dirna
     const cols = song.measures[0].voxes[0];
     return { tups: cols.map(c => c.tup || 0).join(','),
       beats: +cols.reduce((a, c) => a + beatsOf(c, 4), 0).toFixed(4),
-      has3: [...document.querySelectorAll('#score text')].some(t => t.textContent === '3' && t.getAttribute('font-style') === 'italic'),
+      has3: [...document.querySelectorAll('#score text')].some(t => t.textContent === '3' && t.getAttribute('font-style') === 'italic') || !!document.querySelector('#score path[data-tupn="3"]'),
       nan: document.getElementById('score').innerHTML.includes('NaN') };
   });
   T(r.tups === '3,3,3,0' && r.beats === 3 && r.has3 && !r.nan,
@@ -346,7 +346,10 @@ const F = process.env.MUSETAB_URL || 'file://' + require('path').resolve(__dirna
       .map(d => { const nn = d.match(/-?[\d.]+/g).map(Number); return { x1: nn[0], y1: nn[1], x2: nn[4], y2: nn[5] }; });
     const arcNear = (xm) => tieArcs().filter(a => a.x1 < xm && a.x2 > xm && Math.abs(a.y1 - a.y2) < 0.5)
       .sort((a, b) => (b.x2 - b.x1) - (a.x2 - a.x1))[0];
-    const num3x = () => { const t = [...document.querySelectorAll('#score text')]
+    /* v70.7 连音数字＝Bravura tuplet3 字形：中心 x＝translate 的 x ＋ adv × 缩放 / 2（smRun 按步进居中）；旧版文字口径保留 */
+    const num3x = () => { const g = document.querySelector('#score path[data-tupn="3"]');
+      if (g) { const m = /translate\(([-\d.]+),[-\d.]+\) scale\(([\d.]+)\)/.exec(g.getAttribute('transform') || ''); if (m) return +m[1] + SMUFL.tuplet3.adv * (+m[2]) / 2; }
+      const t = [...document.querySelectorAll('#score text')]
       .find(t2 => t2.textContent === '3' && t2.getAttribute('font-style') === 'italic'); return t ? +t.getAttribute('x') : null; };
     const build = (hi) => { if (typeof undoStack !== 'undefined') undoStack.length = 0;
       const s = createSong('vocal', { title: 't', beats: 4, unit: 4, key: 'C', nMea: 1, nVox: 1, lyr: 0 });

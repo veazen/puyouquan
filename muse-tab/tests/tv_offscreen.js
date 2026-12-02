@@ -373,7 +373,9 @@ function topBindings(html, consts) {
       B.appendChild(sv); renderPreview(spec(), sv, {paperW:420}); const hMoved=sv.innerHTML;
       const fresh=B.appendChild(document.createElementNS('http://www.w3.org/2000/svg','svg')); renderPreview(spec(), fresh, {paperW:420}); const hFresh=fresh.innerHTML;
       A.remove(); B.remove(); return {fontMatters:hA!==hFresh, movedEqFresh:hMoved===hFresh}; })()`).catch(e => ({ err: e.message }));
-    T(r.fontMatters && r.movedEqFresh, 'T9 预览框从等宽字体容器挪到衬线字体容器后再排：与在新容器里新建的预览逐字节相同（页头量宽按新容器字体）', J(r));
+    /* v70.7 有意迁移（版面①确定性）：预览 svg.pq-offscore 的谱面字体固定为内嵌子集打头的栈，不再随容器字体变——等宽容器与衬线容器排出同一份谱面；
+       挪容器后再排仍与新建逐字节相同（OFF_FAM 按新容器重取的路径照旧走，只是两容器给的字体相同） */
+    T(!r.err && !r.fontMatters && r.movedEqFresh, 'T9 预览框从等宽字体容器挪到衬线字体容器后再排：与在新容器里新建的预览逐字节相同；v70.7 起谱面字体固定（内嵌子集），两种容器排出同一份谱面', J(r));
   }
 
   /* ===== T10 配色与指针（验收：谱面配色变量 / 曲谱反色只挂在 #paper 上，预览拿不到；预览里有手型热区，点它打掉编辑器光标） ===== */

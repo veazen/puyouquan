@@ -53,7 +53,7 @@ LICENSE = {'DejaVu': 'Bitstream Vera Fonts license + DejaVu changes (public doma
 def build(fam, wt, st, fn, text):
     p = src(fn)
     raw = open(p, 'rb').read()
-    f = TTFont(io.BytesIO(raw))
+    f = TTFont(io.BytesIO(raw), recalcTimestamp=False)   # 不写当前时间：同一源文件逐字节可复现
     o = subset.Options()
     o.flavor = 'woff2'; o.hinting = False; o.desubroutinize = True; o.notdef_outline = True
     o.layout_features = ['kern']           # 保留字距（与系统字体同排法：Chromium 默认开 kern）

@@ -280,7 +280,7 @@ const CASES = `(()=>{
     });
     /* 覆盖面自检（防假绿：某类字形一个都没有） */
     const G = [...svg.querySelectorAll('g[data-tabjp="0"]')], q = sel => G.reduce((a, g) => a + g.querySelectorAll(sel).length, 0);
-    const cover = { n: jys.length, acc: G.reduce((a, g) => a + [...g.querySelectorAll('text')].filter(t => t.textContent === '♯').length, 0), dots: q('circle'), dash: q('line.jdash'), tie: q('path.jptie'), tup: q('text.jptup'),
+    const cover = { n: jys.length, acc: G.reduce((a, g) => a + [...g.querySelectorAll('text')].filter(t => t.textContent === '♯').length, 0), dots: q('circle'), dash: q('line.jdash'), tie: q('path.jptie'), tup: q('text.jptup') + q('path.jptup'),   /* v70.7 连音数字改画 Bravura tuplet 字形（path.jptup），旧版文字口径保留 */
       beam64: G.reduce((a, g) => a + [...g.querySelectorAll('line')].filter(l => jys.some(y => Math.abs(+l.getAttribute('y1') - (y + 13)) < 0.01)).length, 0),
       rect: q('rect'), sim: G.reduce((a, g) => a + [...g.querySelectorAll('path')].filter(pp => pp.getAttribute('stroke-width') === '2.6').length, 0),
       /* 同行跨小节线的连音弧（弧两端之间夹着一条联排行小节线） */

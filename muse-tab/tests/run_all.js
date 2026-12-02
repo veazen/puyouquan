@@ -196,6 +196,9 @@ const CORE = [
      集成 tv_v706int——接缝：「新建第二声部」的层在叠放下画对（符干 / 休止 / hid 不画 / 花括号）· 键盘写层 · 撤销重做 · 拆成独立一行回独立谱表 · 列热区上下分开 ·
        谱号副本接缝（吸收不超拍、按宿主让位）· v70.5 导入的分层夹具新外壳叠放、classic / ?next=0 回落（8 份＝7af5743 或快照）；单跑约 40 秒 */
   'tv_v706eng', 'tv_v706input', 'tv_v706int',
+  /* v70.7 版面①（docs/plan-2026-11-foundation.md §3.5）版面组 A tv_v707font——SMuFL 力度 / 连音数字 / 指法字形 · 字体无关 · 内嵌字体子集 6 面 ≤60 KB ·
+     导出内联 @font-face · 导出 PNG 与屏显文字度量一致；单跑约 15 秒 */
+  'tv_v707font',
 ];
 const suites = process.argv.slice(2).length ? process.argv.slice(2) : CORE;
 /* v68.2 收尾 ENG-7：个别套件单独放宽超时（只防挂死，不放宽断言）。tv_newpanel 44 项（v68.2 迁移后新外壳 + 旧外壳两段：T4 / T16 / T19 / T22 / T28 / T37 各跑两遍）

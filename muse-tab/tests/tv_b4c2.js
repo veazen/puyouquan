@@ -34,12 +34,12 @@ const FILE = (process.env.MUSETAB_URL || '').startsWith('file://') ? process.env
   /* T2 */
   r = await EV(`(()=>{ const s=createSong('vocal',{title:'力度',key:'C',beats:4,unit:4,nMea:2,nVox:1,lyr:1});
     s.measures[0].voxes[0]=[V(1,16,{oct:-1,dyn:'mf',lyrics:['春']}),V(2,16,{lyrics:['眠']}),V(3,16,{dyn:'p',lyrics:['不']}),V(5,16,{oct:-1,lyrics:['觉']}),V(1,4),V(2,4),V(3,4)]; loadSong(s); render();   // 十六分＋低音点：力度被压到更低
-    let svg=document.getElementById('score'); const dy=[...svg.querySelectorAll('text')].filter(t=>/^(mf|p)$/.test(t.textContent)).map(R);
+    let svg=document.getElementById('score'); const dy=[...svg.querySelectorAll('text')].filter(t=>/^(mf|p)$/.test(t.textContent)).concat([...svg.querySelectorAll('g[data-dyn]')].filter(g=>/^(mf|p)$/.test(g.dataset.dyn))).map(R);   // v70.7 力度＝Bravura 字形 <g data-dyn>
     const ly=[...svg.querySelectorAll('text')].filter(t=>/^[春眠不觉]$/.test(t.textContent)).map(R);
     const a=dy.some(d=>ly.some(l=>hit(d,l)));
     const s2=createSong('instr',{title:'低音力度',key:'C',beats:4,unit:4,nMea:2,nVox:1,lyr:0});
     s2.measures[0].voxes[0]=[V(3,4,{oct:-1,dyn:'f'}),V(1,4,{oct:-1}),V(5,4,{oct:-2}),V(1,4)]; loadSong(s2); render(); svg=document.getElementById('score');
-    const fd=[...svg.querySelectorAll('text')].filter(t=>t.textContent==='f').map(R); const ink=heads(svg).concat([...svg.querySelectorAll('line')].filter(l=>+l.getAttribute('stroke-width')===0.9).map(R));
+    const fd=[...svg.querySelectorAll('text')].filter(t=>t.textContent==='f').concat([...svg.querySelectorAll('g[data-dyn="f"]')]).map(R); const ink=heads(svg).concat([...svg.querySelectorAll('line')].filter(l=>+l.getAttribute('stroke-width')===0.9).map(R));
     const b2=fd.some(d=>ink.some(i=>hit(d,i)));
     return {dyN:dy.length, lyN:ly.length, jpHit:a, fN:fd.length, stHit:b2}; })()`);
   T(!r.err && r.dyN === 2 && r.lyN === 4 && !r.jpHit && r.fN === 1 && !r.stHit, 'T2 力度不压歌词/不压低音区符头与加线', JSON.stringify(r));
