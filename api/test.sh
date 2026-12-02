@@ -700,5 +700,10 @@ R=$(M b -X POST $B/api/wx/mini/login -d '{"code":"userbbbb_4"}'); enter b "$(tk 
 chk 合并后静默登录命中手机号账号 '139\*\*\*\*2222' "$(M b $B/api/me)"
 chk 占位号的谱随人并入手机号账号 'song_mpb00001' "$(M b $B/api/scores)"
 
+# 平台方案期 0：后台止血与数据安全验收（独立起一份服务、临时库；逐条明细见 admin.test.js 输出）。
+# 放在 test.sh 里跑＝CI「API 单测 + 端到端」一步自动覆盖，不用改部署工作流
+AT=$(node admin.test.js 2>&1); echo "$AT" | grep -E '^(✅|❌)' | sed 's/^/  [admin0] /'
+chk 后台期0验收全绿 '^PASS ' "$AT"
+
 echo; echo "通过 $pass / $((pass+fail))"
 [ $fail -eq 0 ]
