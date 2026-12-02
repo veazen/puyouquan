@@ -93,14 +93,14 @@ const refUrl = () => {
         T(offs.length === ALL.length && !bad.length, 'Z2 调试标记开 / 关两次排版，抹掉 data-g / data-gq 后逐字节相同（' + ALL.length + ' 份：曲库 ' + LIB.length + ' · 压力 ' + SAMPLES.filter(s => s.kind === 'stress').length + ' · 预设 ' + (ALL.length - SAMPLES.length) + '）', bad.join('、') || ALL.length + ' / ' + ALL.length);
         const offTag = offs.filter(x => /data-g(q)?="/.test(x.off)).map(x => x.name);
         const jpOnly = offs.filter((x, i) => { const s = ALL[i].song; return !(s.voxNotations || []).some(n => n === 'staff' || n === 'bass' || n === 'alto'); });
-        /* v70.7 B 组（§3.5 ⑦，有意迁移）：简谱行也打普查标记——纯简谱谱面只许出现 GC.MARK ∪ 简谱类别（jnum / jmark / jdash / jbeam / jtrem），没有声部行的纯六线谱谱面仍零标记 */
-        const JOK = new Set(GC.MARK.concat(GC.JINK, ['tie', 'grace', 'trem']));
-        const jpTag = jpOnly.filter((x, i) => { const cs = (x.on.match(/ data-g="([^"]*)"/g) || []).map(t => t.slice(9, -1)); const s = ALL[offs.indexOf(x)].song;
-          return !(s.voxVoices || []).length ? cs.length > 0 : cs.some(c => !JOK.has(c)); }).map(x => x.name);
+        /* v70.7 B 组（§3.5 ⑦，有意迁移）：简谱行、六线谱行也打普查标记——纯简谱 / 六线谱谱面只许出现 GC.MARK ∪ 简谱类别（jnum…）∪ 六线谱类别（tfret / tharm / tstem / tbeam，data-gq 以 T 开头） */
+        const JOK = new Set(GC.MARK.concat(GC.JINK, GC.TINK, ['tie', 'grace', 'trem']));
+        const jpTag = jpOnly.filter(x => { const cs = (x.on.match(/ data-g="([^"]*)"/g) || []).map(t => t.slice(9, -1)), tq = (x.on.match(/ data-g="([^"]*)" data-gq="T/g) || []).map(t => t.slice(9, t.indexOf('"', 9)));
+          return cs.some(c => !JOK.has(c)) || tq.some(c => !GC.TINK.includes(c)); }).map(x => x.name);
         const nonLeaf = offs.filter(x => /<(g|title|svg|tspan)[^>]* data-g="/.test(x.on)).map(x => x.name);
         const nTag = offs.reduce((a, x) => a + ((x.on.match(/ data-g="/g) || []).length), 0);
         T(!offTag.length && !jpTag.length && !nonLeaf.length && nTag > 1000 && jpOnly.length >= 8,
-          'Z3 关标记时谱面无 data-g；开时只标五线谱声部与简谱行（v70.7；' + jpOnly.length + ' 份纯简谱 / 六线谱谱面零标记）、只标叶子元素（不标 g / title / tspan）',
+          'Z3 关标记时谱面无 data-g；开时五线谱、简谱、六线谱行都标（v70.7；' + jpOnly.length + ' 份纯简谱 / 六线谱谱面只出现简谱 / 六线谱类别与共用记号类别）、只标叶子元素（不标 g / title / tspan）',
           J({ offTag, jpTag, nonLeaf, nTag }));
       }
       if (want('Z1')) {
@@ -458,8 +458,12 @@ const refUrl = () => {
           try { renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(s))), target: svg, pageW: 870, paperW: 900, crop: true }); } finally { window.__pyqGeom = false; }
           const n = k => svg.querySelectorAll('[data-g="' + k + '"]').length, o = { jnum: n('jnum'), jmark: n('jmark'), jdash: n('jdash'), jbeam: n('jbeam') }; svg.remove(); return o; }), SJ.filter(s => s.kind === 'libjp').map(s => s.song));
         const tot = Array.isArray(nT) ? nT.reduce((a, o) => { for (const k in o) a[k] = (a[k] || 0) + o[k]; return a; }, {}) : {};
-        T(tot.jnum > 500 && tot.jmark > 50 && tot.jdash > 10 && tot.jbeam > 50, 'J0 简谱行打上普查标记（曲库 10 首切简谱：数字 / 八度点·附点 / 增时线 / 成组减时线都有）', J(tot));
-        ['J1', 'J2', 'J4'].forEach(k => { const g = G[k]; console.log('ℹ️ ' + k + ' [J，先报告] ' + g.what + '：' + g.n + ' 处' + (g.n ? '｜' + Object.entries(g.cats).sort((p, q) => q[1] - p[1]).slice(0, 8).map(([c, v]) => c + ' ' + v).join(' · ') + '｜例：' + g.ex.slice(0, 3).join(' ／ ') : '')); });
+        const tT = await EV(A.pg, L => L.reduce((o, s) => { const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); document.body.appendChild(svg); window.__pyqGeom = true;
+          try { renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(s))), target: svg, pageW: 870, paperW: 900, crop: true }); } finally { window.__pyqGeom = false; }
+          ['tfret', 'tharm', 'tstem', 'tbeam'].forEach(k => { o[k] = (o[k] || 0) + svg.querySelectorAll('[data-g="' + k + '"][data-gq^="T"]').length; }); svg.remove(); return o; }, {}), SJ.filter(s => (s.song.tabVoices || []).length).map(s => s.song));
+        T(tot.jnum > 500 && tot.jmark > 50 && tot.jdash > 10 && tot.jbeam > 50 && tT && tT.tfret > 100 && tT.tstem > 50 && tT.tbeam > 20,
+          'J0 简谱行 / 六线谱行打上普查标记（曲库 10 首切简谱：数字 / 八度点·附点 / 增时线 / 成组减时线；带六线谱的样本：品位 / 符干 / 符杠）', J({ jp: tot, tab: tT }));
+        ['J1', 'J2', 'J4', 'T1', 'T2', 'T3'].forEach(k => { const g = G[k]; console.log('ℹ️ ' + k + ' [J，先报告] ' + g.what + '：' + g.n + ' 处' + (g.n ? '｜' + Object.entries(g.cats).sort((p, q) => q[1] - p[1]).slice(0, 8).map(([c, v]) => c + ' ' + v).join(' · ') + '｜例：' + g.ex.slice(0, 3).join(' ／ ') : '')); });
         const nearJ3 = []; RJ.per.forEach(p => p.near.forEach(x => { const c = x.cat.replace(/^J\//, '').split('×'); if (['ped', 'ott'].includes(c[0]) && GC.JINK.includes(c[1])) nearJ3.push(p.name + ' 第' + x.m + '小节 ' + x.cat); }));
         const pd = JS3.map(p => p.nItems);
         T(G.J3.n === 0 && !nearJ3.length && JS3.length === 2 && pd.every(n => n > 50), 'J3 对照谱谱表下 Ped. / 8vb × 简谱行（数字 / 八度点 / 减时线…）：' + RJ.per.length + ' 份 0 处、净空 ≥1.5',

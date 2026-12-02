@@ -25,8 +25,9 @@ const path = require('path');
    B 组曲中速度沿用 tempo（avDefer 新族同类别）。加入后全部样本各类组仍 0 处（tv_v697col G / A / B 段） */
 const MARK = ['ped', 'dyn', 'hairpin', 'dtext', 'tempo', 'expr', 'anno', 'ott', 'tup', 'mnum', 'fing', 'chord', 'lyr', 'lyrp', 'verse', 'ferm', 'artic', 'orn', 'breath', 'nav', 'gliss', 'lyrhy', 'lyrext', 'rowname'];
 const INK = ['acc', 'head', 'stem', 'flag', 'beam', 'ledger', 'rest', 'dot', 'tie', 'grace', 'clef', 'clefm', 'keysig', 'tsig', 'brace', 'bracket', 'simile', 'trem', 'trem2',   /* v70.4 trem2＝双音震音杠（index.html t2Geo） */
-  'jnum', 'jmark', 'jdash', 'jbeam', 'jtrem'];   /* v70.7 B 组（§3.5 ⑦）简谱行（纯简谱 / 对照谱的简谱行）：数字与和音 · 八度点 / 单音减时线 / 附点 · 增时线 / 补写的 0 · 成组减时线 · 震音杠 */
-const JINK = ['jnum', 'jmark', 'jdash', 'jbeam', 'jtrem'];
+  'jnum', 'jmark', 'jdash', 'jbeam', 'jtrem',   /* v70.7 B 组（§3.5 ⑦）简谱行（纯简谱 / 对照谱的简谱行）：数字与和音 · 八度点 / 单音减时线 / 附点 · 增时线 / 补写的 0 · 成组减时线 · 震音杠 */
+  'tfret', 'tharm', 'tstem', 'tbeam'];   /* v70.7 六线谱行：品位数字 / × · 泛音菱形 · 节奏符干 · 节奏符杠 / 符尾（data-gq 以 T 开头） */
+const JINK = ['jnum', 'jmark', 'jdash', 'jbeam', 'jtrem'], TINK = ['tfret', 'tharm', 'tstem', 'tbeam'];
 /* 墨迹 × 墨迹：只算这些（any＝不论是否同一列；diff＝必须是不同列 / 不同声部，同列是设计上相接） */
 const INK_PAIRS = {
   'acc|head': 'any', 'acc|rest': 'any', 'acc|stem': 'diff', 'acc|flag': 'any', 'acc|dot': 'any', 'acc|beam': 'any', 'acc|acc': 'any',
@@ -45,6 +46,8 @@ const INK_PAIRS = {
   'jbeam|jnum': 'any', 'jnum|jtrem': 'any', 'jmark|jtrem': 'any', 'jdash|jtrem': 'any',
   'head|jnum': 'any', 'jnum|ledger': 'any', 'jnum|stem': 'any', 'beam|jnum': 'any', 'flag|jnum': 'any', 'jnum|rest': 'any', 'acc|jnum': 'any', 'dot|jnum': 'any', 'jnum|tie': 'any',
   'head|jmark': 'any', 'jmark|ledger': 'any', 'jmark|stem': 'any', 'beam|jmark': 'any', 'flag|jmark': 'any', 'jmark|rest': 'any', 'jbeam|ledger': 'any', 'head|jbeam': 'any', 'jbeam|stem': 'any',
+  /* v70.7 六线谱行：相邻弦的品位数字 / 泛音菱形互不相交（同一列也算）；品位数字不被节奏符干 / 符杠伸入；相邻列的品位数字互不相交 */
+  'tfret|tfret': 'any', 'tharm|tharm': 'any', 'tfret|tharm': 'diff', 'tfret|tstem': 'any', 'tbeam|tfret': 'any', 'tharm|tstem': 'any',
 };
 
 /* ---------------- 页面侧（page.evaluate(GC_PAGE) 注入 window.__gcRun） ---------------- */
@@ -68,14 +71,14 @@ function GC_PAGE(CFG) {
     svg.querySelectorAll('[data-g]').forEach(el => {
       const tag = el.tagName.toLowerCase();
       if (tag === 'g' || tag === 'title') return;
-      const cls = el.getAttribute('data-g'), key = el.getAttribute('data-gq') || '';
-      const [vi, mi, ci] = key.split(':').map(Number);
+      const cls = el.getAttribute('data-g'), key0 = el.getAttribute('data-gq') || '', tab = key0[0] === 'T', key = tab ? key0 : key0;
+      const [vi, mi, ci] = (tab ? key0.slice(1) : key0).split(':').map(Number);   /* v70.7：T 开头＝六线谱行 */
       const cs = getComputedStyle(el);
       if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity === 0) return;
       const M = rootInv.multiply(el.getScreenCTM());
       /* v70.6 同谱表叠放：data-gst="宿主:小节:起拍"（谱表级标记；不叠放的谱没有这个属性） */
       const gst = el.getAttribute('data-gst') || '';
-      const it = { el, cls, key, vi, mi, ci, tag, gst, st: gst ? gst.split(':')[0] : null };
+      const it = { el, cls, key, vi, mi, ci, tag, gst, st: gst ? gst.split(':')[0] : null, tab };
       if (tag === 'text') {
         const anchor = cs.textAnchor, txt = el.textContent || '';
         if (!txt.trim()) return;
@@ -125,6 +128,7 @@ function GC_PAGE(CFG) {
   function rule(a, b) {
     const r = rule0(a, b);
     /* v70.7 纯简谱行（不是五线谱的声部）的元素：类别对另记 J/（先报告，不进五线谱各类的门） */
+    if (r && (a.tab || b.tab)) return 'T/' + r;   /* v70.7 六线谱行：T/（先报告） */
     if (r && (a.jp || b.jp)) return 'J/' + r;
     /* v70.6 同谱表不同声部（data-gst 谱表相同、声部不同）：跨声部类别对另记 /v（C21 起）；
        同一谱表同小节同起拍（data-gst 相同）的「设计上就相接」对按同列豁免——共用符头的另一声部符干（head × stem）、穿过另一声部符头的加线（head × ledger）；
@@ -135,8 +139,8 @@ function GC_PAGE(CFG) {
   function rule0(a, b) {
     const A = a.cls, B = b.cls, mA = MARK.has(A), mB = MARK.has(B), same = a.key === b.key || (!!a.gst && a.gst === b.gst && a.vi !== b.vi && (A === 'head' || B === 'head') && (A === 'stem' || B === 'stem' || A === 'ledger' || B === 'ledger'));   /* 同起拍另一声部的符干（共用符头）/ 加线（同列音穿过另一声部加线）按同列 */
     if (A === B) {
-      if (same && A !== 'head' && A !== 'acc') return null;   /* 同一列同一记号的几个部件（Ped. 文字 / 线 / *、和弦框 / 字……） */
-      if (!mA && !['head', 'acc', 'rest', 'flag', 'dot', 'tie', 'grace', 'jnum', 'jmark', 'jdash', 'jbeam'].includes(A)) return null;
+      if (same && A !== 'head' && A !== 'acc' && A !== 'tfret' && A !== 'tharm') return null;   /* 同一列同一记号的几个部件（Ped. 文字 / 线 / *、和弦框 / 字……）；v70.7 同列不同弦的品位数字 / 菱形照算 */
+      if (!mA && !['head', 'acc', 'rest', 'flag', 'dot', 'tie', 'grace', 'jnum', 'jmark', 'jdash', 'jbeam', 'tfret', 'tharm'].includes(A)) return null;
       return A + '×' + A;
     }
     if ((A === 'lyr' && B === 'lyrp') || (A === 'lyrp' && B === 'lyr')) { if (same) return null; }
@@ -303,9 +307,9 @@ function GC_PAGE(CFG) {
     /* v70.7：纯简谱行（声部不是五线谱）的元素标 jp——类别对记 J/、不进五线谱的度量（M7 段号「1.」等是五线谱口径）。
        opt.jp 不给（缺省）时把简谱行的元素（纯简谱行全部、对照谱简谱行的 jnum 等）整个拿掉——普查结果与 v70.6 相同（既有套件的「全部类别 0」不受影响）；J 段传 jp:true */
     const NT0 = (song0 && song0.voxNotations) || [], JS = new Set(CFG.JINK || []);
-    items.forEach(it => { it.jp = !!song0 && !isStaffNota(NT0[it.vi]); });
-    if (!opt.jp) items = items.filter(it => !it.jp && !JS.has(it.cls));
-    const P = pairs(items, opt.nearPad), Mx = metrics(svg, items.filter(it => !it.jp), song0, r);
+    items.forEach(it => { it.jp = !it.tab && !!song0 && !isStaffNota(NT0[it.vi]); });
+    if (!opt.jp) items = items.filter(it => !it.jp && !it.tab && !JS.has(it.cls));
+    const P = pairs(items, opt.nearPad), Mx = metrics(svg, items.filter(it => !it.jp && !it.tab), song0, r);
     let lbl = null; try { lbl = meaNoBuild(song0).lbl; } catch (_) {}
     const mno = mi => lbl && lbl[mi] ? String(lbl[mi]) : (mi + 1) + '（不编号）';
     const cnt = {}; items.forEach(it => { cnt[it.cls] = (cnt[it.cls] || 0) + 1; });
@@ -436,7 +440,7 @@ const allSamples = (only) => {
 const AVM = ['ped', 'dyn', 'hairpin', 'dtext', 'tempo', 'expr', 'anno', 'ott'];
 /* v70.6 同谱表叠放的跨声部类别对（规格 §12.2-12；编号 C21 起）：类别名带 /v 后缀 */
 const XV = ['head×head', 'head×rest', 'rest×rest', 'head×dot', 'acc×head'];
-const CFG = { MARK, INK, INK_PAIRS, AVM, XV, JINK };
+const CFG = { MARK, INK, INK_PAIRS, AVM, XV, JINK, TINK };
 async function inject(page) { return page.evaluate(GC_PAGE, CFG); }
 /* samples：[{name, song}]；presets=true 时追加页面里的 16 个预设 */
 async function census(page, samples, opt) {
@@ -465,8 +469,12 @@ function summarize(per) {
 /* 类组（报告 / 断言口径）：把类别对归到负责人可读的若干类 */
 const isDynLike = c => ['dyn', 'expr', 'tempo', 'dtext'].includes(c);
 const INKSET = new Set(INK);
-const JSET = new Set(JINK), unJ = c => String(c).replace(/^J\//, '');
+const JSET = new Set(JINK), TSET = new Set(TINK), unJ = c => String(c).replace(/^[JT]\//, '');
 const GROUPS = [
+  /* v70.7 六线谱行（先报告；opt.jp 才统计）：T1 品位数字 / 泛音菱形互撞（相邻弦或相邻列）· T2 品位数字被节奏符干 / 符杠伸入 · T3 六线谱行其余 */
+  { id: 'T1', what: '六线谱：品位数字 / 泛音菱形互相相撞（相邻弦、相邻列）', grp: 'J', test: (a, b) => /^T\//.test(a) && ['tfret', 'tharm'].includes(unJ(a)) && ['tfret', 'tharm'].includes(b) },
+  { id: 'T2', what: '六线谱：品位数字 / 菱形被节奏符干 / 符杠伸入', grp: 'J', test: (a, b) => /^T\//.test(a) && (TSET.has(unJ(a)) && TSET.has(b)) },
+  { id: 'T3', what: '六线谱行其余相撞', grp: 'J', test: (a, b) => /^T\//.test(a) },
   /* v70.7 B 组（§3.5 ⑦）普查扩面：简谱行（先报告；J3 对照谱 Ped. / 8vb 已修，进门）。放在最前面：带 J/ 前缀（纯简谱行）或有简谱墨迹的类别对先归到这里 */
   { id: 'J3', what: '对照谱：谱表下 Ped. / 8vb 压简谱行（数字 / 八度点 / 减时线…；v69.7 遗留，v70.7 简谱行墨迹记进避让）', grp: 'J', gate: true, test: (a, b) => ['ped', 'ott'].includes(unJ(a)) && JSET.has(b) },
   { id: 'J1', what: '简谱墨迹互相相撞（不同列的数字 / 八度点 / 减时线 / 增时线 / 附点 / 震音杠）', grp: 'J', test: (a, b) => JSET.has(unJ(a)) && JSET.has(b) },
@@ -562,7 +570,7 @@ async function shot(page, sample, o) {
   await page.evaluate(() => { const L = window.__gcLast; if (L && L.host) L.host.remove(); window.__gcLast = null; });
   return r;
 }
-module.exports = { JINK, jpStressSamples, MARK, INK, INK_PAIRS, AVM, XV, GROUPS, METRICS, GC_PAGE, CFG, inject, census, summarize, groupCounts, printReport, libSamples, stressSamples, allSamples, shot };
+module.exports = { JINK, TINK, jpStressSamples, MARK, INK, INK_PAIRS, AVM, XV, GROUPS, METRICS, GC_PAGE, CFG, inject, census, summarize, groupCounts, printReport, libSamples, stressSamples, allSamples, shot };
 
 /* ---------------- 命令行 ---------------- */
 if (require.main === module) {
