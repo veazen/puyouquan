@@ -15834,9 +15834,14 @@ function renderCore(){
       const RW = isStaff? ((vlL && AV.rows[sIdx+':'+vlH]) || (AV.rows[sIdx+':'+vi] = {ink:[], lyr:[], mk:[], pend:[], sB:staffB, sT:staffT})) : null;   /* v70.6 规则 12：层的墨迹记进宿主谱表 */
       AV_SINK = RW? RW.ink : null;
       const vlOnM = {};   /* v70.6 普查谱表级标记 data-gst="宿主:小节:起拍"（共用符头 / 二度相贴按同列豁免） */
-      const GTv = isStaff? (k, mi, ci)=>{ avInk(RW, p, GQ, k); if(GEOM_ON){ geomTag(p, GQ, k, vi+':'+mi+':'+(ci==null? -1 : ci));
+      /* v70.7 B 组（基石方案 §3.5 ⑦ 普查扩面）：简谱行（含对照谱的简谱行）也打普查标记——GTj(类别, mi, ci) 给 p[GQ..] 打 data-g（jnum 数字 / 和音 · jmark 八度点 / 单音减时线 / 附点 ·
+         jdash 增时线 / 补写的休止 0 · jbeam 成组减时线 · jtrem 简谱震音杠）；纯简谱行的共用记号（力度 / 歌词 / 连音 / 演奏法…）沿用 GTv 的类别，只在 GEOM_ON 时有函数（不记避让墨迹）。
+         缺省 GEOM_ON 假时两者在纯简谱行都是 null，谱面逐字节不变 */
+      /* 对照谱（五线谱＋谱表下简谱行）的简谱行墨迹同时记进本行避让墨迹（RW.ink）：谱表下方的 Ped. / 8vb / 力度按它让开（v69.7 遗留：此前简谱数字没有墨迹记录，踏板会压到数字） */
+      const GTj = (GEOM_ON || (RW && dual))? (k, mi, ci)=>{ if(RW && dual) avInk(RW, p, GQ, k); if(GEOM_ON) geomTag(p, GQ, k, vi+':'+mi+':'+(ci==null? -1 : ci)); } : null;
+      const GTv = !isStaff? (GEOM_ON? (k, mi, ci)=>{ geomTag(p, GQ, k, vi+':'+mi+':'+(ci==null? -1 : ci)); } : null) : (k, mi, ci)=>{ avInk(RW, p, GQ, k); if(GEOM_ON){ geomTag(p, GQ, k, vi+':'+mi+':'+(ci==null? -1 : ci));
         if(vlP){ const on = ci==null || ci<0? -1 : +((vlOnM[mi] || (vlOnM[mi] = vlOnsets(((song.measures[mi]||{}).voxes||[])[vi]||[], meaMeter(mi).unit)))[ci]||0).toFixed(4);
-          for(let i=GQ; i<p.length; i++) p[i] = String(p[i]).replace(/ data-gq="([^"]*)"/g, ' data-gq="$1" data-gst="'+vlH+':'+mi+':'+on+'"'); } } } : null;
+          for(let i=GQ; i<p.length; i++) p[i] = String(p[i]).replace(/ data-gq="([^"]*)"/g, ' data-gq="$1" data-gst="'+vlH+':'+mi+':'+on+'"'); } } };
       const LYK = (LYRSV[vi] && vlLy)? {syl:[], hd:{}} : null;   /* v69.8 A（复核 T10）本行音节墨迹 / 拖腔终点登记（只在本声部有生效的音节位时；没有＝不登记、不多画，谱面逐字节同 v69.7） */
       /* v45.6 小节内换谱号：clefCur=当前生效谱号（自曲首沿列顺序推进到本行行首），
          S_BOT/S_MID 改为可变、随列切换；行首谱号与调号音位按行首生效谱号绘制 */
@@ -16283,10 +16288,15 @@ function renderCore(){
             /* 纯和弦谱：每拍一条节奏斜线（出版和弦格惯例），和弦标在斜线上方 */
             p.push(`<path d="M ${nx-5} ${voxY+1} L ${nx+5} ${voxY-11}" stroke="var(--ink)" stroke-width="2.2" stroke-linecap="round" fill="none"/>`);
           }else if(!isStaff || dual){
+            GQ=p.length;
             jpHeadSVG(p, nx, voxY, col.deg, col.acc);   /* v67.1 变化音 + 数字 → 共享字形函数（与联排行同源） */
+            GTj&&GTj('jnum', lm.mi, ci);
             /* v43.1 简谱震音杠：数字上方（避让高八度点），1-3 条斜杠 */
+            GQ=p.length;
             if(col.trem && !isStaff)
               p.push(tremSlashesSVG(nx, voxY-15-(col.oct>0? Math.min(3,col.oct)*4.2 : 0), col.trem, -1));
+            GTj&&GTj('jtrem', lm.mi, ci);
+            GQ=p.length;
             /* v53.3 和音显示样式完善（GB 简谱惯例）：数字放大（12→14.5，接近主音）、纵列动态间距，
                每音自带高/低八度点（此前完全缺失）与放大左置的变音记号；槽位算法与 jpAddsH 同源；
                整列可点击弹出和音编辑弹窗（showAddsMenu） */
@@ -16304,6 +16314,7 @@ function renderCore(){
                 for(let d2=0; d2<hiN; d2++) p.push(`<circle cx="${nx}" cy="${(ay-12-d2*3.8).toFixed(1)}" r="1.4" fill="var(--ink)"/>`);
                 yCur = ay - 13.5 - (hiN? 2+hiN*3.8 : 0);
               });
+              GTj&&GTj('jnum', lm.mi, ci);
               addsZone = `<rect x="${(nx-14).toFixed(1)}" y="${(yCur+2).toFixed(1)}" width="28" height="${(voxY-9-(yCur+2)).toFixed(1)}" fill="transparent" data-vadds="${lm.mi}:${ci}:${vi}" style="cursor:pointer"><title>点击编辑和音（唱名/八度/变音，最多3音）</title></rect>`;
             }
           }
@@ -16589,12 +16600,18 @@ function renderCore(){
             p.push(`<path d="M ${(bxr-2.6).toFixed(1)} ${(byr-5.2).toFixed(1)} L ${bxr.toFixed(1)} ${byr.toFixed(1)} L ${(bxr+2.6).toFixed(1)} ${(byr-5.2).toFixed(1)}" fill="none" stroke="var(--ink)" stroke-width="1.2" stroke-linecap="round"/>`);
           }
           GTv&&GTv('breath', lm.mi, ci);
+          GQ=p.length;
           if((!isStaff || dual) && !song.chordOnly) jpMarksSVG(p, nx, voxY, jcol, under, !inGroup.has(ci) && !(jcol!==col && under));   /* v67.1 八度点/单音减时线/附点 → 共享 */
+          GTj&&GTj('jmark', lm.mi, ci);
           /* v70.4 双音震音（简谱）：一对两个数字之间画震音斜杠（杠数＝trem2，竖向以数字中部居中）；两音都带减时线时连成一组 */
           if((!isStaff || dual) && !song.chordOnly && T2 && T2[ci]===1){
             const nB = mx+lay.xs[ci+1], n2 = trem2N(col);
+            GQ=p.length;
             if(under) jpBeamSVG(p, [jcol, trem2JpCol(cols[ci+1])], {idx:[0,1]}, i=>mx+lay.xs[ci+i], voxY);
+            GTj&&GTj('jbeam', lm.mi, ci);
+            GQ=p.length;
             p.push(tremSlashesSVG((nx+nB)/2, voxY-6-(n2-1)*4.3/2, n2, 1).replace(/<line /g, '<line class="jptrem2" '));
+            GTj&&GTj('jtrem', lm.mi, ci);
           }
           /* 力度/速度记号：音符下方（避让减时线与低音点），渐强/渐弱画折线 */
           GQ=p.length;
@@ -16680,7 +16697,7 @@ function renderCore(){
                   dash(ep.sys, oxSys(ep.sys), ep.x+3, lineY2); endHook(ep.sys, ep.x+3, lineY2);
                 }
               };
-              if(RW && (above || !dual)) avDefer(AV, p, {fam: above? 'ottU' : 'ottD', vi, tag:['ott', lm.mi, ci], draw:drawOtt});
+              if(RW) avDefer(AV, p, {fam: above? 'ottU' : 'ottD', vi, tag:['ott', lm.mi, ci], draw:drawOtt});   /* v70.7 B 组：对照谱的 8vb 同样避让简谱行（同踏板） */
               else drawOtt({put:(_, s2)=>p.push(s2), dy:()=>0});
             }
           }
@@ -16718,7 +16735,8 @@ function renderCore(){
                 lineP(sIdx, nx+18, mx+lm.L.w-2, pyB-3);
               }
             };
-            if(RW && !dual) avDefer(AV, p, {fam:'ped', vi, tag:['ped', lm.mi, ci], draw:drawPed,
+            /* v70.7 B 组（§3.5 ⑦）对照谱也走避让：简谱行墨迹已记进 RW（GTj），踏板按数字 / 八度点让开（此前对照谱不避让，缺省高度正压在简谱数字上） */
+            if(RW) avDefer(AV, p, {fam:'ped', vi, tag:['ped', lm.mi, ci], draw:drawPed,
               anc: si2=> si2===sIdx? staffB+22 : (ep2? sysY[ep2.sys]+sysM[ep2.sys].voxYs[vi]-6+22 : staffB+22)});
             else drawPed({put:(_, s2)=>p.push(s2), dy:()=>0});
           }
@@ -16733,16 +16751,20 @@ function renderCore(){
                每条横线画在它代表的四分拍位上——x 取 measureLayout 预计算的 qxs（全声部共用
                同一张 时值→x 弹簧-刚杆映射），与上方 TAB/五线谱同拍音符列严格纵向对齐；
                缺拍点数据时退回列内均分（防御，正常不可达） */
+            GQ=p.length;
             jpDashesSVG(p, jcol, nx, cw, mx, (lay.qxs&&lay.qxs[ci])||[], voxY, (d, dashX)=>{   /* v67.1 增时线 → 共享；拍位热区/选中圈留在声部侧 */
               dashZone += `<rect x="${(dashX(d)-9).toFixed(1)}" y="${voxY-16}" width="18" height="21" fill="transparent" data-mi="${lm.mi}" data-ci="${ci}" data-row="vox" data-vi="${vi}" data-q="${d}" style="cursor:pointer"><title>延长音第 ${d} 拍位（点击选中，可在此拍设和弦）</title></rect>`;
               if(isSel && (sel.q||0)===d)
                 p.push(`<circle cx="${dashX(d).toFixed(1)}" cy="${voxY-5}" r="8" fill="var(--accent)" fill-opacity="0.15" stroke="var(--accent)" stroke-width="1.5"/>`);
             });
+            GTj&&GTj('jdash', lm.mi, ci);
           }else if((!isStaff || dual) && !song.chordOnly && !col.deg && col.dur<=2){
             /* v69.4（复核 F10）简谱声部（含教学对照的简谱行）的长休止按拍补写「0」（GB：二分 0 0、附点二分 0 0 0、全休止 0 0 0 0……；
                双附点余下半拍补点）——与联排行 jpRestBeatsSVG 同一份；拍位取 measureLayout 的 qxs（休止列同样算了拍位，且登记了数字半宽刚杆）。
                附点四分「0·」由 jpMarksSVG 画（dur 4 不进这里）。此前只印一个「0」，二分休止读成 1 拍、整小节休止读成 1 拍 */
+            GQ=p.length;
             jpRestBeatsSVG(p, col, nx, cw, mx, (lay.qxs&&lay.qxs[ci])||[], voxY);
+            GTj&&GTj('jdash', lm.mi, ci);
           }
           /* v54.0 选中歌词字高亮：点击歌词后该音位描框（空位也可选中，便于置空/移位核对） */
           if(lyrSel && !blurSel && lyrSel.vi===vi && lyrSel.mi===lm.mi && lyrSel.ci===ci && lyrSel.li<song.lyricLines){
@@ -17119,7 +17141,9 @@ function renderCore(){
             GTv&&GTv('beam', lm.mi, notes[0]);
             if(!dual) return;
           }
+          GQ=p.length;
           jpBeamSVG(p, cols, g, i=>mx+lay.xs[i], voxY);   /* v67.1 成组减时线 → 共享 */
+          GTj&&GTj('jbeam', lm.mi, g.idx[0]);
         });
         /* v70.4 双音震音杠（五线谱）：几何见 t2Geo；普查类别 trem2（「震音 × 墨迹」） */
         if(isStaff && T2) T2.forEach((r2, a)=>{
