@@ -20,7 +20,7 @@
        L2 曲库 10 首编辑器页数都不多于 v69.6（e8dc1c8）。
    B   B 组（横向与符号细节）专段：B1 本组类别逐类 0 处 · B2 符杠组符干 ≥2.75（M11 打开）· B3 连音 / 小节号 / 段号与墨迹净空 ≥1.5px ·
        B4 纯简谱 / 六线谱样本离屏谱面与 v69.6 逐字节相同 · B5 几何口径（符干长度、二度错位量、段号「1.」右对齐，简谱段号不变）。
-   W   v70.4 版面组量尺（基石方案 §3.2 F，只报告）：W1 普查加跑编辑器版宽 870 与 840 并列 · W2 曲库 10 首总页数 / 系统数 / 排满率（CI 日志追踪）· W3 版宽 ±3% 稳定性。
+   W   v70.4 版面组量尺（基石方案 §3.2 F）：W1 普查加跑编辑器版宽 870 与 840 并列 · W2 曲库 10 首总页数 / 系统数 / 排满率（CI 日志追踪）· W3 版宽 ±3% 稳定性（v70.7 起是门：W0 / W3a/b / W3c）。
        同版 G 段：C17（圆滑线穿中间音）计入普查、只降不升（≤ C17_MAX＝218）；新类别 C20「震音 × 墨迹」（B 组）随 G / B1 断言 0 处。
    env：MUSETAB_URL 被测页（缺省 ../index.html）· V697_REF 基线页（文件或 file:// URL；缺省 git show e8dc1c8，Z1 / B4 用）· ONLY=Z,Z1,G,S,A,B,E,W 只跑部分。 */
 const { chromium } = require('playwright');
@@ -435,7 +435,8 @@ const refUrl = () => {
     /* ================= W 版面组量尺（v70.4 基石方案 §3.2 F：只改测试和报告，不改谱面；v70.7 起以 870 为门） =================
        W1 碰撞普查加跑编辑器版宽 870（离屏 paperW 900 → 版宽 870），与 840（paperW 870，G 段的门）并列报告——不设门；
        W2 曲库 10 首（lib-os-*）在编辑器版宽 870 下的总页数、系统数、单小节系统数、非末页排满率（每页最后一个系统底到页内容区顶 ÷ 内容区高，内容区＝页高减上 44 下 22）——打进 CI 日志追踪；
-       W3 版宽 ±3%（844 / 870 / 896）稳定性报告：逐首页数、系统数与变化量，标出超过 §1.1 口径（页数变化 >1 或系统数变化 >10%）的——不设门。 */
+       W3 版宽 ±3%（844 / 870 / 896）稳定性：逐首页数、系统数与变化量，标出超过 §1.1 口径（页数变化 >1 或系统数变化 >10%）的——v70.7 起设门（W3a/b/c，见下）；
+       W0 pageW 870 排出的版宽恰是 870。 */
     if (want('W')) {
       const A = await open(b);
       const R870 = R || await GC.census(A.pg, SAMPLES, { pageW: GATE_W }), R840 = await GC.census(A.pg, SAMPLES, { pageW: 840 });
@@ -445,28 +446,42 @@ const refUrl = () => {
         console.log('   ' + k + ' [' + a.grp + '] 840：' + a.n + ' · 870：' + c.n + (c.cats && Object.keys(c.cats).length ? '（870：' + Object.entries(c.cats).sort((p, q) => q[1] - p[1]).map(([x, v]) => x + ' ' + v).join(' · ') + '）' : '') + (c.ex && c.ex.length && c.n ? '  例：' + c.ex.slice(0, 2).join(' ／ ') : '')); });
       console.log('   其余各类两种版宽都是 0（' + Object.keys(G1).filter(k => !G1[k].n && !G2[k].n).join(' ') + '）');
       const LIBO = LIB.filter(s => /^lib-os-/.test(s.id));
-      const PWS = [874, 900, 926];   /* 版宽 844 / 870 / 896 */
-      const ST = await EV(A.pg, ([L, pws]) => L.map(s => { const o = {};
+      const PWS = [844, 870, 896];   /* v70.7 起直接给版宽（renderOffscreen pageW；此前 paperW 874 / 900 / 926） */
+      const stat = sq => EV(A.pg, ([L, pws, sq]) => { const pg0 = typeof PG_SQZ === 'undefined' ? null : PG_SQZ; if (pg0 != null) PG_SQZ = sq; try { return L.map(s => { const o = {};
         pws.forEach(pw => { const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); document.body.appendChild(svg);
-          let r = null; try { r = renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(s.song))), target: svg, paperW: pw, crop: true }); } finally { svg.remove(); }
+          let r = null; try { r = renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(s.song))), target: svg, pageW: pw, paperW: pw + 30, crop: true }); } finally { svg.remove(); }   /* paperW＝同一版宽的旧口径（只为在修前版本上对拍；新版 pageW 优先） */
           const g = r.geo || {}, PT = 44, PB = 22, fills = [];
           for (let pg = 0; pg < r.pages - 1; pg++) { const ys = (r.sysGeo || []).filter((_, i) => r.sysPg[i] === pg).map(x => x.y1); if (!ys.length) continue;
             const top = pg * (g.pgH + g.gap); fills.push((Math.max(...ys) - top - PT) / (g.pgH - PT - PB)); }
-          o[pw] = { w: r.w, pages: r.pages, sys: r.systems, one: (r.sysMea || []).filter(m => m[0] === m[1]).length, fills }; });
-        return { name: s.name, o }; }), [LIBO, PWS]);
+          o[pw] = { w: r.w, pageW: r.pageW, pages: r.pages, sys: r.systems, one: (r.sysMea || []).filter(m => m[0] === m[1]).length, fills }; });
+        return { name: s.name, o }; }); } finally { if (pg0 != null) PG_SQZ = pg0; } }, [LIBO, PWS, sq]);
+      const ST = await stat(0);
       if (!Array.isArray(ST)) T(false, 'W2 版面统计运行失败', J(ST));
       else {
         const f2 = v => v.toFixed(2), mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN;
-        const E = ST.map(x => x.o[900]), allF = [].concat(...E.map(e => e.fills));
+        const E = ST.map(x => x.o[870]), allF = [].concat(...E.map(e => e.fills));
         console.log('—— W2 曲库 10 首 · 编辑器版宽 ' + (E[0] && E[0].w) + '：总页数 ' + E.reduce((a, e) => a + e.pages, 0) + '、系统数 ' + E.reduce((a, e) => a + e.sys, 0) + '、单小节系统 ' + E.reduce((a, e) => a + e.one, 0)
           + '、非末页排满率 ' + (allF.length ? f2(Math.min(...allF)) + '–' + f2(Math.max(...allF)) + '（均值 ' + f2(mean(allF)) + '）' : '—'));
         ST.forEach((x, i) => { const e = E[i]; console.log('   ' + x.name.replace(/（.*/, '').padEnd(6, '　') + ' ' + e.pages + ' 页 · ' + e.sys + ' 系统（单小节 ' + e.one + '）· 非末页排满率 ' + (e.fills.length ? e.fills.map(f2).join(' ') : '—')); });
-        const flag = [];
-        console.log('—— W3 版宽 ±3% 稳定性（844 / 870 / 896，不设门；§1.1 口径：页数变化 ≤1、系统数变化 ≤10%）');
-        ST.forEach(x => { const [a, m, c] = PWS.map(pw => x.o[pw]), dp = Math.max(Math.abs(a.pages - m.pages), Math.abs(c.pages - m.pages)), ds = Math.max(Math.abs(a.sys - m.sys), Math.abs(c.sys - m.sys)) / m.sys;
-          const bad = dp > 1 || ds > 0.1; if (bad) flag.push(x.name.replace(/（.*/, ''));
-          console.log('   ' + (bad ? '✗ ' : '· ') + x.name.replace(/（.*/, '').padEnd(6, '　') + ' 页 ' + a.pages + ' / ' + m.pages + ' / ' + c.pages + ' · 系统 ' + a.sys + ' / ' + m.sys + ' / ' + c.sys + '（最大变化 页 ' + dp + '、系统 ' + Math.round(ds * 100) + '%）'); });
+        T(E.every(e => e.pageW === 870 && e.w === 870), 'W0 pageW 870 离屏排出的版宽就是 870（§3.5 ③ paperW 语义统一）', E.map(e => e.pageW + '/' + e.w).join(' '));
+        /* W3 版宽 ±3% 稳定性（v70.7 起是门）：§1.1 口径＝页数变化 ≤1、系统数变化 ≤10%。
+           根因与修法见 index.html「v70.7 B 组（基石方案 §3.5 ④）版宽断崖」：圣母颂（轻压上限 2% → 6%）修到口径内；侏儒 / 天鹅之歌的页数断崖是「行高固定像素、页高随版宽同比」
+           的离散结果，固定像素的容差只能平移断崖（实测 PG_SQZ），留给 v70.9 竖向排版；6–8 个系统的短曲差 1 行即超 10%。
+           门：W3a 已在口径内的曲目不许退出口径；W3b 不在口径内的只降不升（页数 / 系统数最大变化不超过 W3_CAP，降了就把这里改小）；W3c 圣母颂在口径内（修前系统数 14%）。 */
+        const W3_CAP = { '夏威夷骊歌': [1, 1], '侏儒': [5, 5], '铁匠': [1, 1], '土拨鼠': [1, 1], '天鹅之歌': [4, 2] };
+        const flag = [], bad = [], rows3 = {};
+        console.log('—— W3 版宽 ±3% 稳定性（844 / 870 / 896；§1.1 口径：页数变化 ≤1、系统数变化 ≤10%）');
+        ST.forEach(x => { const [a, m, c] = PWS.map(pw => x.o[pw]), dp = Math.max(Math.abs(a.pages - m.pages), Math.abs(c.pages - m.pages)), dn = Math.max(Math.abs(a.sys - m.sys), Math.abs(c.sys - m.sys)), ds = dn / m.sys;
+          const nm = x.name.replace(/（.*/, ''), out = dp > 1 || ds > 0.1; rows3[nm] = { dp, dn, ds: +ds.toFixed(3) }; if (out) flag.push(nm);
+          const cap = W3_CAP[nm]; if (out && !(cap && dp <= cap[0] && dn <= cap[1])) bad.push(nm + ' 页 ' + dp + ' / 系统 ' + dn + (cap ? '（上限 ' + cap.join(' / ') + '）' : '（不在名单，应在口径内）'));
+          console.log('   ' + (out ? '✗ ' : '· ') + nm.padEnd(6, '　') + ' 页 ' + a.pages + ' / ' + m.pages + ' / ' + c.pages + ' · 系统 ' + a.sys + ' / ' + m.sys + ' / ' + c.sys + '（最大变化 页 ' + dp + '、系统 ' + Math.round(ds * 100) + '%）'); });
         console.log('   超出口径：' + (flag.length ? flag.length + ' 首（' + flag.join('、') + '）' : '无'));
+        T(!bad.length && ST.length === 10, 'W3a/b 版宽 ±3%：口径内的 ' + (10 - flag.length) + ' 首保持在口径内，超出口径的 ' + flag.length + ' 首只降不升（W3_CAP）', bad.join('；') || flag.map(n => n + ' 页' + rows3[n].dp + '/系统' + rows3[n].dn).join('、'));
+        T(!!rows3['圣母颂'] && rows3['圣母颂'].ds <= 0.1 && rows3['圣母颂'].dp <= 1, 'W3c 圣母颂版宽 ±3% 系统数变化 ≤10%、页数变化 ≤1（v70.7 轻压上限 6%；修前 844 下 16 行 / 8 页）', J(rows3['圣母颂']));
+        /* 参考（不断言）：行间留白可压（PG_SQZ＝1）打开时的同一张表——v70.9 竖向排版定案用 */
+        const SQ = await stat(1);
+        if (Array.isArray(SQ)) console.log('ℹ️ W3 参考 PG_SQZ=1（行间留白可压，缺省关）：' + SQ.map(x => x.name.replace(/（.*/, '') + ' ' + PWS.map(pw => x.o[pw].pages).join('/') + '页').join('；')
+          + '｜870 总页数 ' + SQ.reduce((a, x) => a + x.o[870].pages, 0));
       }
       allErrs.push(...A.errs); await A.close();
     }
