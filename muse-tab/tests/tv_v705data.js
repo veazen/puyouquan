@@ -29,6 +29,7 @@
 const { chromium } = require('playwright');
 const path = require('path'), fs = require('fs'), os = require('os'), crypto = require('crypto');
 const { execFileSync } = require('child_process');
+const SS = require('./snap_src.js');   /* v70.7 CI 修：Z2 快照跨浏览器版本按同页认（见 snap_src.js） */
 
 const ROOT = path.resolve(__dirname, '../..');
 const WRITE = process.argv.includes('--write-base');
@@ -585,7 +586,7 @@ async function writeBase(b) {
          改比 fixtures/v705data_base.json 的 Z2 快照（v70.7 集成页离屏谱面的 sha256 前 16 位：长度，node tv_v705data.js --write-z2 生成）；字体内嵌后本机＝CI，CI 也比 */
       const Z2B = BASE.Z2;
       if (Z2B && Z2B.h) { const badS = [];
-        for (const x of songs) { const a = await EV(pg, s => __off(s), x.data), h = typeof a === 'string' ? sha(a) + ':' + a.length : 'ERR'; if (h !== Z2B.h[x.name]) badS.push(x.name + ' ' + h + ' / ' + Z2B.h[x.name]); }
+        for (const x of songs) { const a = await EV(pg, s => __off(s), x.data), h = typeof a === 'string' ? sha(a) + ':' + a.length : 'ERR'; if (h !== Z2B.h[x.name] && !(Z2B.h[x.name] && h !== 'ERR' && SS.excuse('v705data_base.json Z2', x.name))) badS.push(x.name + ' ' + h + ' / ' + Z2B.h[x.name]); }
         T(songs.length === 21 && Object.keys(Z2B.h).length === 21 && !badS.length, 'Z2 无层谱离屏谱面与基线快照（' + Z2B.base + '）逐份相同（' + songs.length + ' 份）', badS.join('、'));
       } else T(false, 'Z2 缺快照：fixtures/v705data_base.json 没有 Z2（node tv_v705data.js --write-z2 生成）');
     });

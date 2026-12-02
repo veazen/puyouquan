@@ -365,7 +365,7 @@ const E8STRIP = (h, cur) => { let s = String(h);
           samples.forEach((s, i) => { if (!a[i] || !r[i]) { bad.h.push(s.name); return; }
             const ft = FEAT698(s.song);
             if (V7.WRITE) W7[s.name] = V7.H1(a[i].h);
-            else if (S7 && V7.H1(a[i].h) !== S7.h[s.name]) bad.h.push(s.name);
+            else if (S7 && !V7.snapEq('v698nota', s.name, V7.H1(a[i].h), S7.h[s.name])) bad.h.push(s.name);
             if (a[i].xml !== r[i].xml) bad.xml.push(s.name);
             if (a[i].mid !== r[i].mid) { if (ft.f3) allow.f3.push(s.name); else bad.mid.push(s.name); } });
           console.log('ℹ️ Z 放行（别组拍板的变化）：E8 ' + allow.e8.length + ' 份 ' + J(allow.e8) + '；T9 ' + allow.t9.length + ' 份 ' + J(allow.t9) + '；F3（MIDI）' + allow.f3.length + ' 份 ' + J(allow.f3));

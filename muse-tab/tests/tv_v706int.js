@@ -21,6 +21,7 @@ const { chromium } = require('playwright');
 const fs = require('fs'), os = require('os'), path = require('path');
 const { execFileSync } = require('child_process');
 const SNAPM = require('./v706_snap.js');
+const SS = require('./snap_src.js');   /* v70.7 CI 修：I3 快照跨浏览器版本按同页认（见 snap_src.js） */
 const toUrl = u => /^file:/.test(u) ? u : 'file://' + path.resolve(u);
 const URL0 = process.env.MUSETAB_URL ? toUrl(process.env.MUSETAB_URL) : 'file://' + path.resolve(__dirname, '../index.html');
 const withQ = (u, q) => u + (u.includes('?') ? '&' : '?') + q;
@@ -252,7 +253,7 @@ const REF8 = ['F01', 'F04', 'F05', 'F09', 'F12', 'F23', 'F24', 'F27'];
         } else if (!RH) T(false, 'I3 基线页取不到（git show ' + REF_COMMIT + '），也没有快照 int 段');
         else {
           const cur = { classic: await hashRun(URL0, 'shell=classic'), next0: await hashRun(URL0, 'next=0') };
-          const bad = ['classic', 'next0'].flatMap(k => REF8.filter(n => cur[k][n] !== RH[k][n]).map(n => k + ':' + n + ' ' + cur[k][n] + ' / ' + RH[k][n]));
+          const bad = ['classic', 'next0'].flatMap(k => REF8.filter(n => cur[k][n] !== RH[k][n] && !(!ru && RH[k][n] && !/^ERR/.test(cur[k][n]) && SS.excuse('v706_ref_snap.json int', k + ':' + n))).map(n => k + ':' + n + ' ' + cur[k][n] + ' / ' + RH[k][n]));
           T(!bad.length && smp.every(x => x[1]), 'I3 ' + REF8.join(' ') + ' 在 ?shell=classic 与 ?next=0 下离屏谱面＝' + src + '（回落形态逐字节）', bad.join(' | '));
         }
       }

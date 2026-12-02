@@ -1,0 +1,5 @@
+{
+ "note": "v70.7 CI 修：仓库内谱面快照（v707_off_snap.json、v706_ref_snap.json 的 eng / int 段、v705data_base.json 的 Z2、v706_v705_base.json）的来源——生成时的被测页面 sha1 与浏览器版本（见 tests/snap_src.js）",
+ "page": "590f7ae2f9fc8d855ae5550e05c4e89d1b38db11",
+ "browser": "Google Chrome for Testing 158.0.8127.36"
+}

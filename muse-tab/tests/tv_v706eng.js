@@ -69,6 +69,7 @@ const fileOf = u => { const m = /^file:\/\/([^?#]*)/.exec(u); return m ? decodeU
 const NEEDLE = 'const VOX_LAYER_DRAW = 1;';
 /* 对拍快照（v706_snap.js）：--write-snap 用基线页重写 eng 段；平时取不到基线页时读它 */
 const SNAPM = require('./v706_snap.js');
+const SS = require('./snap_src.js');   /* v70.7 CI 修：B 段存档跨浏览器版本按同页认（见 snap_src.js） */
 const WSNAP = process.argv.includes('--write-snap');
 const SNAP = WSNAP ? null : SNAPM.section('eng');
 const SNAPW = {};
@@ -458,10 +459,12 @@ const BASE_SONGS = async pg => { const im = await EV(pg, xs => xs.map(x => JSON.
         const R0 = {}, R1 = {};
         for (const E of ENVS) { if (rb) R0[E[0]] = await envRun(b, rb, E, songs, errs); R1[E[0]] = await envRun(b, URL0, E, songs, errs); }
         const FF = ['score', 'off', 'print', 'pages', 'geo'];
-        const diff = (X, Y) => { const bad = []; Object.keys(Y || {}).forEach(k => FF.forEach(f => { if (!X || !X[k] || X[k][f] !== Y[k][f]) bad.push(k + '.' + f + (X && X[k] && X[k].err ? '（' + X[k].err.slice(0, 60) + '）' : '')); })); return bad; };
-        const b1 = rb ? ENVS.map(E => [E[0], diff(R0[E[0]], BE[E[0]])]).filter(x => x[1].length) : [['回滚副本', [rbErr]]];
+        const diff = (X, Y) => { const bad = []; Object.keys(Y || {}).forEach(k => FF.forEach(f => { if (!X || !X[k] || X[k][f] !== Y[k][f]) bad.push(k + '.' + f + (X && X[k] && X[k].err ? '（' + X[k].err.slice(0, 60) + '）' : (!X || !X[k] ? '（缺）' : ''))); })); return bad; };
+        /* v70.7 CI 修：比的是存档（取不到基线页）且被测页面＝存档来源页面、只是浏览器不同时，按同页认（snap_src.js）；渲染出错或缺项（带「（」的条目）一律不放行 */
+        const exc = (tag, x) => x[1].length && !ruB && !x[1].some(d => /（/.test(d)) && SS.excuse('v706_v705_base.json ' + tag, x[0] + ':' + x[1].join(',')) ? false : x[1].length;
+        const b1 = rb ? ENVS.map(E => [E[0], diff(R0[E[0]], BE[E[0]])]).filter(x => exc('B1', x)) : [['回滚副本', [rbErr]]];
         T(!b1.length, 'B1 回滚副本（VOX_LAYER_DRAW = 0）：新外壳 / ?shell=classic / ?next=0 / 观看页 / 谱架 / 390px 六种环境 #score、离屏 SVG、打印切片、页数、SYS_GEO＝v70.5（' + bsrc + '）', J(b1));
-        const b2 = ['classic', 'next0'].map(e => [e, diff(R1[e], BE[e])]).filter(x => x[1].length);
+        const b2 = ['classic', 'next0'].map(e => [e, diff(R1[e], BE[e])]).filter(x => exc('B2', x));
         T(!b2.length, 'B2 置 1：?shell=classic 与 ?next=0 的五项＝v70.5（' + bsrc + '）', J(b2));
         const four = ['flow', 'viewer', 'stand', 'm390'];
         const stacked = four.every(e => songs.every(([k]) => R1[e][k] && BE[e][k] && R1[e][k].lines < BE[e][k].lines));

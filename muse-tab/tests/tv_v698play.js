@@ -178,7 +178,7 @@ const FIX_S = XHEAD
         const S7 = V7.WRITE ? null : V7.section('v698play'), W7 = {};
         if (!V7.WRITE && !S7) badS.push('缺快照 v707_off_snap.json 的 v698play 段');
         ALL.forEach((x, i) => { if (V7.WRITE) { W7[x.name] = V7.H1(offA[i]); return; }
-          if (S7 && V7.H1(offA[i]) !== S7.h[x.name]) badS.push(x.name); });
+          if (S7 && !V7.snapEq('v698play', x.name, V7.H1(offA[i]), S7.h[x.name])) badS.push(x.name); });
         if (V7.WRITE) V7.save('v698play', W7);
         T(!badS.length && (V7.WRITE || Object.keys(S7.h).length === ALL.length), 'Z2 离屏谱面：' + ALL.length + ' 份（16 预设 + 曲库 ' + LIB.length + '）与 v70.7 快照（' + V7.BASE + '，v707_off_snap.json）逐字节相同（v69.8 的 E8 / T9 已含在快照里）',
           badS.join('、'));
