@@ -52,9 +52,10 @@
 <script>
 (function(){
   var esc=function(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); };
-  function api(path,opts){ opts=opts||{};
-    return fetch('/api'+path,{method:opts.method||'GET',credentials:'include',
-      headers:opts.body?{'Content-Type':'application/json'}:{},body:opts.body?JSON.stringify(opts.body):undefined})
+  /* 平台方案期 0 §5.6：后台写接口一律要求 Content-Type: application/json（没有请求体的 POST / DELETE 也带上并发 {}） */
+  function api(path,opts){ opts=opts||{}; var m=opts.method||'GET', w=m!=='GET';
+    return fetch('/api'+path,{method:m,credentials:'include',
+      headers:(opts.body||w)?{'Content-Type':'application/json'}:{},body:opts.body?JSON.stringify(opts.body):(w?'{}':undefined)})
       .then(function(r){ return r.json().catch(function(){return {};}).then(function(j){
         if(!r.ok){ var e=new Error(j.error||('请求失败（'+r.status+'）')); e.status=r.status; throw e; } return j; }); }); }
   var FMT=function(t){ if(!t) return '—'; var d=new Date(t*1000);
