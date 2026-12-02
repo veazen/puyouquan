@@ -4,7 +4,7 @@
 // 部署：systemd 服务 pyq-api，nginx 各 vhost include snippets/pyq-api.conf 反代 /api/。
 const http = require('node:http');
 const crypto = require('node:crypto');
-const { q, now, tx, audit, mergeUserInto, deleteScoreCascade, redeemApply, fulfillOrder, retractBroadcast } = require('./db');
+const { q, now, tx, audit, SYS_ID, mergeUserInto, deleteScoreCascade, redeemApply, fulfillOrder, retractBroadcast } = require('./db');
 const { AsyncLocalStorage } = require('node:async_hooks');
 const pathMod = require('node:path');
 const { sendSms } = require('./sms');
@@ -351,8 +351,18 @@ function adminLog(adminId, action, target, detail) {
 }
 /* 被拒的后台请求记 ok=0（跨站 / Content-Type 不对 / 越权）：只记已登录用户（匿名的 401 不落库，免得被刷表），
    单独写、失败只记日志——「记录拒绝」本身不能变成 500 */
+/* v70.7 审核修：被拒审计限额——同一用户 60 秒滑动窗口内最多记 DENY_MAX 行（任何已登录用户的被拒请求都会走到这里，含 GET；
+   不限额时一个普通用户就能刷爆 admin_logs、挤占后台审计首屏）。超出的只计数不落库；窗口在进程内存里（单进程服务） */
+const DENY_MAX = 5, DENY_WIN = 60000, denyWin = new Map();
+function denyAllow(uid) {
+  const t = Date.now(), L = (denyWin.get(uid) || []).filter(x => t - x < DENY_WIN);
+  if (L.length >= DENY_MAX) { denyWin.set(uid, L); return false; }
+  L.push(t); denyWin.set(uid, L);
+  if (denyWin.size > 5000) for (const [k, v] of denyWin) if (!v.length || t - v[v.length - 1] >= DENY_WIN) denyWin.delete(k);
+  return true;
+}
 function auditDeny(user, req, status, why) {
-  if (!user) return;
+  if (!user || !denyAllow(user.id)) return;
   try {
     audit({ admin_id: user.id, action: 'deny', target: req.method + ' ' + req.url.split('?')[0].slice(0, 120), detail: status + ' ' + String(why || '').slice(0, 120),
       via: 'http', ok: 0, ip: ipOf(req), ua: String(req.headers['user-agent'] || '') });
@@ -1473,6 +1483,7 @@ const routes = [
   ['POST', /^\/api\/admin\/users\/([A-Za-z0-9_-]+)\/role$/, true, (m, b, u) => {
     requireAdmin(u);
     const target = needUser(m[1]), role = String(b.role || '');
+    if (target.id === SYS_ID) throw new ApiError(403, '系统账号不能改角色');   /* v70.7 审核修：sys0000 只做审计署名 */
     if (!['user', 'creator', 'admin'].includes(role)) throw new ApiError(400, '角色只能是 user / creator / admin');
     if (target.id === u.id && role !== 'admin') throw new ApiError(400, '不能取消自己的管理员身份（请由另一位管理员操作，或用服务器 CLI）');
     /* 期 0（§2.2「HTTP 不能任命或降级管理员」）：网页只能在 user / creator 之间改；管理员的任免只走服务器 CLI（admin.js set-role） */
@@ -1738,9 +1749,11 @@ const routes = [
     adminLog(u.id, 'sys:drill', String(r.lastInsertRowid), kind + ' ' + result + (rto != null ? ' ' + rto + 's' : '') + (note ? ' · ' + note : ''));
     return { ok: true, id: Number(r.lastInsertRowid) };
   }],
-  ['GET', /^\/api\/admin\/logs$/, true, (m, b, u) => {
+  ['GET', /^\/api\/admin\/logs$/, true, (m, b, u, req) => {
     requireAdmin(u);
-    return { logs: q.adminLogList.all(50).map(l => ({ ...l, admin_phone: PHONE_RE.test(l.admin_phone) ? l.admin_phone.replace(/^(\d{3})\d{4}/, '$1****') : '' })) };
+    /* v70.7 审核修：缺省不含被拒请求（ok=0），?deny=1 才含（后台「含被拒」筛选） */
+    const withDeny = new URL(req.url, 'http://x').searchParams.get('deny') === '1';
+    return { logs: (withDeny ? q.adminLogList : q.adminLogListOk).all(50).map(l => ({ ...l, admin_phone: PHONE_RE.test(l.admin_phone) ? l.admin_phone.replace(/^(\d{3})\d{4}/, '$1****') : '' })) };
   }],
 
   /* -- v60.90 课程（公开读，无需登录）：章节=谱面+图文+练习任务，整包 JSON 出 -- */

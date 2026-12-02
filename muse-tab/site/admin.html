@@ -445,15 +445,19 @@
     /* 期 0 新动作（只增） */
     'review-ticket':'签发预览', 'sys:drill':'登记演练', deny:'被拒请求', 'cli:grant':'服务器发权益', 'cli:revoke':'服务器撤权益',
     'cli:gen-codes':'服务器生成兑换码', 'cli:seed-fix':'服务器修订示例谱', 'cli:scan-xss':'服务器安全隔离', 'cli:drill':'服务器登记演练'};
+  /* v70.7 审核修：缺省不含被拒请求（服务端 ok=0 另有每人每分钟 5 行限额），勾「含被拒」才列出 */
+  var adLogDeny=false;
   function adLogs(){
-    api('/admin/logs').then(function(j){
+    api('/admin/logs'+(adLogDeny?'?deny=1':'')).then(function(j){
       var rows=j.logs||[];
-      adPane(rows.length? rows.map(function(l){
+      var bar='<label class="ad-logf"><input type="checkbox" id="ad-logdeny"'+(adLogDeny?' checked':'')+'> 含被拒</label>';
+      adPane(bar+(rows.length? rows.map(function(l){
         return '<div class="ad-log"><span class="ad-t">'+FMTS(l.created_at)+'</span>'
           +'<b>'+esc(l.admin_name||l.admin_phone||'管理员')+(l.via==='cli'? '（命令行'+(l.actor?' · '+esc(l.actor):'')+'）' : '')+'</b>'
           +'<i>'+esc(AD_ACT[l.action]||l.action)+(l.ok===0?' · 被拒':'')+'</i>'
           +'<span class="ad-d">'+esc(l.detail||l.target||'')+'</span></div>';
-      }).join('') : '<p class="pc-empty">还没有管理操作记录</p>');
+      }).join('') : '<p class="pc-empty">还没有管理操作记录</p>'));
+      var cb=document.getElementById('ad-logdeny'); if(cb) cb.onchange=function(){ adLogDeny=cb.checked; adLogs(); };
     }).catch(function(e){ adPane('<p class="pc-empty">'+esc(e.message||'加载失败')+'</p>'); });
   }
 })();

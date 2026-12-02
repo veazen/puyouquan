@@ -1,7 +1,7 @@
 'use strict';
 /* 平台方案期 0「止血与数据安全」验收（docs/plan-2026-12-admin.md §7.1 / §8.1）：起一份真实 server.js（DEV_OTP、临时库），逐条断言。
-   A  Host / Origin / Sec-Fetch-Site / Content-Type 矩阵（/api/admin/* 只在 www；被拒记 ok=0 审计）
-   B  网页不能任命或改动管理员；CLI set-role 照常
+   A  Host / Origin / Sec-Fetch-Site / Content-Type 矩阵（/api/admin/* 只在 www；被拒记 ok=0 审计，v70.7 审核修：每人 60 秒最多 5 行、列表缺省不含 ok=0〔A8 / A9〕）
+   B  网页不能任命或改动管理员、不能改系统账号 sys0000（v70.7 审核修 B5）；CLI set-role 照常
    C  公告链接校验（//evil.com/x、/\evil.com、puyouquan.com.evil.com 拒；站内放行）
    D  手机号整号精确搜（片段不命中）
    E  审核预览一次性令牌（5 分钟、3 次、绑谱与签发人、不带令牌拒；/api/review/ 在 zhipu 上可用）
@@ -134,31 +134,46 @@ const safe = async (name, fn) => { try { await fn(); } catch (e) { T(false, name
     T(r.evilOrigin === 403 && r.zhipuOrigin === 403 && r.nullOrigin === 403 && r.sameSite === 403 && r.crossSite === 403 && r.zhipuHost === 403 && r.okWww === 200,
       'A3 外域 / 子域 Origin、Sec-Fetch-Site 非 same-origin、子域 Host → 403；www 同源 JSON → 200', J(r));
     T(made.length === 1 && made[0] === '矩阵公告9', 'A4 被拒的请求一条公告也没发出去（只有放行的那条）', J(made));
-    T(deny.length === 10 && deny.every(x => x.admin_id === A.user.id && x.via === 'http' && x.ok === 0 && x.ip && /^(403|415) /.test(x.detail)),
-      'A5 每个被拒请求都记一行审计 ok=0（操作人、ip、原因）', J(deny.map(x => [x.action, x.target, x.detail, x.ok])));
+    /* v70.7 审核修：被拒审计每人 60 秒内最多 5 行——这里 10 个被拒请求只落前 5 行 */
+    const allA = logRows("ok = 0 AND admin_id = ?", A.user.id);   /* A1 的 4 个错 Host 请求也是 A 的被拒请求 */
+    T(deny.length >= 1 && allA.length === 5 && deny.every(x => x.admin_id === A.user.id && x.via === 'http' && x.ok === 0 && x.ip && /^(403|415) /.test(x.detail)),
+      'A5 被拒请求记审计 ok=0（操作人、ip、原因）；同一人 1 分钟内 14 个只记前 5 行', J({ n: allA.length, rows: deny.map(x => [x.action, x.target, x.detail, x.ok]) }));
     const anon = (await req('POST', '/api/admin/broadcast', { host: 'www.puyouquan.com', ct: 'text/plain', body: 'x' })).status;
     T(anon === 415 && logRows("ok = 0 AND action = 'deny'").length === before + deny.length, 'A6 未登录的被拒请求不落审计（防刷表）', anon);
+    /* v70.7 审核修 A8 / A9：普通创作者 1 分钟内 100 次被拒（含 GET）→ 至多 5 行；后台审计列表缺省不含 ok=0，?deny=1 才含 */
+    const c0 = logRows("ok = 0 AND admin_id = ?", C.user.id).length;
+    const cs = []; for (let i = 0; i < 100; i++) cs.push((await req('GET', '/api/admin/overview', { cookie: C.cookie })).status);
+    const c1 = logRows("ok = 0 AND admin_id = ?", C.user.id).length - c0;
+    T(cs.every(c => c === 403) && c1 >= 1 && c1 <= 5, 'A8 同一普通用户 1 分钟内 100 次被拒（GET）→ 审计至多 5 行（防刷表）', J({ rows: c1, codes: [...new Set(cs)] }));
+    const l0 = (await req('GET', '/api/admin/logs', ADM)).json.logs || [], l1 = (await req('GET', '/api/admin/logs?deny=1', ADM)).json.logs || [];
+    T(l0.length > 0 && l0.every(x => x.ok !== 0) && l1.some(x => x.ok === 0 && x.action === 'deny'), 'A9 后台审计日志列表缺省不含被拒（ok=0），?deny=1 才含', J({ dflt: l0.filter(x => x.ok === 0).length, n0: l0.length, deny1: l1.filter(x => x.ok === 0).length }));
     const pay = (await req('POST', '/api/pay/notify', { host: 'zhipu.puyouquan.com', ct: 'text/plain', body: 'x' })).status;
     T(pay !== 415 && pay !== 403, 'A7 全站其他接口（支付回调）不受后台防护影响', pay);
   });
 
   /* ---- B 角色任免 ---- */
   await safe('B', async () => {
-    const users = (await req('GET', '/api/admin/users', ADM)).json.users || [];
+    /* v70.7 审核修：A 段已把管理员 A 的被拒审计限额（60 秒 5 行）用完，本段由新任命的第三位管理员 D 操作（B 的写限流计数留给 N 段）、降级对象换成 A */
+    await login('13600004567'); await cli('set-role', '13600004567', 'admin');
+    const Bm = await login('13600004567');
+    const ADB = { ...ADM, cookie: Bm.cookie };
+    const users = (await req('GET', '/api/admin/users', ADB)).json.users || [];
     const uC = users.find(x => x.nickname && x.id === C.user.id) || { id: C.user.id };
-    const uB = (await req('GET', '/api/admin/users?q=13700003456', ADM)).json.users[0];
+    const uB = (await req('GET', '/api/admin/users?q=13900002345', ADB)).json.users[0];
     const r = {
-      setAdmin: (await req('POST', '/api/admin/users/' + uC.id + '/role', { ...ADM, body: { role: 'admin' } })).status,
-      demoteOther: (await req('POST', '/api/admin/users/' + uB.id + '/role', { ...ADM, body: { role: 'user' } })).status,
-      otherToCreator: (await req('POST', '/api/admin/users/' + uB.id + '/role', { ...ADM, body: { role: 'creator' } })).status,
-      toUser: (await req('POST', '/api/admin/users/' + uC.id + '/role', { ...ADM, body: { role: 'user' } })).status,
-      back: (await req('POST', '/api/admin/users/' + uC.id + '/role', { ...ADM, body: { role: 'creator' } })).status,
+      setAdmin: (await req('POST', '/api/admin/users/' + uC.id + '/role', { ...ADB, body: { role: 'admin' } })).status,
+      demoteOther: (await req('POST', '/api/admin/users/' + uB.id + '/role', { ...ADB, body: { role: 'user' } })).status,
+      otherToCreator: (await req('POST', '/api/admin/users/' + uB.id + '/role', { ...ADB, body: { role: 'creator' } })).status,
+      toUser: (await req('POST', '/api/admin/users/' + uC.id + '/role', { ...ADB, body: { role: 'user' } })).status,
+      back: (await req('POST', '/api/admin/users/' + uC.id + '/role', { ...ADB, body: { role: 'creator' } })).status,
+      sysCreator: (await req('POST', '/api/admin/users/sys0000/role', { ...ADB, body: { role: 'creator' } })).status,
     };
-    const d = sdb(); const roles = { C: d.prepare('SELECT role FROM users WHERE id = ?').get(uC.id).role, B: d.prepare('SELECT role FROM users WHERE id = ?').get(uB.id).role }; d.close();
-    T(r.setAdmin === 403 && r.demoteOther === 403 && r.otherToCreator === 403 && roles.B === 'admin', 'B1 网页把人设成管理员、降级其他管理员 → 403（库里不变）', J({ r, roles }));
+    const d = sdb(); const roles = { C: d.prepare('SELECT role FROM users WHERE id = ?').get(uC.id).role, B: d.prepare('SELECT role FROM users WHERE id = ?').get(uB.id).role, sys: d.prepare("SELECT role FROM users WHERE id = 'sys0000'").get().role }; d.close();
+    T(Bm.user.role === 'admin' && r.setAdmin === 403 && r.demoteOther === 403 && r.otherToCreator === 403 && roles.B === 'admin', 'B1 网页把人设成管理员、降级其他管理员 → 403（库里不变）', J({ r, roles }));
     T(r.toUser === 200 && r.back === 200 && roles.C === 'creator', 'B2 网页在普通用户 / 创作者之间照常改', J(r));
     const deny = logRows("ok = 0 AND action = 'deny' AND target LIKE '%/role'");
     T(deny.length >= 3, 'B3 越权改角色记 ok=0 审计', deny.length);
+    T(r.sysCreator === 403 && roles.sys === 'user', 'B5 网页角色接口不能改系统账号 sys0000（403，库里仍是 user）', J({ s: r.sysCreator, role: roles.sys }));
     const c2 = await cli('set-role', '13700003456', 'creator'), c3 = await cli('set-role', '13700003456', 'admin');
     T(/改为 creator/.test(c2.out) && /改为 admin/.test(c3.out), 'B4 CLI set-role 照常任免', c2.out + c3.out);
   });

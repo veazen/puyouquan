@@ -541,6 +541,10 @@ const q = {
                                一批管理动作常落在同一秒，会让「最近 N 条」随机丢条（实测踩到）。
                                id 是 AUTOINCREMENT 严格单调，正好当插入序的 tie-breaker。 */
                             ORDER BY l.created_at DESC, l.id DESC LIMIT ?`),
+  /* v70.7 审核修：后台审计列表缺省不含被拒请求（ok=0）——同上口径只多一个条件 */
+  adminLogListOk: db.prepare(`SELECT l.id,l.admin_id,l.action,l.target,l.detail,l.created_at,l.via,l.actor,l.ok,u.nickname AS admin_name,u.phone AS admin_phone
+                            FROM admin_logs l JOIN users u ON u.id = l.admin_id WHERE l.ok <> 0
+                            ORDER BY l.created_at DESC, l.id DESC LIMIT ?`),
 };
 
 /* v45.3 兑换：单事务内 核销码 + 发权益 + 记 0 元订单（防并发重复兑换：redeemUse 带 used_by IS NULL 条件）。
