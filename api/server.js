@@ -377,6 +377,15 @@ function adminGate(req) {
   if (req.method !== 'GET' && req.method !== 'HEAD' && !/^application\/json\s*(;|$)/i.test(String(req.headers['content-type'] || ''))) return [415, '请求格式不对（需要 application/json）'];
   return null;
 }
+/* §5.6 管理写接口单独限流：每位登录用户每分钟 ADMIN_WRITE_RPM 次写（缺省 60；内存态，重启清零）——账号被盗时批量操作的上限 */
+const ADMIN_WRITE_RPM = Math.max(1, +(process.env.ADMIN_WRITE_RPM || 60));
+let admWinMin = 0; const admWrites = new Map();
+function adminWriteQuota(user) {
+  const m = Math.floor(Date.now() / 60000);
+  if (m !== admWinMin) { admWinMin = m; admWrites.clear(); }
+  const n = (admWrites.get(user.id) || 0) + 1; admWrites.set(user.id, n);
+  if (n > ADMIN_WRITE_RPM) throw new ApiError(429, '后台写操作太频繁，请一分钟后再试');
+}
 
 /* ---------- v60.87 站内信 ----------
    notify 永不抛错——通知是主流程的旁路（审核照常生效，通知失败只记日志）；
@@ -1983,6 +1992,7 @@ async function serve(req, res) {
       isAdmin = true; gateUser = authUser(req);
       const g = adminGate(req);
       if (g) throw new ApiError(g[0], g[1]);
+      if (gateUser && req.method !== 'GET' && req.method !== 'HEAD') adminWriteQuota(gateUser);
     }
     for (const [method, re, needAuth, handler] of routes) {
       if (req.method !== method) continue;

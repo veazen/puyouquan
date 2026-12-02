@@ -431,6 +431,15 @@ const safe = async (name, fn) => { try { await fn(); } catch (e) { T(false, name
     s3.close();
   });
 
+  /* ---- N 管理写接口单独限流（§5.6：每人每分钟 60 次写）：用另一位管理员的新计数连打 125 次（跨分钟最多吃掉 120 次），必有 429 ---- */
+  await safe('N', async () => {
+    const Bk = (await login('13700003456')).cookie, codes = [];
+    for (let i = 0; i < 125; i++) codes.push((await req('POST', '/api/admin/reports/song_none0001/close', { ...ADM, cookie: Bk, body: {} })).status);
+    const ok = codes.filter(c => c === 200).length, lim = codes.filter(c => c === 429).length;
+    const other = (await req('GET', '/api/admin/overview', { ...ADM, cookie: Bk })).status;
+    T(ok >= 60 && lim >= 5 && ok + lim === 125 && other === 200, 'N1 管理写接口每人每分钟 60 次，超出 429（读接口不受影响）', J({ ok, lim, other }));
+  });
+
   srv.kill();
   fs.rmSync(DIR, { recursive: true, force: true });
   console.log(pass === total ? 'PASS ' + pass + '/' + total : 'FAIL ' + pass + '/' + total);
