@@ -162,7 +162,9 @@ function HELP() {
         J({ classic: d1, next0: d2, eg: d1[0] ? [cl[d1[0]].slice(0, 200), bc[d1[0]].slice(0, 200)] : d2[0] ? [n0[d2[0]].slice(0, 200), b0[d2[0]].slice(0, 200)] : null }));
       /* 规矩 1：#score 逐字节不变（新形态 vs 基线新外壳；两边都钉住右栏＝同一几何） */
       const sN = await grab(URL0, 'Z-score-nx', { pin: true, scoreOnly: true }), sB = await grab(BASEU, 'Z-score-base', { pin: true, scoreOnly: true });
-      T('Z', sN.score === sB.score && sN.e4 === sB.e4 && sN.e4.length > 1000, 'Z3 新形态 #score innerHTML 与基线新外壳逐字节相同（送别 · 四处时值不符的吉他弹唱谱；红点 / 面板都在 #score 之外）', J({ a: sN.score === sB.score, b: sN.e4 === sB.e4, n: [sN.e4.length, sB.e4.length] }));
+      /* v70.7 基线前移②：送别带力度，v70.7 力度字形与谱面字体使 #score 与 658d425 不同——改认仓库内 v70.7 快照 fixtures/v707_off_snap.json 的 inplace 段（--write-snap707） */
+      const V7 = require('./v707_snap.js'), z3a = V7.eqOrSnap('inplace', 'Z3|score', String(sN.score), String(sB.score)), z3b = V7.eqOrSnap('inplace', 'Z3|e4', String(sN.e4), String(sB.e4)); V7.flush();
+      T('Z', z3a && z3b && sN.e4.length > 1000, 'Z3 新形态 #score innerHTML 与基线新外壳逐字节相同，或＝v70.7 快照（送别 · 四处时值不符的吉他弹唱谱；红点 / 面板都在 #score 之外）', J({ a: sN.score === sB.score, b: sN.e4 === sB.e4, a7: z3a, b7: z3b, n: [sN.e4.length, sB.e4.length] }));
     }
   });
   async function raw(pg) { await raf(pg); }

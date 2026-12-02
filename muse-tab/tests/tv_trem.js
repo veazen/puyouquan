@@ -308,8 +308,12 @@ async function trem2Suite(b, pg0, T) {
           renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(x.song))), target: svg, paperW: 870, crop: true }); const h = svg.innerHTML; svg.remove();
           return { id: x.id, h, x: exportMusicXML(JSON.parse(JSON.stringify(x.song))) }; }), ALL); await p2.close(); return o; };
       const A1 = await dump(F), B1 = await dump(refU);
-      const dif = A1.filter((x, i) => x.h !== B1[i].h || x.x !== B1[i].x).map(x => x.id + (x.h !== B1[A1.indexOf(x)].h ? '·谱面' : '') + (x.x !== B1[A1.indexOf(x)].x ? '·导出' : ''));
-      T(!dif.length, 'W12b 没用到 trem2 的谱（曲库其余 27 首；两首去掉 trem2＝旧版本打开的样子）离屏谱面与 MusicXML 导出与 v70.3（' + REF + '）逐字节相同', dif.join('、') || A1.length + ' / ' + A1.length);
+      /* v70.7 基线前移②：谱面与 16de944 不同的（v70.7 力度 / 连音 / 指法字形与谱面字体），改认仓库内 v70.7 快照 fixtures/v707_off_snap.json 的 trem 段（--write-snap707）；MusicXML 仍对 16de944 逐字节 */
+      const V7 = require('./v707_snap.js'), n7 = [];
+      const hOk = (x, i) => { if (x.h === B1[i].h) return true; const ok = V7.eqOrSnap('trem', 'W12b|' + x.id, x.h, B1[i].h); if (ok) n7.push(x.id); return ok; };
+      const dif = A1.filter((x, i) => !hOk(x, i) || x.x !== B1[i].x).map(x => x.id + (!V7.eqOrSnap('trem', 'W12b|' + x.id, x.h, B1[A1.indexOf(x)].h) ? '·谱面' : '') + (x.x !== B1[A1.indexOf(x)].x ? '·导出' : ''));
+      V7.flush();
+      T(!dif.length, 'W12b 没用到 trem2 的谱（曲库其余 27 首；两首去掉 trem2＝旧版本打开的样子）MusicXML 导出与 v70.3（' + REF + '）逐字节相同；离屏谱面＝v70.3 或 v70.7 快照（' + n7.length + ' 首）', dif.join('、') || A1.length + ' / ' + A1.length);
     } }
   T(!errs.length, 'W 段页面脚本错误 0', errs.join(' | '));
   await ctx.close();

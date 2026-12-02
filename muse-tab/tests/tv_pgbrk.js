@@ -33,6 +33,7 @@ const URL0 = process.env.MUSETAB_URL ? toUrl(process.env.MUSETAB_URL) : 'file://
 /* v68.5 收尾 REG-1：基线提交写在 tests/pgbrk_ref.json（完整 SHA，deploy.yml 浅克隆后按它单独 fetch 这一个提交）；
    CI 里拿不到基线＝判红（同 tv_shellflow S0 的口径——此前只打 ⚠️，CI 浅克隆 + 新 runner 没有缓存时零差异对拍静默跳过、部署闸拦不住缺省输出回归）。
    本地显式跳过：PGBRK_REF=none */
+const V7 = require('./v707_snap.js');   /* v70.7 基线前移②：谱面类快照 */
 const REFJ = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'pgbrk_ref.json'), 'utf8')); } catch (_) { return {}; } })();
 const REF_COMMIT = process.env.PGBRK_REF_COMMIT || REFJ.commit || '71c9cce8d9d95f44344e1d058cdd72ef3a5871b4';
 const IN_CI = !!process.env.CI && process.env.PGBRK_REF !== 'none';
@@ -193,16 +194,24 @@ const pdfPages = buf => buf ? (buf.toString('latin1').match(/\/Type\s*\/Page[^s]
              成品快照、打印切片）窄范围放行；MusicXML、song JSON、页码 / 页号仍逐字节。纯简谱 / 六线谱的谱一项不放 */
           const V697 = ['score', 'vb', 'geo', 'sys', 'snap', 'print', 'after'], v697 = (x, ks) => ks.filter(k => !(x.st && V697.includes(k)));
           let n697 = 0;
+          /* v70.7 基线前移②（方案 §3.0-6）：v70.7 有意改了力度 / 连音数字 / 指法字形与谱面字体——与 v68.4 谱面类不同的样本（实测只有带力度的简谱预设#6 / #10），
+             改比仓库内 v70.7 快照 fixtures/v707_off_snap.json 的 pgbrk 段（--write-snap707 重写；见 v707_snap.js）；MusicXML、song JSON、页码 / 页号与其余样本仍对 v68.4 逐字节 */
+          const S7 = V7.WRITE ? null : V7.section('pgbrk'), W7 = (V7.WRITE ? (global.__pgW7 = global.__pgW7 || {}) : null), n707 = [];
           for (const c of CASES) {
             const x = await EV(A.pg, recOf, c);
             const y = await EV(R.pg, recOf, c);
-            const ks0 = ['score', 'vb', 'geo', 'sys', 'snap', 'mxl', 'json', 'print', 'after', 'pgno', 'pno'].filter(k => x[k] !== y[k]), ks = v697(x, ks0);
+            let ks0 = ['score', 'vb', 'geo', 'sys', 'snap', 'mxl', 'json', 'print', 'after', 'pgno', 'pno'].filter(k => x[k] !== y[k]);
+            const K7 = shell + '|' + nm(c), d7 = ks0.filter(k => V697.includes(k));
+            if (d7.length && !x.err && !x.st) { if (W7) { W7[K7] = Object.fromEntries(V697.map(k => [k, x[k]])); ks0 = ks0.filter(k => !V697.includes(k)); }
+              else if (S7 && S7.h[K7] && d7.every(k => S7.h[K7][k] === x[k])) { ks0 = ks0.filter(k => !V697.includes(k)); n707.push(nm(c)); } }
+            const ks = v697(x, ks0);
             if (ks0.length > ks.length) n697++;
             if (x.err || y.err || ks.length) diff.push(nm(c) + ':' + (x.err || y.err || ks.join(','))); else nOK++;
             if (!x.err && (x.brkN !== 0 || x.nsN !== 0)) brkd.push(nm(c) + ' brkN=' + x.brkN + ' nsN=' + x.nsN);
           }
           T(!diff.length, `PB1 / PN1 / MX1 [${shell}] 缺省零差异：${CASES.length} 份谱（16 预设 + L60 + 4 种谱行组合）的 #score、PV_GEO / SYS_GEO、成品快照、打印切片、MusicXML、song JSON 与基线 v68.4 逐字节相同；无 .pgfolio、.pageno 照旧`,
-            diff.slice(0, 6).join(' | ') || nOK + ' 份全同（其中 ' + n697 + ' 份带五线谱刻版，谱面类各项按 v69.7 放行）');
+            diff.slice(0, 6).join(' | ') || nOK + ' 份全同（其中 ' + n697 + ' 份带五线谱刻版，谱面类各项按 v69.7 放行；' + n707.length + ' 份谱面类＝v70.7 快照' + (n707.length ? '：' + n707.join('、') : '') + '）');
+          if (W7 && shell === 'classic') V7.save('pgbrk', W7);
           T(!brkd.length, `PB1g [${shell}] v68.8 守卫：上面 ${CASES.length} 份对拍谱都不带有效「此处换行」（brkN 0、导出 0 个 new-system）——它们的 MusicXML 仍逐字节对拍，没有借 ENG-6 放行`, brkd.join(' | ') || 'ok');
           /* v68.8 MX1b：带「此处换行」的谱——渲染 / 成品 / JSON 逐字节；MusicXML 只放行 <print new-system="yes"/> 这一句 */
           const CB = [{ l60: 1, brk: [11, 29], n: 2 }, { l60: 1, brk: [11], pull: [12], n: 0 }, { p: 8, rep: 3, brk: [5], n: 1 }, { p: 7, rep: 3, brk: [3], n: 1 }, { k: 'SJG', brk: [1], n: 1 }, { p: 11, brk: [3], n: 1 }];

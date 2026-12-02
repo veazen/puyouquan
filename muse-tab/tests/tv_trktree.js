@@ -1156,7 +1156,10 @@ function T0SCN() {
            符头 / 符干 / 符杠 / 加线 / 临时记号 / 连音 / 歌词与随列宽平移的热区、小节线；联排谱只有五线谱的符干与符尾 / 符杠）；
            其余（纯简谱 / 六线谱）照旧与基线逐字节相同，且放行的恰好是带五线谱刻版的那几个（不多放一个） */
         const stf = B.r.stf || [], allow = i => !!stf[i];
-        const ed = A.r.ed.map((x, i) => x === B.r.ed[i] || allow(i) ? null : A.r.names[i]).filter(Boolean), off = A.r.off.map((x, i) => x === B.r.off[i] || allow(i) ? null : A.r.names[i]).filter(Boolean);
+        /* v70.7 基线前移②：带力度的简谱预设（反复与段落示例 / 送别）因 v70.7 力度字形与谱面字体与 a8c2089 不同——改认仓库内 v70.7 快照 fixtures/v707_off_snap.json 的 trktree 段（--write-snap707） */
+        const V7 = require('./v707_snap.js');
+        const ed = A.r.ed.map((x, i) => allow(i) || V7.eqOrSnap('trktree', 'T23c|ed|' + i, String(x), String(B.r.ed[i])) ? null : A.r.names[i]).filter(Boolean), off = A.r.off.map((x, i) => allow(i) || V7.eqOrSnap('trktree', 'T23c|off|' + i, String(x), String(B.r.off[i])) ? null : A.r.names[i]).filter(Boolean);
+        V7.flush();
         const nAllow = stf.filter(Boolean).length;
         T('T23', A.r.ed.length === 16 && !ed.length && !off.length && !A.pe.length && !B.pe.length && nAllow >= 1 && nAllow <= 6,
           'T23c 与基线 ' + REF_COMMIT.slice(0, 7) + ' 对拍：16 个预设在旧外壳（?shell=classic）编辑器里的 #score 与 renderOffscreen 输出、与基线默认外壳逐字节相同（简谱 / 六线谱零回归；v69.7 带五线谱刻版的 ' + nAllow + ' 个预设有意变化、窄范围放行）',

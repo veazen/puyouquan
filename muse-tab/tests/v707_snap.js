@@ -20,4 +20,10 @@ const save = (k, h) => {
   fs.writeFileSync(FILE, JSON.stringify(Object.fromEntries(keys.map(x => [x, all[x]])), null, 1) + '\n');
   console.log('→ ' + FILE + '（' + k + ' 段 ' + Object.keys(h).length + ' 份）');
 };
-module.exports = { FILE, BASE, H1, section, save, WRITE };
+/* 通用：与旧提交基线现场比，不同时再认 v70.7 快照（--write-snap707 时记下当前值）。cur / base 为字符串（已是摘要也可）；flush() 在套件末尾写盘 */
+const PEND = {};
+const eqOrSnap = (sec, key, cur, base) => { if (cur === base) return true;
+  if (WRITE) { (PEND[sec] = PEND[sec] || {})[key] = H1(cur); return true; }
+  const S = section(sec); return !!(S && S.h && S.h[key] === H1(cur)); };
+const flush = () => { for (const k of Object.keys(PEND)) { save(k, Object.assign({}, (section(k) || {}).h || {}, PEND[k])); delete PEND[k]; } };
+module.exports = { FILE, BASE, H1, section, save, WRITE, eqOrSnap, flush };
