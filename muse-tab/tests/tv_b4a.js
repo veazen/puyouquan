@@ -43,7 +43,8 @@ const FILE = (process.env.MUSETAB_URL || '').startsWith('file://') ? process.env
       const inTm=l=>{ const x=+l.getAttribute('x1'), y=+l.getAttribute('y1'); return tm.some(([tx,ty,tw,th])=>x>=tx && x<=tx+tw && y>=ty && y<=ty+th); };
       const vl=[...svg.querySelectorAll('line')].filter(l=>!inTm(l) && Math.abs(+l.getAttribute('x1')-+l.getAttribute('x2'))<0.01 && Math.abs(+l.getAttribute('y2')-+l.getAttribute('y1'))>8 && Math.abs(+l.getAttribute('y2')-+l.getAttribute('y1'))<40).length;
       const fills=[...svg.querySelectorAll('path')].filter(p=>{ const d=p.getAttribute('d')||''; return /Q/.test(d) && /Z\\s*$/.test(d.trim()); }).length;
-      const tup=[...svg.querySelectorAll('text')].filter(t=>t.textContent==='3' && t.getAttribute('font-style')==='italic').length;
+      /* v70.7 有意迁移（版面组 A①）：连音数字改画 Bravura tuplet 字形 path[data-tupn]（不再是斜体 text「3」），一个数字一条 path */
+      const tup=[...svg.querySelectorAll('path[data-tupn="3"]')].length;
       return {vl, ties:fills, tup}; };
     return {off:cnt(false), on:cnt(true)}; })()`);
   T(!r.err && r.on.vl >= r.off.vl + 2 && r.on.ties > r.off.ties && r.on.tup === r.off.tup * 2 && r.off.tup >= 1,

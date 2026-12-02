@@ -918,6 +918,8 @@ const HELP = `(()=>{
     await EV(() => closeModal());
     await CL('#b-new'); await pg.waitForTimeout(250); await CL('.nf-tabs [data-v="import"]'); await CL('#nf-isrc-ai'); await CL('#nf-demo'); await pg.waitForTimeout(800);
     await CL('#nf-impgo'); await pg.waitForTimeout(400);
+    /* v70.7 有意迁移（版面组 B⑤）：新导入的 MusicXML / MIDI 写 layout.fixed（固定版宽）——本条测的是「非固定版宽导入谱」（存量导入谱），载入后去掉 fixed 还原前提 */
+    await EV(() => { if (song.layout) delete song.layout.fixed; render(); }); await pg.waitForTimeout(200);
     await EV(() => { openFlyout('vox'); render(); }); await pg.waitForTimeout(200);
     await CL('#lb-wrap .lb-kind'); await pg.waitForTimeout(150); await CL('#lb-menu [data-sw="SG"]'); await pg.waitForTimeout(400);
     const q = await EV(() => { const w = document.querySelector('#lb-wrap .lb-bar'); const st = w.querySelector('.lb-steps'), go = w.querySelector('.lb-go'), kb = w.querySelector('.lb-kind b');

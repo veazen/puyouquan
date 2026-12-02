@@ -49,9 +49,16 @@ const F = 'file://' + path.resolve(__dirname, '../index.html');
       .filter(x=>!x.getAttribute('transform'))
       .filter(x=>{const d=x.getAttribute('d')||''; return d.slice(0,2)==='M ' && d.indexOf(' Q ')>0;})
       .map(__bb);
-    window.__tupNums=()=>[...document.querySelectorAll('#score text')]
-      .filter(x=>x.getAttribute('font-size')==='8.5' && /^[0-9]+(:[0-9]+)?$/.test(x.textContent))
-      .map(x=>({t:x.textContent, ...__bb(x)})).sort((a,c)=>a.y-c.y);
+    /* v70.7 有意迁移（版面组 A①）：连音数字改画 Bravura tuplet 字形 path[data-tupn]（不再是 8.5 号 text）——每个数字一条 path（带自身 transform），
+       按 data-tupn ＋ 行（基线 y 取整）合并成一个数字块，框取 transform 后的谱面坐标 */
+    window.__tupNums=()=>{ const G={};
+      [...document.querySelectorAll('#score path[data-tupn]')].forEach(p=>{ const q=p.getBBox(), m=(p.transform.baseVal.consolidate()||{matrix:new DOMMatrix()}).matrix;
+        const P=[[q.x,q.y],[q.x+q.width,q.y],[q.x,q.y+q.height],[q.x+q.width,q.y+q.height]].map(([x,y])=>new DOMPoint(x,y).matrixTransform(m));
+        const b={x:Math.min(...P.map(o=>o.x)), y:Math.min(...P.map(o=>o.y)), r:Math.max(...P.map(o=>o.x)), b:Math.max(...P.map(o=>o.y))};
+        const k=p.getAttribute('data-tupn')+'@'+Math.round(m.f)+'@'+Math.round(b.x/40);
+        const g=G[k]||(G[k]={t:p.getAttribute('data-tupn'), x:b.x, y:b.y, r:b.r, b:b.b});
+        g.x=Math.min(g.x,b.x); g.y=Math.min(g.y,b.y); g.r=Math.max(g.r,b.r); g.b=Math.max(g.b,b.b); });
+      return Object.values(G).map(g=>({t:g.t, x:+g.x.toFixed(1), y:+g.y.toFixed(1), r:+g.r.toFixed(1), b:+g.b.toFixed(1)})).sort((a,c)=>a.y-c.y); };
   `;
 
   // T1 吉他1 时值线四拍全部点得中（命中测试，非 bbox 推断）
