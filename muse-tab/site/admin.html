@@ -97,10 +97,11 @@
       var r=j.roles||{}, o=j.orders||{};
       /* v62.5 A1b：待审数含「已上架谱的更新审核」 */
       var pend=(j.pending|0)+(j.revisions|0);
-      document.getElementById('ad-sum').textContent='待审 '+pend+' · 已上架 '+(j.published|0)+' · 用户 '+(j.users|0);
       /* 平台方案期 0 §4.1.4：接口带 *_v2（新口径）时卡片显示新口径——用户剔除注销 / 官方 / 系统账号；曲谱只算 UGC（剔除官方账号与 lib- 公版谱）；
          已支付只算实付（后台赠送与兑换的 0 元单另计）。旧口径数放在悬停提示里并列。接口没有 *_v2（旧服务端）时照旧 */
       var v2=j.users_v2!=null, o2=j.orders_v2||null;
+      /* v70.7 审核修：页头摘要与统计卡同一口径（有 *_v2 时用新口径：UGC 已上架、剔除系统 / 官方账号的用户数） */
+      document.getElementById('ad-sum').textContent='待审 '+pend+(v2? ' · UGC 已上架 '+(j.published_v2|0)+' · 用户 '+(j.users_v2|0) : ' · 已上架 '+(j.published|0)+' · 用户 '+(j.users|0));
       document.getElementById('ad-stats').innerHTML=(v2? [
         ['用户', j.users_v2|0, (j.creators_v2|0)+' 创作者 · '+(j.admins_v2|0)+' 管理员 · 7 日 +'+(j.users_new7_v2|0), '旧口径 '+(j.users|0)+'（含注销与官方账号）'],
         ['UGC 曲谱', j.scores_v2|0, (j.published_v2|0)+' 已上架 · 官方曲库 '+(j.lib_v2|0), '旧口径 '+(j.scores|0)+'（含官方公版谱与草稿）'],

@@ -4,7 +4,7 @@
    W1  旧后台「已上架」：61 首新上架谱 + 种子谱，「加载更多」拿全、无重无漏
    W2  旧后台写请求过得了服务端 Content-Type 闸：发公告（POST）与撤回（DELETE，无请求体）都成功
    W3  角色下拉：管理员行整个锁住；其他人不能选「管理员」（选项仍是 user,creator,admin 三个）
-   W4  统计卡新口径（*_v2）上卡、旧口径放悬停；北极星新旧并列；系统状态一行（异地未配置标红、版本取部署记录）
+   W4  统计卡新口径（*_v2）上卡、旧口径放悬停；北极星新旧并列；系统状态一行（异地未配置标红、版本取部署记录）；W4d 页头摘要同新口径（v70.7 审核修）
    W5  点「预览谱面」→ 后台先签发一次性令牌 → 新标签页 zhipu ?review=&rt= 打开谱面（观看页）
    W6  同一预览链接刷新到第 4 次 → 提示「预览链接已失效，请从后台重新打开预览」；不带令牌的旧链接 → 提示从后台重开、不进观看页
    W7  审计：签发预览、发公告、撤回都有 via=http 的审计行（带来源 ip）
@@ -90,9 +90,14 @@ async function login(phone) {
     tiles: [...document.querySelectorAll('#ad-stats .ad-stat')].map(x => [x.querySelector('span').textContent, x.getAttribute('title') || '']),
     funnel: document.getElementById('ad-funnel').textContent,
     sys: (document.getElementById('ad-sys') || {}).textContent || '', sysHidden: (document.getElementById('ad-sys') || { hidden: true }).hidden,
-    red: document.querySelectorAll('#ad-sys .k-no').length }));
+    red: document.querySelectorAll('#ad-sys .k-no').length,
+    sum: (document.getElementById('ad-sum') || {}).textContent || '',
+    vals: [...document.querySelectorAll('#ad-stats .ad-stat')].map(x => [x.querySelector('b').textContent, x.querySelector('i').textContent]) }));
   T(ov.tiles.length === 4 && ov.tiles[0][0] === '用户' && /旧口径/.test(ov.tiles[0][1]) && ov.tiles[1][0] === 'UGC 曲谱' && /旧口径/.test(ov.tiles[3][1]),
     'W4a 统计卡显示新口径（UGC 曲谱、实付订单），旧口径放悬停并列', J(ov.tiles));
+  /* v70.7 审核修 W4d：页头摘要与统计卡同口径——用户数＝「用户」卡、UGC 已上架＝「UGC 曲谱」卡副行的已上架数 */
+  { const m = /UGC 已上架 (\d+) · 用户 (\d+)/.exec(ov.sum), pub = /^(\d+) 已上架/.exec((ov.vals[1] || [])[1] || '');
+    T(!!m && !!pub && m[2] === ov.vals[0][0] && m[1] === pub[1], 'W4d 页头摘要用新口径（与统计卡一致：用户 / UGC 已上架）', J({ sum: ov.sum, vals: ov.vals })); }
   T(/北极星（7 日做出成品谱）新口径 \d+ 人（编辑器内成品，其中只打印 \d+ 人）· 旧口径 \d+ 人/.test(ov.funnel) && /近 7 日事件（人数\/次数）：signup /.test(ov.funnel),
     'W4b 北极星新旧并列；近 7 日事件从注册起固定列出', ov.funnel.slice(0, 300));
   T(!ov.sysHidden && /备份：无记录/.test(ov.sys) && /异地：未配置/.test(ov.sys) && /版本：v70\.7/.test(ov.sys) && ov.red >= 2,
