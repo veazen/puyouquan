@@ -4,7 +4,9 @@
 // 部署：systemd 服务 pyq-api，nginx 各 vhost include snippets/pyq-api.conf 反代 /api/。
 const http = require('node:http');
 const crypto = require('node:crypto');
-const { q, now, mergeUserInto, deleteScoreCascade, redeemApply, fulfillOrder, retractBroadcast } = require('./db');
+const { q, now, tx, audit, mergeUserInto, deleteScoreCascade, redeemApply, fulfillOrder, retractBroadcast } = require('./db');
+const { AsyncLocalStorage } = require('node:async_hooks');
+const pathMod = require('node:path');
 const { sendSms } = require('./sms');
 const wx = require('./wx');
 const wxpay = require('./wxpay');
@@ -338,10 +340,43 @@ const needScore = id => { const s = ID_RE.test(id) && q.scoreGet.get(id); if (!s
    任何 HTTP 路径都无法自助提权，这是本模块的安全底线。 */
 const isCreator = u => !!u && (u.role === 'creator' || u.role === 'admin');
 const requireAdmin = u => { if (!u || u.role !== 'admin') throw new ApiError(403, '需要平台管理员权限'); return u; };
-const adminLog = (adminId, action, target, detail) => {
-  try { q.adminLogAdd.run(adminId, action, String(target || ''), String(detail || ''), now()); } catch (e) { console.error('adminLog', e); }
-};
 const needUser = id => { const u = q.userById.get(String(id || '')); if (!u) throw new ApiError(404, '用户不存在'); return u; };
+/* 平台方案期 0（docs/plan-2026-12-admin.md §5.7）：审计与业务写同一事务——/api/admin/* 的写请求整体包在 tx() 里（见 HTTP 服务），
+   这里**不再吞错**：审计写失败＝业务回滚、接口 500。请求来源（ip / ua）从请求上下文取，调用处不用改。 */
+const reqCtx = new AsyncLocalStorage();
+function adminLog(adminId, action, target, detail) {
+  const st = reqCtx.getStore(), req = st && st.req;
+  audit({ admin_id: adminId, action, target, detail, via: 'http',
+    ip: req ? ipOf(req) : null, ua: req ? String(req.headers['user-agent'] || '') : null });
+}
+/* 被拒的后台请求记 ok=0（跨站 / Content-Type 不对 / 越权）：只记已登录用户（匿名的 401 不落库，免得被刷表），
+   单独写、失败只记日志——「记录拒绝」本身不能变成 500 */
+function auditDeny(user, req, status, why) {
+  if (!user) return;
+  try {
+    audit({ admin_id: user.id, action: 'deny', target: req.method + ' ' + req.url.split('?')[0].slice(0, 120), detail: status + ' ' + String(why || '').slice(0, 120),
+      via: 'http', ok: 0, ip: ipOf(req), ua: String(req.headers['user-agent'] || '') });
+  } catch (e) { console.error('auditDeny', e.message); }
+}
+/* 平台方案期 0 §5.1 / §5.6 后台请求级防护（只对 /api/admin/*；全站其他接口与支付回调不受影响）：
+   ① Host 必须是 www（nginx 另在 zhipu / puku / apex 上直接 404，见 deploy/pyq-api.conf）——子域出 XSS 也碰不到后台接口；
+   ② Origin 存在时必须是 https://www.puyouquan.com；Sec-Fetch-Site 存在时必须 same-origin（GET 地址栏直开的 none 也放行）；
+   ③ 非 GET 必须 Content-Type: application/json，否则 415（外域表单 / text/plain 的「简单请求」打不进来）。
+   本地开发与测试（COOKIE_DOMAIN 置空）另放行 localhost / 127.0.0.1。 */
+const ADMIN_HOST = String(process.env.ADMIN_HOST || 'www.puyouquan.com').toLowerCase();
+const ADMIN_DEV = !COOKIE_DOMAIN;
+const LOCAL_HOST_RE = /^(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/i;
+const LOCAL_ORIGIN_RE = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/i;
+function adminGate(req) {
+  const host = String(req.headers.host || '').toLowerCase();
+  if (host !== ADMIN_HOST && !(ADMIN_DEV && LOCAL_HOST_RE.test(host))) return [403, '平台管理只能在 ' + ADMIN_HOST + ' 使用'];
+  const origin = req.headers.origin;
+  if (origin !== undefined && origin !== 'https://' + ADMIN_HOST && !(ADMIN_DEV && LOCAL_ORIGIN_RE.test(origin))) return [403, '跨站请求已拒绝'];
+  const sfs = req.headers['sec-fetch-site'];
+  if (sfs !== undefined && sfs !== 'same-origin' && !(sfs === 'none' && req.method === 'GET')) return [403, '跨站请求已拒绝'];
+  if (req.method !== 'GET' && req.method !== 'HEAD' && !/^application\/json\s*(;|$)/i.test(String(req.headers['content-type'] || ''))) return [415, '请求格式不对（需要 application/json）'];
+  return null;
+}
 
 /* ---------- v60.87 站内信 ----------
    notify 永不抛错——通知是主流程的旁路（审核照常生效，通知失败只记日志）；
@@ -351,8 +386,16 @@ const notify = (userId, kind, title, body, link) => {
   try { q.msgAdd.run(userId, kind, String(title || '').slice(0, 80), String(body || '').slice(0, 2000), String(link || '').slice(0, 300), now()); }
   catch (e) { console.error('notify', e.message); }
 };
-/* 站内信 link 只认站内（相对路径或 *.puyouquan.com）——防管理号被盗后广播钓鱼外链 */
-const SITE_LINK = /^(\/|https:\/\/([a-z0-9-]+\.)*puyouquan\.com\/)/i;
+/* 站内信 link 只认站内（相对路径或 *.puyouquan.com）——防管理号被盗后广播钓鱼外链。
+   期 0 修补（§5.6）：原正则 ^\/ 放行了协议相对的 //evil.com/x 与浏览器当成 //evil.com 的 /\evil.com；
+   相对路径改为「/ 后面不能再是 / 或 \」，绝对地址再用 URL 解析核对主机名以 puyouquan.com 结尾 */
+const SITE_LINK = /^(\/(?![\/\\])|https:\/\/([a-z0-9-]+\.)*puyouquan\.com\/)/i;
+function siteLinkOk(link) {
+  const s = String(link || '');
+  if (!SITE_LINK.test(s) || /[\x00-\x20\\]/.test(s)) return false;   /* 站内链接不含空白、控制字符与反斜杠 */
+  if (s.charAt(0) === '/') return true;
+  try { const h = new URL(s).hostname.toLowerCase(); return h === 'puyouquan.com' || h.endsWith('.puyouquan.com'); } catch { return false; }
+}
 
 /* ---------- v60.1 小程序换票（内存态，进程重启即清空——120s 有效期内的登录重来一次即可）----------
    一次性：consume 后立刻删除，重放拿不到第二次 Cookie。签发时顺带清过期票，上限兜住异常刷量。 */
@@ -782,13 +825,22 @@ function uiModes7() {
    scene 用途 / stack 谱行 / entry 入口（panel / menu / last / link / link-bad）/ first 是否首次；每段最多列 40 个值，坏 meta 归「?」 */
 function createStack7(days) {
   const t0 = now() - (days || 7) * 86400, seg = { scene: {}, stack: {}, entry: {}, first: {} }, keys = ['scene', 'stack', 'entry', null, 'first'];
+  const segVal = (k, i) => { const a = String(k || '').split(':'); return /^[A-Za-z0-9_-]{1,16}$/.test(a[i] || '') ? a[i] : '?'; };
   let n = 0;
   q.eventCreateStack.all(t0).forEach(r => {
     n += r.n;
-    const a = String(r.k || '').split(':');
-    keys.forEach((kk, i) => { if (!kk) return; const v = /^[A-Za-z0-9_-]{1,16}$/.test(a[i] || '') ? a[i] : '?', o = seg[kk];
-      if (!o[v] && Object.keys(o).length >= 40) return; o[v] = o[v] || { n: 0, u: 0 }; o[v].n += r.n; o[v].u += r.u; });
+    keys.forEach((kk, i) => { if (!kk) return; const v = segVal(r.k, i), o = seg[kk];
+      if (!o[v] && Object.keys(o).length >= 40) return; o[v] = o[v] || { n: 0, u: 0 }; o[v].n += r.n; });
   });
+  /* 平台方案期 0（§1.1「新建谱」行）：人数按段值去重——此前把不同 meta 组的去重人数直接相加，
+     同一访客两次建吉他谱（入口不同 → meta 不同）记成 2 人 */
+  const ppl = {};
+  q.eventCreateStackP.all(t0).forEach(r => {
+    if (!r.p) return;
+    keys.forEach((kk, i) => { if (!kk) return; const v = segVal(r.k, i); if (!seg[kk][v]) return;
+      const id = kk + '\u0001' + v; (ppl[id] = ppl[id] || new Set()).add(r.p); });
+  });
+  keys.forEach(kk => { if (!kk) return; Object.keys(seg[kk]).forEach(v => { const st = ppl[kk + '\u0001' + v]; seg[kk][v].u = st ? st.size : 0; }); });
   return Object.assign({ days: days || 7, n }, seg);
 }
 /* 谱库筛选点击（ui_cmd 的 lib: 前缀，§十三「筛选埋点走 ui_cmd」）近 7 天前 60 条 */
@@ -846,8 +898,118 @@ const pubKwCards = kw => q.pubAll.all().map(pubShape).filter(c => KIND.pzWordsOk
 /* 不带关键词的计数缓存：作废戳＝已发布篇数＋最新发布时间（上架 / 下架 / 重新发布都会变），另设 60 秒上限（审核改快照内容、篇数与时间都不变时兜底，T22） */
 const catsCache = { k: '', t: 0, v: null };
 
+/* ---------- 平台方案期 0：审核预览视图 / 统计新口径 / 系统状态 ---------- */
+const RT_TTL = 300, RT_USES = 3;
+const ZHIPU_ORIGIN = process.env.ZHIPU_ORIGIN || 'https://zhipu.puyouquan.com';
+function adminScoreView(s) {
+  const au = q.userById.get(s.user_id);
+  return { id: s.id, title: s.title, singer: s.singer, author: au ? au.nickname : '',
+    status: s.status, review_note: s.review_note || '', updated_at: s.updated_at, data: JSON.parse(s.data),
+    revision: s.status === 'published' && s.rev_status === 'pending' ? 1 : 0, rev_status: s.rev_status || '' };
+}
+/* 北极星新口径（D5，§4.1.4）：7 天内**在编辑器里**有 export_png / export_mxl / export_mid / export_icard / print_dialog（只算 meta=editor）/ publish 任一的去重人；
+   arrange_done 不再算（AI 制谱另看）。浏览器取消打印也会记 print_dialog，分不出真打印——另列「只打印」的人数作参考。
+   人＝账号，未登录按匿名标识；同一匿名标识 7 天内登录过的并入账号（同 eventMetrics） */
+function north7v2() {
+  const t7 = now() - 7 * 86400, link = {};
+  q.eventLink7.all(t7).forEach(r => { link[r.anon_id] = r.user_id; });
+  const key = r => r.user_id || (r.anon_id && link[r.anon_id]) || (r.anon_id ? 'a:' + r.anon_id : null);
+  const made = new Set(), printed = new Set();
+  q.eventScanX.all(t7).forEach(r => {
+    const k = key(r); if (!k) return;
+    if (r.name === 'print_dialog') { if (r.meta === 'editor') printed.add(k); return; }
+    made.add(k);
+  });
+  let printOnly = 0; printed.forEach(k => { if (!made.has(k)) printOnly++; });
+  return { north: made.size + printOnly, print_only: printOnly };
+}
+/* 近 7 日关键事件固定列出（注册、登录、建谱、导入、导出、发布、看谱、收藏），其余按次数补足——此前只取次数前 8，注册 / 发布等被挤掉 */
+const KEY_EVENTS = ['signup', 'login', 'create_song', 'import_done', 'export_png', 'export_mxl', 'export_mid', 'print_dialog', 'publish', 'open_pub', 'fav'];
+function events7(rows) {
+  const by = {}; rows.forEach(r => { by[r.name] = r; });
+  const out = KEY_EVENTS.map(n => by[n] || { name: n, n: 0, u: 0 });
+  rows.filter(r => KEY_EVENTS.indexOf(r.name) < 0).slice(0, 6).forEach(r => out.push(r));
+  return out;
+}
+function overviewV2() {
+  const t = now(), uc = q.userCountV2.get(t - 7 * 86400), sts = {}; let rev = 0;
+  q.scoreCountV2.all().forEach(r => { sts[r.status] = r.n; rev += r.rev; });
+  const op = q.orderPaidV2.get(), nv = north7v2();
+  return {
+    users_v2: uc.n, users_new7_v2: uc.new7, creators_v2: uc.creators, admins_v2: uc.admins,
+    scores_v2: Object.values(sts).reduce((a, n) => a + n, 0), published_v2: sts.published || 0, pending_v2: sts.pending || 0,
+    rejected_v2: sts.rejected || 0, revisions_v2: rev, lib_v2: q.libCountV2.get().n,
+    orders_v2: { paid: op.n, amount_fen: op.fen, free: op.free },
+    north7_v2: nv.north, print_only7: nv.print_only, events7: events7(q.eventStatsU.all(t - 7 * 86400)),
+  };
+}
+const DB_FILE = process.env.DB_PATH || '/var/lib/puyouquan/pyq.db';
+const STATE_DIR = process.env.PYQ_STATE_DIR || pathMod.dirname(DB_FILE);
+const BACKUP_STATUS_PATH = process.env.BACKUP_STATUS_PATH || pathMod.join(STATE_DIR, 'backup-status.json');
+const DEPLOY_INFO_PATH = process.env.DEPLOY_INFO_PATH || pathMod.join(STATE_DIR, 'deploy-info.json');
+const BACKUP_DIR = process.env.BACKUP_DIR || '/var/backups/puyouquan';
+const T_START = Date.now();
+const err5xx = [];   /* 近 1 小时 5xx 时间戳（内存态，重启清零） */
+const readJson = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
+function dbPing() { try { return q.pubCount.get().n >= 0; } catch { return false; } }
+/* 异地备份配置情况：只报「配没配」，不读也不回传任何值（BACKUP_S3_SECRET 等绝不出现在响应里） */
+function offsiteCfg() {
+  const e = process.env;
+  return { configured: !!(e.BACKUP_S3_ENDPOINT && e.BACKUP_S3_BUCKET && e.BACKUP_S3_REGION && e.BACKUP_S3_KEY && e.BACKUP_S3_SECRET),
+    encrypt: !!(e.BACKUP_PUBKEY || e.BACKUP_PUBKEY_FILE) };
+}
+function localSnaps() {
+  try {
+    return fs.readdirSync(BACKUP_DIR).filter(f => /^pyq-\d{4}-\d{2}-\d{2}\.db$/.test(f)).sort().reverse().slice(0, 14)
+      .map(f => { const st = fs.statSync(pathMod.join(BACKUP_DIR, f)); return { name: f, size: st.size, at: Math.floor(st.mtimeMs / 1000) }; });
+  } catch { return null; }
+}
+function sysHealth() {
+  const t = now(), cut = Date.now() - 3600e3;
+  while (err5xx.length && err5xx[0] < cut) err5xx.shift();
+  let dbRead = dbPing(), dbWrite = false;
+  try { q.probeWrite.run('health', t); dbWrite = true; } catch { /* 写探测失败 */ }
+  const size = f => { try { return fs.statSync(f).size; } catch { return null; } };
+  let disk = null;
+  try { const sf = fs.statfsSync(pathMod.dirname(DB_FILE)); disk = { free: sf.bavail * sf.bsize, total: sf.blocks * sf.bsize }; } catch { /* 取不到 */ }
+  const bk = readJson(BACKUP_STATUS_PATH), dep = readJson(DEPLOY_INFO_PATH), off = offsiteCfg();
+  const lastDep = dep && Array.isArray(dep.deploys) && dep.deploys.length ? dep.deploys[dep.deploys.length - 1] : null;
+  const drill = q.drillList.all(1)[0] || null;
+  const alerts = [];
+  if (!dbRead || !dbWrite) alerts.push({ k: 'db', msg: '数据库读写探测失败' });
+  if (!bk || !bk.at) alerts.push({ k: 'backup', msg: '还没有备份记录' });
+  else if (t - bk.at > 26 * 3600) alerts.push({ k: 'backup', msg: '最近一次备份已超过 26 小时' });
+  else if (bk.ok === false) alerts.push({ k: 'backup', msg: '最近一次备份失败' });
+  if (!off.configured) alerts.push({ k: 'offsite', msg: '异地备份未配置' });
+  else if (!off.encrypt) alerts.push({ k: 'offsite', msg: '异地备份未加密' });
+  else if (bk && bk.offsite && bk.offsite.ok === false) alerts.push({ k: 'offsite', msg: '最近一次异地上传失败' });
+  if (disk && disk.total && disk.free / disk.total < 0.1) alerts.push({ k: 'disk', msg: '磁盘剩余不足 10%' });
+  if (err5xx.length >= 20) alerts.push({ k: '5xx', msg: '近 1 小时服务器错误 ' + err5xx.length + ' 次' });
+  if (!drill) alerts.push({ k: 'drill', msg: '还没有恢复演练记录' });
+  return {
+    ok: !alerts.length, ts: t, api: VER, node: process.version, uptime: Math.floor((Date.now() - T_START) / 1000),
+    db: { read: dbRead, write: dbWrite, size: size(DB_FILE), wal: size(DB_FILE + '-wal') }, disk,
+    errors_1h: err5xx.length,
+    backup: bk ? { at: bk.at || null, ok: bk.ok !== false, size: bk.size || null, age: bk.at ? t - bk.at : null,
+      offsite: bk.offsite ? { ok: bk.offsite.ok !== false, encrypted: !!bk.offsite.encrypted, at: bk.offsite.at || null } : null } : null,
+    offsite: off,
+    deploy: lastDep ? { at: lastDep.at || null, app: lastDep.app || '', rev: lastDep.rev || '', kind: lastDep.kind || 'publish' } : null,
+    drill: drill ? { at: drill.at, result: drill.result, kind: drill.kind } : null,
+    alerts,
+  };
+}
+/* 定时清理（§6.4）：过期的预览令牌即删；ip_quota 明文 IP 只留 7 天。启动时跑一次，之后每 6 小时 */
+function housekeep() {
+  try {
+    q.rtPurge.run(now());
+    q.ipQuotaPurge.run(new Date(Date.now() - 7 * 86400e3).toISOString().slice(0, 10));
+  } catch (e) { console.error('housekeep', e.message); }
+}
+housekeep();
+setInterval(housekeep, 6 * 3600e3).unref();
+
 const routes = [
-  ['GET', /^\/api\/health$/, false, () => ({ ok: true, ver: VER, ts: now(), wx_web: !!(WX_WEB_APPID && WX_WEB_SECRET), wx_mp: !!(WX_MP_OAUTH && WX_MP_APPID && WX_MP_SECRET), wx_mini: !!(WX_MINI_APPID && WX_MINI_SECRET), wxpay: wxpayOn() })],
+  ['GET', /^\/api\/health$/, false, () => ({ ok: true, ver: VER, ts: now(), db: dbPing() ? 'ok' : 'fail', wx_web: !!(WX_WEB_APPID && WX_WEB_SECRET), wx_mp: !!(WX_MP_OAUTH && WX_MP_APPID && WX_MP_SECRET), wx_mini: !!(WX_MINI_APPID && WX_MINI_SECRET), wxpay: wxpayOn() })],
 
   /* -- 认证 -- */
   ['POST', /^\/api\/auth\/sms\/send$/, false, async (m, b, _u, req) => {
@@ -1286,12 +1448,17 @@ const routes = [
       orders: { paid: paid.n, amount_fen: paid.fen },
       funnel: q.eventStatsU.all(now() - 7 * 86400), metrics: eventMetrics(), uiModes: uiModes7(),
       /* 分类升级 P0：新建谱按用途 / 谱行 / 入口 / 首次拆分（近 7 天）＋谱库筛选点击（lib:） */
-      createStack: createStack7(7), libCmd: libCmd7() };
+      createStack: createStack7(7), libCmd: libCmd7(),
+      /* 平台方案期 0 §4.1.4：新口径并列（旧字段一个不删）——统计卡 *_v2、北极星新口径 north7_v2（旧 metrics.north7 照旧）、近 7 日关键事件固定列出 */
+      ...overviewV2() };
   }],
   ['GET', /^\/api\/admin\/users$/, true, (m, b, u, req) => {
     requireAdmin(u);
     const kw = (new URL(req.url, 'http://x').searchParams.get('q') || '').trim().slice(0, 40);
-    const rows = kw ? q.userSearch.all('%' + kw + '%', '%' + kw + '%', 50) : q.userRecent.all(50);
+    /* 期 0 §1.2：手机号只认完整 11 位精确命中（片段 LIKE 可逐位猜号）；其余关键词只搜昵称 */
+    const rows = !kw ? q.userRecent.all(50)
+      : PHONE_RE.test(kw) ? [q.userByPhoneX.get(kw)].filter(Boolean)
+      : q.userSearchNick.all('%' + kw.replace(/[%_\\]/g, '') + '%', 50);
     return { users: rows.map(r => ({ ...r, phone: PHONE_RE.test(r.phone) ? r.phone.replace(/^(\d{3})\d{4}/, '$1****') : '' })) };
   }],
   ['POST', /^\/api\/admin\/users\/([A-Za-z0-9_-]+)\/role$/, true, (m, b, u) => {
@@ -1299,6 +1466,9 @@ const routes = [
     const target = needUser(m[1]), role = String(b.role || '');
     if (!['user', 'creator', 'admin'].includes(role)) throw new ApiError(400, '角色只能是 user / creator / admin');
     if (target.id === u.id && role !== 'admin') throw new ApiError(400, '不能取消自己的管理员身份（请由另一位管理员操作，或用服务器 CLI）');
+    /* 期 0（§2.2「HTTP 不能任命或降级管理员」）：网页只能在 user / creator 之间改；管理员的任免只走服务器 CLI（admin.js set-role） */
+    if (role === 'admin') throw new ApiError(403, '管理员只能在服务器上用命令行任命');
+    if (target.role === 'admin') throw new ApiError(403, '不能在网页上改动管理员的角色（请用服务器命令行）');
     q.userSetRole.run(role, target.id);
     adminLog(u.id, 'role', target.id, target.role + '→' + role);
     return { ok: true, role };
@@ -1325,9 +1495,22 @@ const routes = [
   }],
   ['GET', /^\/api\/admin\/reviews$/, true, (m, b, u, req) => {
     requireAdmin(u);
-    const st = (new URL(req.url, 'http://x').searchParams.get('status') || 'pending');
+    const sp = new URL(req.url, 'http://x').searchParams;
+    const st = (sp.get('status') || 'pending');
     if (!['pending', 'published', 'rejected'].includes(st)) throw new ApiError(400, '状态不合法');
-    return { status: st, scores: q.reviewList.all(st, 50).map(r => ({ ...r, phone: PHONE_RE.test(r.phone) ? r.phone.replace(/^(\d{3})\d{4}/, '$1****') : '' })) };
+    /* 期 0 §6.5：keyset 分页（cursor＝<排序时间>:<rowid>，limit 默认 50、上限 200；sort=pub_at 按上架时间）。
+       不带新参数时与之前完全一样（同序、50 条），响应只多一个 next（还有下一页时给出，旧页「加载更多」用它） */
+    const sort = sp.get('sort') === 'pub_at' ? 'pub_at' : 'updated';
+    const limit = Math.max(1, Math.min(200, parseInt(sp.get('limit'), 10) || 50));
+    const cur = /^(\d{1,12}):(\d{1,15})$/.exec(sp.get('cursor') || '');
+    if (sp.get('cursor') && !cur) throw new ApiError(400, 'cursor 不合法');
+    const BIG = 9e15;
+    const rows = sort === 'pub_at' ? q.reviewListPub.all(st, cur ? +cur[1] : BIG, cur ? +cur[2] : BIG, limit + 1)
+      : cur || limit !== 50 ? q.reviewPageUpd.all(st, cur ? +cur[1] : BIG, cur ? +cur[2] : BIG, limit + 1)
+      : q.reviewList.all(st, limit + 1);
+    const more = rows.length > limit, page = rows.slice(0, limit), last = page[page.length - 1];
+    return { status: st, next: more && last ? (sort === 'pub_at' ? (last.pub_at || 0) : last.updated_at) + ':' + last.rid : null,
+      scores: page.map(r => { const o = { ...r, phone: PHONE_RE.test(r.phone) ? r.phone.replace(/^(\d{3})\d{4}/, '$1****') : '' }; delete o.rid; return o; }) };
   }],
   /* v62.9 A4 举报处理：列未处理举报（按谱聚合计数）；处理＝关闭该谱全部未处理举报（下架另走审核下架接口） */
   ['GET', /^\/api\/admin\/reports$/, true, (m, b, u) => { requireAdmin(u); return { reports: q.reportOpen.all(100) }; }],
@@ -1337,13 +1520,29 @@ const routes = [
     adminLog(u.id, 'report-close', m[1], '处理举报 ' + r.changes + ' 条');
     return { closed: r.changes };
   }],
+  /* 平台方案期 0 §5.2 审核预览一次性令牌：后台接口收口到 www 之后，zhipu 上的编辑器 ?review= 预览改走 /api/review/scores/:id?rt=。
+     后台点「预览」先在 www 签发令牌（128 位随机，库里只存哈希）：绑谱 id 与签发人、5 分钟有效、最多读 3 次（容许刷新） */
+  ['POST', /^\/api\/admin\/review-ticket$/, true, (m, b, u) => {
+    requireAdmin(u);
+    const s = needScore(String(b.id || ''));
+    const rt = crypto.randomBytes(16).toString('base64url'), t = now();
+    q.rtAdd.run(sha256(rt), s.id, u.id, t + RT_TTL, t);
+    adminLog(u.id, 'review-ticket', s.id, s.title || '');
+    return { rt, exp: t + RT_TTL, url: ZHIPU_ORIGIN + '/?review=' + encodeURIComponent(s.id) + '&rt=' + rt };
+  }],
+  ['GET', /^\/api\/review\/scores\/([A-Za-z0-9_-]+)$/, true, (m, b, u, req) => {
+    const rt = new URL(req.url, 'http://x').searchParams.get('rt') || '';
+    const bad = () => new ApiError(403, '预览链接已失效，请从后台重新打开预览');
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(rt) || !u || u.role !== 'admin') throw bad();
+    const h = sha256(rt), row = q.rtGet.get(h), t = now();
+    if (!row || row.score_id !== m[1] || row.user_id !== u.id || row.exp <= t) throw bad();
+    if (!q.rtUse.run(h, RT_USES, t).changes) throw bad();
+    return { score: adminScoreView(needScore(m[1])) };
+  }],
   /* 审核预览：管理员按 id 读任意谱（含未上架的 pending），供编辑器 ?review=ID 进观看模式核对谱面 */
   ['GET', /^\/api\/admin\/scores\/([A-Za-z0-9_-]+)$/, true, (m, b, u) => {
     requireAdmin(u);
-    const s = needScore(m[1]), au = q.userById.get(s.user_id);
-    return { score: { id: s.id, title: s.title, singer: s.singer, author: au ? au.nickname : '',
-      status: s.status, review_note: s.review_note || '', updated_at: s.updated_at, data: JSON.parse(s.data),
-      revision: s.status === 'published' && s.rev_status === 'pending' ? 1 : 0, rev_status: s.rev_status || '' } };
+    return { score: adminScoreView(needScore(m[1])) };
   }],
   ['POST', /^\/api\/admin\/scores\/([A-Za-z0-9_-]+)\/review$/, true, (m, b, u) => {
     requireAdmin(u);
@@ -1387,7 +1586,7 @@ const routes = [
     if (!title || title.length > 80) throw new ApiError(400, '公告标题需为 1-80 个字符');
     const body = String(b.body || '').trim().slice(0, 2000);
     const link = String(b.link || '').trim();
-    if (link && !SITE_LINK.test(link)) throw new ApiError(400, '链接只能是站内地址（puyouquan.com）');
+    if (link && !siteLinkOk(link)) throw new ApiError(400, '链接只能是站内地址（puyouquan.com）');
     notify(null, 'announce', title, body, link);
     adminLog(u.id, 'broadcast', '', title);
     return { ok: true };
@@ -1507,6 +1706,28 @@ const routes = [
       entitlements: q.entList.all(target.id),
       orders: q.orderByUser.all(target.id).slice(0, 10),
       scores: { total: q.scoreCount.get(target.id).n, byStatus } };
+  }],
+  /* -- 平台方案期 0 §4.8 系统状态（只读；响应里只有「已配置 / 未配置」，绝不出现任何密钥值）-- */
+  ['GET', /^\/api\/admin\/sys\/health$/, true, (m, b, u) => { requireAdmin(u); return sysHealth(); }],
+  ['GET', /^\/api\/admin\/sys\/backups$/, true, (m, b, u) => {
+    requireAdmin(u);
+    return { status: readJson(BACKUP_STATUS_PATH), offsite: offsiteCfg(), local: localSnaps(), drills: q.drillList.all(20) };
+  }],
+  ['GET', /^\/api\/admin\/sys\/deploys$/, true, (m, b, u) => {
+    requireAdmin(u);
+    const d = readJson(DEPLOY_INFO_PATH);
+    return { deploys: (d && Array.isArray(d.deploys) ? d.deploys : []).slice(-30).reverse(), api: VER };
+  }],
+  ['GET', /^\/api\/admin\/sys\/drills$/, true, (m, b, u) => { requireAdmin(u); return { drills: q.drillList.all(50) }; }],
+  ['POST', /^\/api\/admin\/sys\/drills$/, true, (m, b, u) => {
+    requireAdmin(u);
+    const kind = ['restore', 'decrypt', 'other'].includes(b.kind) ? b.kind : 'restore';
+    const result = b.result === 'fail' ? 'fail' : 'ok';
+    const rto = b.rto_sec == null || b.rto_sec === '' ? null : Math.max(0, Math.min(86400 * 7, parseInt(b.rto_sec, 10) || 0));
+    const note = String(b.note || '').slice(0, 500), at = parseInt(b.at, 10) > 0 ? Math.min(parseInt(b.at, 10), now()) : now();
+    const r = q.drillAdd.run(at, u.id, kind, rto, result, note);
+    adminLog(u.id, 'sys:drill', String(r.lastInsertRowid), kind + ' ' + result + (rto != null ? ' ' + rto + 's' : '') + (note ? ' · ' + note : ''));
+    return { ok: true, id: Number(r.lastInsertRowid) };
   }],
   ['GET', /^\/api\/admin\/logs$/, true, (m, b, u) => {
     requireAdmin(u);
@@ -1750,11 +1971,19 @@ ${lis}
 ];
 
 /* ---------- HTTP 服务 ---------- */
-const server = http.createServer(async (req, res) => {
+const server = http.createServer((req, res) => reqCtx.run({ req }, () => serve(req, res)));
+async function serve(req, res) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
+  let isAdmin = false, gateUser = null;
   try {
     const path = req.url.split('?')[0];
+    /* 平台方案期 0 §5.6：/api/admin/* 先过请求级防护（Host / Origin / Sec-Fetch-Site / Content-Type），被拒的记 ok=0 审计 */
+    if (path.startsWith('/api/admin/')) {
+      isAdmin = true; gateUser = authUser(req);
+      const g = adminGate(req);
+      if (g) throw new ApiError(g[0], g[1]);
+    }
     for (const [method, re, needAuth, handler] of routes) {
       if (req.method !== method) continue;
       const m = re.exec(path);
@@ -1762,7 +1991,10 @@ const server = http.createServer(async (req, res) => {
       const user = authUser(req);
       if (needAuth && !user) throw new ApiError(401, '请先登录');
       const body = (method === 'GET' || method === 'DELETE') ? {} : await readBody(req);
-      const out = await handler(m, body, user, req, res);
+      /* 期 0 §5.7：后台写接口整体包进 tx()——业务写与审计同提交，任一失败整体回滚（同步处理函数才包；后台路由全是同步的） */
+      const out = isAdmin && method !== 'GET' && handler.constructor.name !== 'AsyncFunction'
+        ? tx(() => handler(m, body, user, req, res))
+        : await handler(m, body, user, req, res);
       if (out && out.___redirect) { res.writeHead(302, { Location: out.___redirect }); res.end(); return; }   // v43.6 微信回调 302 回跳
       if (out && out.___raw !== undefined) {   // SSR 落地页 / og 封面 / 曲谱缩图：非 JSON 原样输出（覆盖默认 Content-Type/no-store）
         res.statusCode = out.___status || 200;
@@ -1781,9 +2013,10 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify({ error: '接口不存在' }));
   } catch (e) {
     res.statusCode = e.status || 500;
-    if (!e.status) console.error(req.method, req.url, e);
+    if (!e.status) { console.error(req.method, req.url, e); err5xx.push(Date.now()); if (err5xx.length > 5000) err5xx.splice(0, 1000); }
+    if (isAdmin && (e.status === 403 || e.status === 415)) auditDeny(gateUser, req, e.status, e.message);
     res.end(JSON.stringify({ error: e.status ? e.message : '服务器内部错误' }));
   }
-});
+}
 
 server.listen(PORT, '127.0.0.1', () => console.log(`pyq-api ${VER} listening on 127.0.0.1:${PORT}`));

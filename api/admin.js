@@ -24,9 +24,14 @@
      node admin.js scan-xss [--quarantine]          v62.5 扫描全部云端谱面的危险字段（与 PUT 校验同口径）；
                                                     加 --quarantine 把命中的已发布/待审谱打回「驳回」并写明原因（谱主在个人中心可见）
    kind 约定：vip=会员(配额2000) / pack_kaobian=考编内容包 / 其他自定义。
-   注意：生产执行需 sudo -u pyq 或 root（DB 文件属 pyq）；本工具不经 HTTP、无认证面。 */
+   注意：生产执行需 sudo -u pyq 或 root（DB 文件属 pyq）；本工具不经 HTTP、无认证面。
+   平台方案期 0（docs/plan-2026-12-admin.md §5.7）：所有写库的命令（set-role / grant / revoke / gen-codes / seed-fix --apply / scan-xss --quarantine）
+   都写审计——admin_id＝系统账号 sys0000、via='cli'、actor＝执行人（SUDO_USER，没有则 USER），target＝目标用户或谱；
+   业务写与审计写同一事务（tx），审计写不进去就整体回滚。打开库带 5 秒锁等待（db.js），与 pyq-api 同时写时等锁而不是报错。 */
 const crypto = require('node:crypto');
-const { db, q, now, seedDemoScores } = require('./db');
+const { db, q, now, tx, audit, SYS_ID, seedDemoScores } = require('./db');
+const ACTOR = String(process.env.SUDO_USER || process.env.USER || process.env.LOGNAME || 'unknown').slice(0, 64);
+const cliAudit = (action, target, detail) => audit({ admin_id: SYS_ID, via: 'cli', actor: ACTOR, action, target, detail });
 const { scoreDataDanger } = require('./scoredata');
 
 const [, , cmd, ...args] = process.argv;
@@ -49,7 +54,7 @@ const cmds = {
     const apply = flags.includes('--apply'), force = flags.includes('--force');
     const sys = db.prepare('SELECT id FROM users WHERE phone = ?').get('00000000000');
     if (!sys) { console.log('没有官方账号（库里从未写入过种子），无需修订'); return; }
-    let plan = 0, done = 0;
+    let plan = 0, done = 0; const todo = [];
     for (const d of seedDemoScores()) {
       const rows = db.prepare('SELECT id, title, status, data, created_at, updated_at, pub_at FROM scores WHERE user_id = ? AND title = ?').all(sys.id, d.title);
       if (!rows.length) { console.log(`《${d.title}》：库里没有官方同名谱，跳过`); continue; }
@@ -59,11 +64,18 @@ const cmds = {
         if (r.updated_at !== r.created_at && !force) { console.log(`《${d.title}》 ${r.id}：被人改过（updated_at≠created_at），不动；确需覆盖加 --force`); continue; }
         plan++;
         if (!apply) { console.log(`《${d.title}》 ${r.id}：待修订（${r.status}）——加 --apply 执行`); continue; }
-        db.prepare('UPDATE scores SET data = ? WHERE id = ?').run(want, r.id);
-        if (r.status === 'published') q.scoreSnap.run(r.pub_at || now(), r.id);   // 刷新外发快照，保持原上架时间与排序
-        done++; console.log(`《${d.title}》 ${r.id}：已修订${r.status === 'published' ? '并刷新发布快照' : ''}`);
+        todo.push({ d, r, want });
       }
     }
+    if (apply) tx(() => {   /* 期 0：修订与审计同一事务 */
+      for (const { d, r, want } of todo) {
+        db.prepare('UPDATE scores SET data = ? WHERE id = ?').run(want, r.id);
+        if (r.status === 'published') q.scoreSnap.run(r.pub_at || now(), r.id);   // 刷新外发快照，保持原上架时间与排序
+        cliAudit('cli:seed-fix', r.id, '修订官方示例谱《' + d.title + '》' + (force ? '（--force）' : ''));
+        done++; console.log(`《${d.title}》 ${r.id}：已修订${r.status === 'published' ? '并刷新发布快照' : ''}`);
+      }
+      cliAudit('cli:seed-fix', '', '执行 seed-fix --apply：修订 ' + done + ' 首');
+    });
     console.log(apply ? `完成：修订 ${done} 首` : `计划：${plan} 首待修订（未写入）`);
   },
   user(phone) {
@@ -84,8 +96,7 @@ const cmds = {
     }
     const u = findUser(phone);
     const old = u.role;
-    q.userSetRole.run(role, u.id);
-    q.adminLogAdd.run(u.id, 'cli:set-role', u.id, '服务器 CLI 任命：' + old + '→' + role, now());
+    tx(() => { q.userSetRole.run(role, u.id); cliAudit('cli:set-role', u.id, '服务器 CLI 任命：' + old + '→' + role); });
     console.log(`已把 ${u.nickname}(${phone}) 的角色 ${old} 改为 ${role}`);
     if (role === 'admin') console.log('提示：该用户重新打开 https://www.puyouquan.com/me.html 即可看到「平台管理」页签。');
   },
@@ -94,7 +105,7 @@ const cmds = {
      此时小程序登录只能按 openid 另建号，与网页微信登录不是同一个账号。 */
   users(n) {
     const rows = db.prepare(`SELECT phone,nickname,role,wx_openid,wx_unionid,created_at
-                             FROM users ORDER BY created_at DESC LIMIT ?`).all(Math.min(200, +n || 20));
+                             FROM users WHERE id <> 'sys0000' ORDER BY created_at DESC LIMIT ?`).all(Math.min(200, +n || 20));
     if (!rows.length) return console.log('暂无用户。');
     console.log('注册时间              手机号        昵称            角色      openid  unionid');
     rows.forEach(r => console.log(
@@ -116,7 +127,7 @@ const cmds = {
   logs(n) {
     const rows = q.adminLogList.all(Math.min(500, +n || 50));
     if (!rows.length) return console.log('暂无管理审计日志。');
-    rows.forEach(l => console.log(`${fmtTs(l.created_at)}  ${l.admin_name || l.admin_phone || l.admin_id}  ${l.action}  ${l.target}  ${l.detail}`));
+    rows.forEach(l => console.log(`${fmtTs(l.created_at)}  ${l.admin_name || l.admin_phone || l.admin_id}${l.actor ? '（' + l.actor + '）' : ''}  ${l.via || 'http'}${l.ok === 0 ? ' [被拒]' : ''}  ${l.action}  ${l.target}  ${l.detail}`));
   },
   grant(phone, kind, days) {
     if (!kind) { console.error('用法：grant <手机号> <kind> [天数]'); process.exit(1); }
@@ -127,26 +138,32 @@ const cmds = {
       const cur = q.entActive.get(u.id, kind, t);
       expires = ((cur && cur.expires_at > t) ? cur.expires_at : t) + (+days) * 86400;
     }
-    q.entAdd.run(crypto.randomUUID(), u.id, kind, expires, 'admin', t);
-    q.orderCreate.run(crypto.randomUUID(), u.id, kind, 0, 'admin', null, 'paid', t, t);
+    tx(() => {
+      q.entAdd.run(crypto.randomUUID(), u.id, kind, expires, 'admin', t);
+      q.orderCreate.run(crypto.randomUUID(), u.id, kind, 0, 'admin', null, 'paid', t, t);
+      cliAudit('cli:grant', u.id, kind + (expires ? ' 到期 ' + fmtTs(expires) : '（永久）'));
+    });
     console.log(`已授予 ${u.nickname}(${phone}) ${kind} 到期=${fmtExp(expires)}`);
   },
   revoke(phone, kind) {
     if (!kind) { console.error('用法：revoke <手机号> <kind>'); process.exit(1); }
     const u = findUser(phone);
-    const r = q.entDel.run(u.id, kind);
+    const r = tx(() => { const x = q.entDel.run(u.id, kind); cliAudit('cli:revoke', u.id, kind + '（' + x.changes + ' 条）'); return x; });
     console.log(`已撤销 ${phone} 的 ${kind}（${r.changes} 条）`);
   },
   'gen-codes'(n, kind, days) {
     n = Math.max(1, Math.min(1000, +n || 0));
     if (!kind) { console.error('用法：gen-codes <数量> <kind> [天数]'); process.exit(1); }
     const t = now(), out = [];
-    for (let i = 0; i < n; i++) {
-      let code;
-      do { code = genCode(); } while (q.redeemGet.get(code));
-      q.redeemAdd.run(code, kind, +days > 0 ? +days : 0, t);
-      out.push(code);
-    }
+    tx(() => {
+      for (let i = 0; i < n; i++) {
+        let code;
+        do { code = genCode(); } while (q.redeemGet.get(code));
+        q.redeemAdd.run(code, kind, +days > 0 ? +days : 0, t);
+        out.push(code);
+      }
+      cliAudit('cli:gen-codes', '', kind + ' ×' + n + '（' + (+days > 0 ? days + ' 天' : '永久') + '）');
+    });
     console.log(`已生成 ${n} 个兑换码（kind=${kind} 天数=${+days > 0 ? days : '永久'}）：`);
     out.forEach(c => console.log(c));
   },
@@ -172,18 +189,23 @@ const cmds = {
   'scan-xss'(flag) {
     const quarantine = flag === '--quarantine';
     const rows = db.prepare('SELECT id, user_id, title, status, data FROM scores').all();
-    let bad = 0;
+    let bad = 0; const iso = [];
     for (const r of rows) {
       let d; try { d = JSON.parse(r.data); } catch (_) { console.log(`${r.id}  [${r.status || '私有'}]  无法解析`); bad++; continue; }
       const why = scoreDataDanger(d, '', 'data', 0);
       if (!why) continue;
       bad++;
       console.log(`${r.id}  [${r.status || '私有'}]  user=${String(r.user_id).slice(0, 8)}  《${r.title || ''}》  ${why}`);
-      if (quarantine && (r.status === 'published' || r.status === 'pending')) {
-        db.prepare("UPDATE scores SET status = 'rejected', review_note = ? WHERE id = ?").run('安全扫描隔离：谱面含不合法数据（' + why.slice(0, 80) + '），请在编辑器重新打开保存后再提交审核', r.id);
-        console.log('    → 已隔离（打回驳回）');
-      }
+      if (quarantine && (r.status === 'published' || r.status === 'pending')) iso.push({ r, why });
     }
+    if (quarantine) tx(() => {   /* 期 0：隔离与审计同一事务 */
+      for (const { r, why } of iso) {
+        db.prepare("UPDATE scores SET status = 'rejected', review_note = ? WHERE id = ?").run('安全扫描隔离：谱面含不合法数据（' + why.slice(0, 80) + '），请在编辑器重新打开保存后再提交审核', r.id);
+        cliAudit('cli:scan-xss', r.id, '隔离（' + r.status + '→rejected）：' + why.slice(0, 80));
+        console.log(`    ${r.id} → 已隔离（打回驳回）`);
+      }
+      cliAudit('cli:scan-xss', '', '执行 scan-xss --quarantine：扫描 ' + rows.length + ' 首，命中 ' + bad + ' 首，隔离 ' + iso.length + ' 首');
+    });
     console.log(`共扫描 ${rows.length} 首，命中 ${bad} 首${quarantine ? '' : '（只读扫描；加 --quarantine 隔离已发布/待审谱）'}`);
   },
   stats(days) {
