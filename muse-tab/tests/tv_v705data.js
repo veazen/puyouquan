@@ -47,6 +47,21 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'pyq_v705d_'));
 const gitShow = p => execFileSync('git', ['show', BASE_COMMIT + ':' + p], { cwd: ROOT, maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'ignore'] }).toString('utf8');
 const BASE_ED = (() => { try { const f = path.join(TMP, 'v704.html'); fs.writeFileSync(f, gitShow('muse-tab/index.html')); return f; } catch (_) { return null; } })();
 const BASE = WRITE ? null : (() => { try { return JSON.parse(fs.readFileSync(BASE_F, 'utf8')); } catch (_) { return null; } })();
+/* v70.8 第 0 步（规格 §5.3-3a）：Z2 快照的来源＝fixtures/snap_src.json（v70.7 页面）。比较前判一次（snap_src.js decide）：同浏览器直接比；同页异浏览器按同页放行；
+   异页异浏览器（CI 上改了页面的版本）→ 现在就（还没开浏览器）用子进程以 MUSETAB_URL=<来源页面> 跑 --write-z2、写到临时文件（Z2_OUT），本次改比这份现场基线；
+   取不到来源页面或子进程没写出 Z2 → ❌ 判红 */
+const Z2R = (() => {
+  if (WRITE || process.argv.includes('--write-z2') || process.env.PYQ_SNAP_CHILD || !on('Z')) return null;
+  const src = SS.legacy(), d = SS.decide(src, ED), o = { mode: d.mode, why: d.why, h: null };
+  if (d.mode !== 'regen') return o;
+  try {
+    const page = SS.srcPage(src), out = path.join(TMP, 'z2_regen.json');
+    const r = SS.regenChild({ script: __filename, args: ['--write-z2'], env: { MUSETAB_URL: 'file://' + page, Z2_OUT: out }, out });
+    if (!r.res.Z2 || !r.res.Z2.h) throw new Error('子进程没写出 Z2（日志 ' + r.log + '）');
+    o.h = r.res.Z2.h; SS.note('v705data_base.json Z2', d.why + '；来源提交 ' + String(src.commit).slice(0, 12) + '，子进程 ' + r.sec + ' 秒重生 ' + Object.keys(o.h).length + ' 份，本次改比现场基线');
+  } catch (e) { o.h = {}; SS.fail('v705data_base.json Z2', e.message); }
+  return o;
+})();
 
 let pass = 0, total = 0;
 const T = (ok, name, d) => { total++; if (ok) pass++; console.log((ok ? '✅' : '❌') + ' ' + name + (d && !ok ? ': ' + String(d).slice(0, 900) : '')); };
@@ -207,7 +222,9 @@ async function writeBase(b) {
       const sl = await EV(pz, () => EXAMPLES.map((p, i) => ({ name: (i < 16 ? '预设' : '示例') + i + '·' + p.name, data: p.make() }))), h = {};
       for (const x of sl) { const a = await EV(pz, s => __off(s), x.data); if (typeof a !== 'string') throw new Error('Z2 离屏失败 ' + x.name); h[x.name] = sha(a) + ':' + a.length; }
       await pz._ctx.close();
-      const all = JSON.parse(fs.readFileSync(BASE_F, 'utf8')); all.Z2 = { base: process.env.Z2_BASE || 'v70.7 集成', note: 'v70.7 基线前移②：无层谱 21 份离屏谱面（paperW 870）摘要，取代对 579ada0 的现场比；node tv_v705data.js --write-z2 生成', h };
+      const Z2 = { base: process.env.Z2_BASE || 'v70.7 集成', note: 'v70.7 基线前移②：无层谱 21 份离屏谱面（paperW 870）摘要，取代对 579ada0 的现场比；node tv_v705data.js --write-z2 生成', h };
+      if (process.env.Z2_OUT) { fs.writeFileSync(process.env.Z2_OUT, JSON.stringify({ Z2 })); console.log('写入 Z2（现场重生）' + Object.keys(h).length + ' 份 → ' + process.env.Z2_OUT); return; }   /* v70.8：现场重生的子进程只写临时文件 */
+      const all = JSON.parse(fs.readFileSync(BASE_F, 'utf8')); all.Z2 = Z2;
       fs.writeFileSync(BASE_F, JSON.stringify(all)); console.log('写入 Z2 快照 ' + Object.keys(h).length + ' 份'); return; }
     const html = fs.readFileSync(ED, 'utf8');
 
@@ -584,9 +601,10 @@ async function writeBase(b) {
       T(songs.length === 21 && !bad.length, 'Z1 无层谱（21 份：16 预设＋5 示例）载入 JSON / MIDI / MusicXML / 播放事件与基线 v70.4 逐字节相同', bad.join('、'));
       /* v70.7 基线前移②（方案 §3.0-6）：v70.7 有意改了全部谱面的力度 / 连音 / 指法字形与谱面字体，Z2 不再对 git show 579ada0 现场比——
          改比 fixtures/v705data_base.json 的 Z2 快照（v70.7 集成页离屏谱面的 sha256 前 16 位：长度，node tv_v705data.js --write-z2 生成）；字体内嵌后本机＝CI，CI 也比 */
-      const Z2B = BASE.Z2;
+      /* v70.8 第 0 步：CI 异页异浏览器时比现场重生的基线（Z2R，见文件头附近），不放行；同页异浏览器照旧按同页放行 */
+      const Z2B = Z2R && Z2R.mode === 'regen' ? { base: (BASE.Z2 || {}).base + '（现场重生）', h: Z2R.h } : BASE.Z2, rg = !!(Z2R && Z2R.mode === 'regen');
       if (Z2B && Z2B.h) { const badS = [];
-        for (const x of songs) { const a = await EV(pg, s => __off(s), x.data), h = typeof a === 'string' ? sha(a) + ':' + a.length : 'ERR'; if (h !== Z2B.h[x.name] && !(Z2B.h[x.name] && h !== 'ERR' && SS.excuse('v705data_base.json Z2', x.name))) badS.push(x.name + ' ' + h + ' / ' + Z2B.h[x.name]); }
+        for (const x of songs) { const a = await EV(pg, s => __off(s), x.data), h = typeof a === 'string' ? sha(a) + ':' + a.length : 'ERR'; if (h !== Z2B.h[x.name] && !(!rg && Z2B.h[x.name] && h !== 'ERR' && SS.excuse('v705data_base.json Z2', x.name))) badS.push(x.name + ' ' + h + ' / ' + Z2B.h[x.name]); }
         T(songs.length === 21 && Object.keys(Z2B.h).length === 21 && !badS.length, 'Z2 无层谱离屏谱面与基线快照（' + Z2B.base + '）逐份相同（' + songs.length + ' 份）', badS.join('、'));
       } else T(false, 'Z2 缺快照：fixtures/v705data_base.json 没有 Z2（node tv_v705data.js --write-z2 生成）');
     });

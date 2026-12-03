@@ -25,7 +25,7 @@
         且这一句恰为「有效换行数 × part 数」个，其余 13 项照旧逐字节；PAZ-g 守卫放行只用在这一份（其余 28 份 MusicXML 仍逐字节）
    env：MUSETAB_URL 被测页（缺省 ../index.html）· PARTS_REF 基线页（文件路径或 file:// URL）· ONLY=PA1,PA2 只跑部分段。 */
 const { chromium } = require('playwright');
-const V7 = require('./v707_snap.js');   /* v70.7 基线前移②：PAZ 谱面类快照 */
+const V7 = require('./v708_snap.js');   /* v70.7 基线前移②：PAZ 谱面类快照（v70.8 第 0 步起读 fixtures/v708_off_snap.json 的 parts 段，--write-snap708；v707 冻结） */
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -1082,7 +1082,7 @@ const showPlan = r => r.err ? r.err : (r.solo ? 'solo · ' + r.kindName : r.rows
                打印切片、离屏 660 / 打印、PNG 串、PV、after）窄范围放行；MusicXML / MIDI / song JSON / 旧外壳弹窗仍逐字节。纯简谱 / 六线谱一项不放 */
             const V697 = ['score', 'vb', 'geo', 'sys', 'snap', 'print', 'offPrint', 'off660', 'png', 'pv', 'after'];
             /* v70.7 基线前移②：v70.7 力度 / 连音 / 指法字形与谱面字体有意改谱面——纯简谱 / 六线谱样本的谱面类各项与 c923d00 不同时，改认仓库内 v70.7 快照
-               fixtures/v707_off_snap.json 的 parts 段（--write-snap707）；MusicXML / MIDI / song JSON / 弹窗仍逐字节 */
+               fixtures/v707_off_snap.json 的 parts 段（--write-snap707；v70.8 第 0 步起 v708_off_snap.json、--write-snap708）；MusicXML / MIDI / song JSON / 弹窗仍逐字节 */
             const rel = x.brkN > 0, ks = KEYS.filter(k => k !== 'mxl' && k !== 'mid' && x[k] !== y[k] && !(x.st && V697.includes(k)) && !(V697.includes(k) && V7.eqOrSnap('parts', shell + '|' + nm(c) + '|' + k, String(x[k]), String(y[k]))));
             if (x.midPlain) { nMid++; if (x.mid !== y.mid) ks.push('mid'); }   /* v69.4：MIDI 只比没有本版有意改动内容的谱（__midPlain） */
             if (rel) { nRel++; if (x.mxlS !== y.mxl) ks.push('mxl(剥掉 new-system 后仍不同)'); if (x.nsN !== x.brkN * x.nParts || x.nsN !== c.nsWant || y.nsN !== 0 || x.mxl === y.mxl) ks.push('nsN ' + x.nsN + '（应 ' + x.brkN + '×' + x.nParts + '＝' + c.nsWant + '）'); }

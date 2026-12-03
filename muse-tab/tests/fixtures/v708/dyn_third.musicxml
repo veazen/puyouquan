@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  v708/dyn_third.musicxml（T7 边角，docs/spec-2026-12-v708.md §2.3、D-8、D-9）
+  m1 第 1 个音挂 f＋渐强＋dolce 三个记号：前两个类别不同 → dyn f、dyn2 <（渐强到第 2 个音），第三个 dolce 照旧进 anno 并计 lossy.tdyn；
+  m2 dolce＋espress.（同类 x）：第二个进 anno 并计 lossy.tdyn；
+  m3 p＋渐强，渐强在同一个音上起止（单音发夹）：v70.7 不计 lossy，把 p 挪到下一个音（wedgeHold 收口分支）；v70.8 两个同列、dyn2 无终点。
+  这一处 D-9「剥掉 dyn2 后与 v70.7 的差异恰是 v70.7 报告点名处」不成立（v70.7 没点名），所以放在套件小样里、不放 st_dyn_multi；m4 对照。
+-->
+<score-partwise version="4.0">
+<work><work-title>dyn_third</work-title></work>
+<identification><encoding><software>Hand-written fixture (v70.8 step 0, tests/fixtures/notation/gen.js)</software></encoding></identification>
+<part-list><score-part id="P1"><part-name>Melody</part-name></score-part></part-list>
+<part id="P1">
+<measure number="1"><attributes><divisions>24</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes><direction placement="below"><direction-type><dynamics><f/></dynamics></direction-type></direction><direction placement="below"><direction-type><wedge type="crescendo"/></direction-type></direction><direction placement="below"><direction-type><words font-style="italic">dolce</words></direction-type></direction><note><pitch><step>C</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type></note><note><pitch><step>D</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type></note><direction placement="below"><direction-type><wedge type="stop"/></direction-type></direction><note><pitch><step>E</step><octave>5</octave></pitch><duration>48</duration><voice>1</voice><type>half</type></note></measure>
+<measure number="2"><direction placement="below"><direction-type><words font-style="italic">dolce</words></direction-type></direction><direction placement="below"><direction-type><words font-style="italic">espress.</words></direction-type></direction><note><pitch><step>E</step><octave>4</octave></pitch><duration>48</duration><voice>1</voice><type>half</type></note><note><pitch><step>G</step><octave>4</octave></pitch><duration>48</duration><voice>1</voice><type>half</type></note></measure>
+<measure number="3"><direction placement="below"><direction-type><dynamics><p/></dynamics></direction-type></direction><direction placement="below"><direction-type><wedge type="crescendo"/></direction-type></direction><note><pitch><step>C</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type></note><direction placement="below"><direction-type><wedge type="stop"/></direction-type></direction><note><pitch><step>D</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type></note><note><pitch><step>E</step><octave>5</octave></pitch><duration>48</duration><voice>1</voice><type>half</type></note></measure>
+<measure number="4"><direction placement="below"><direction-type><dynamics><mf/></dynamics></direction-type></direction><note><pitch><step>C</step><octave>5</octave></pitch><duration>96</duration><voice>1</voice><type>whole</type></note><barline location="right"><bar-style>light-heavy</bar-style></barline></measure>
+</part>
+</score-partwise>

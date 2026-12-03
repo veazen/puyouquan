@@ -1,0 +1,173 @@
+{
+  "fixture": "dyn_l1",
+  "spec": "docs/spec-2026-12-v708.md §2.4、§4.1 L1",
+  "cases": [
+    {
+      "id": "L1a",
+      "desc": "宿主第 1 拍 f、层第 2 拍 p（不同拍）：f 在上、p 在下",
+      "song": {
+        "v": 3,
+        "title": "L1a",
+        "singer": "",
+        "lyricist": "",
+        "composer": "",
+        "maker": "",
+        "key": "C",
+        "beats": 4,
+        "unit": 4,
+        "tempo": 90,
+        "capo": 0,
+        "customChords": {},
+        "inst": "guitar",
+        "tabVoices": [],
+        "voxVoices": ["旋律","旋律·2"],
+        "voxNotations": ["staff","staff"],
+        "lyricLines": 0,
+        "voxLayer": [null,1],
+        "mixer": {
+          "vox:0": {"on":true,"solo":false,"inst":"piano","vol":1,"pan":null},
+          "vox:1": {"on":true,"solo":false,"inst":"piano","vol":1,"pan":null,"lay":1}
+        },
+        "measures": [
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false,"dyn":"f"},
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}
+              ],
+              [
+                {"dur":4,"dotted":false,"deg":0,"acc":"","oct":0,"lyrics":[],"tie":false,"hid":1},
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false,"dyn":"p"},
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false}
+              ]
+            ],
+            "repeatStart": false,
+            "repeatEnd": false
+          }
+        ]
+      },
+      "expect": [{"mi":0,"ci":0,"vi":0,"v":"f","pos":"above"},{"mi":0,"ci":1,"vi":1,"v":"p","pos":"below"}]
+    },
+    {
+      "id": "L1b",
+      "desc": "同起拍同值：省略层的那个（照旧）",
+      "song": {
+        "v": 3,
+        "title": "L1b",
+        "singer": "",
+        "lyricist": "",
+        "composer": "",
+        "maker": "",
+        "key": "C",
+        "beats": 4,
+        "unit": 4,
+        "tempo": 90,
+        "capo": 0,
+        "customChords": {},
+        "inst": "guitar",
+        "tabVoices": [],
+        "voxVoices": ["旋律","旋律·2"],
+        "voxNotations": ["staff","staff"],
+        "lyricLines": 0,
+        "voxLayer": [null,1],
+        "mixer": {
+          "vox:0": {"on":true,"solo":false,"inst":"piano","vol":1,"pan":null},
+          "vox:1": {"on":true,"solo":false,"inst":"piano","vol":1,"pan":null,"lay":1}
+        },
+        "measures": [
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false,"dyn":"f"},
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false},
+                {"dur":2,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}
+              ],
+              [
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false,"dyn":"f"},
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false},
+                {"dur":2,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false}
+              ]
+            ],
+            "repeatStart": false,
+            "repeatEnd": false
+          }
+        ]
+      },
+      "expect": [{"mi":0,"ci":0,"vi":0,"v":"f","pos":"below"},{"mi":0,"ci":0,"vi":1,"v":"f","pos":"omit"}]
+    },
+    {
+      "id": "L1c",
+      "desc": "生效力度跨小节：m1 宿主 f / 层 p 同起拍；m2 宿主改 mf（层仍是 p）：宿主在上、层在下",
+      "song": {
+        "v": 3,
+        "title": "L1c",
+        "singer": "",
+        "lyricist": "",
+        "composer": "",
+        "maker": "",
+        "key": "C",
+        "beats": 4,
+        "unit": 4,
+        "tempo": 90,
+        "capo": 0,
+        "customChords": {},
+        "inst": "guitar",
+        "tabVoices": [],
+        "voxVoices": ["旋律","旋律·2"],
+        "voxNotations": ["staff","staff"],
+        "lyricLines": 0,
+        "voxLayer": [null,1],
+        "mixer": {
+          "vox:0": {"on":true,"solo":false,"inst":"piano","vol":1,"pan":null},
+          "vox:1": {"on":true,"solo":false,"inst":"piano","vol":1,"pan":null,"lay":1}
+        },
+        "measures": [
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false,"dyn":"f"},
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false},
+                {"dur":2,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}
+              ],
+              [
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false,"dyn":"p"},
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false},
+                {"dur":2,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false}
+              ]
+            ],
+            "repeatStart": false,
+            "repeatEnd": false
+          },
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false,"dyn":"mf"},
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false},
+                {"dur":2,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}
+              ],
+              [
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false},
+                {"dur":2,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false}
+              ]
+            ],
+            "repeatStart": false,
+            "repeatEnd": false
+          }
+        ]
+      },
+      "expect": [
+        {"mi":0,"ci":0,"vi":0,"v":"f","pos":"above"},
+        {"mi":0,"ci":0,"vi":1,"v":"p","pos":"below"},
+        {"mi":1,"ci":0,"vi":0,"v":"mf","pos":"above"}
+      ]
+    }
+  ]
+}

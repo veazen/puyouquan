@@ -1,0 +1,296 @@
+{
+  "v": 3,
+  "title": "tb_alltech（全技法）",
+  "singer": "",
+  "lyricist": "",
+  "composer": "",
+  "maker": "",
+  "key": "C",
+  "beats": 4,
+  "unit": 4,
+  "tempo": 90,
+  "capo": 0,
+  "customChords": {},
+  "inst": "guitar",
+  "tabVoices": ["吉他1"],
+  "voxVoices": [],
+  "lyricLines": 0,
+  "tabStaff": true,
+  "measures": [
+    {
+      "tabs": [
+        [
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "Am",
+            "notes": [{"s":3,"f":2,"tech":"h","tk":{"mi":0,"ci":1,"si":3}}],
+            "strum": "",
+            "tech": ""
+          },
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":3,"f":4}],"strum":"","tech":""},
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":3,"f":4,"tech":"p","tk":{"mi":0,"ci":3,"si":3}}],
+            "strum": "",
+            "tech": ""
+          },
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":3,"f":2}],"strum":"","tech":""},
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":1,"f":5,"tech":"sl","tk":{"mi":0,"ci":5,"si":1}}],
+            "strum": "",
+            "tech": ""
+          },
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":1,"f":7}],"strum":"","tech":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":1,"f":7}],"strum":"","tech":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":1,"f":5}],"strum":"","tech":""}
+        ]
+      ],
+      "voxes": [],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [
+        [
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":2,"f":8,"tech":"b","tk":{"mi":1,"ci":1,"si":2}}],
+            "strum": "",
+            "tech": ""
+          },
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":2,"f":9}],"strum":"","tech":""},
+          {"dur":4,"dotted":false,"chord":"","notes":[{"s":3,"f":7,"tech":"b","bAmt":"full"}],"strum":"","tech":""},
+          {"dur":4,"dotted":false,"chord":"","notes":[{"s":3,"f":7,"tech":"b","bAmt":"1/2"}],"strum":"","tech":""},
+          {"dur":4,"dotted":false,"chord":"","notes":[{"s":2,"f":10,"tech":"bd","bAmt":"full"}],"strum":"","tech":""}
+        ]
+      ],
+      "voxes": [],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [
+        [
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":6,"f":0,"tech":"pm","tk":{"mi":2,"ci":1,"si":6}}],
+            "strum": "",
+            "tech": ""
+          },
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":6,"f":0}],"strum":"","tech":""},
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":5,"f":2,"tech":"lr","tk":{"mi":2,"ci":3,"si":4}}],
+            "strum": "",
+            "tech": ""
+          },
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":4,"f":2}],"strum":"","tech":""},
+          {"dur":2,"dotted":false,"chord":"","notes":[{"s":1,"f":5,"tech":"v"}],"strum":"","tech":""}
+        ]
+      ],
+      "voxes": [],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [
+        [
+          {"dur":4,"dotted":false,"chord":"","notes":[{"s":6,"f":7,"tech":"hm"}],"strum":"","tech":""},
+          {"dur":4,"dotted":false,"chord":"","notes":[{"s":5,"f":5,"tech":"hm"}],"strum":"","tech":""},
+          {"dur":4,"dotted":false,"chord":"","notes":[{"s":3,"f":5,"tech":"hm","hmT":"A"}],"strum":"","tech":""},
+          {"dur":4,"dotted":false,"chord":"","notes":[{"s":1,"f":12,"tech":"hm"}],"strum":"","tech":""}
+        ]
+      ],
+      "voxes": [],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [
+        [
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":1,"f":12,"tech":"tp","tk":{"mi":4,"ci":1,"si":1}}],
+            "strum": "",
+            "tech": ""
+          },
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":1,"f":5,"tech":"h","tk":{"mi":4,"ci":2,"si":1}}],
+            "strum": "",
+            "tech": ""
+          },
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":1,"f":8}],"strum":"","tech":""},
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":1,"f":12,"tech":"tp","tk":{"mi":4,"ci":4,"si":1}}],
+            "strum": "",
+            "tech": ""
+          },
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":1,"f":5,"tech":"h","tk":{"mi":4,"ci":5,"si":1}}],
+            "strum": "",
+            "tech": ""
+          },
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":1,"f":8}],"strum":"","tech":""},
+          {"dur":4,"dotted":false,"chord":"","notes":[{"s":1,"f":5}],"strum":"","tech":""}
+        ]
+      ],
+      "voxes": [],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [
+        [
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "C",
+            "notes": [{"s":5,"f":3},{"s":4,"f":2},{"s":3,"f":0},{"s":2,"f":1},{"s":1,"f":0}],
+            "strum": "d",
+            "tech": ""
+          },
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":5,"f":3},{"s":4,"f":2},{"s":3,"f":0},{"s":2,"f":1},{"s":1,"f":0}],
+            "strum": "u",
+            "tech": ""
+          },
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":5,"f":3},{"s":4,"f":2},{"s":3,"f":0},{"s":2,"f":1},{"s":1,"f":0}],
+            "strum": "d",
+            "tech": "",
+            "mute": true
+          },
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":5,"f":3},{"s":4,"f":2},{"s":3,"f":0},{"s":2,"f":1},{"s":1,"f":0}],
+            "strum": "u",
+            "tech": ""
+          },
+          {
+            "dur": 4,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":5,"f":3},{"s":4,"f":2},{"s":3,"f":0},{"s":2,"f":1},{"s":1,"f":0}],
+            "strum": "arp",
+            "tech": ""
+          },
+          {
+            "dur": 4,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":5,"f":3},{"s":4,"f":2},{"s":3,"f":0},{"s":2,"f":1},{"s":1,"f":0}],
+            "strum": "arpd",
+            "tech": ""
+          }
+        ]
+      ],
+      "voxes": [],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [
+        [
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":3,"f":0}],"strum":"","tech":"","tup":1},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":3,"f":2}],"strum":"","tech":"","tup":1},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":3,"f":4}],"strum":"","tech":"","tup":1},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":2,"f":1}],"strum":"","tech":"","tup":1},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":2,"f":3}],"strum":"","tech":"","tup":1},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":2,"f":5}],"strum":"","tech":"","tup":1},
+          {"dur":4,"dotted":false,"chord":"","notes":[{"s":1,"f":5}],"strum":"","tech":"","tup":1},
+          {"dur":4,"dotted":false,"chord":"","notes":[{"s":1,"f":7}],"strum":"","tech":"","tup":1},
+          {"dur":4,"dotted":false,"chord":"","notes":[{"s":1,"f":8}],"strum":"","tech":"","tup":1}
+        ]
+      ],
+      "voxes": [],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [
+        [
+          {"dur":4,"dotted":false,"chord":"","notes":[{"s":1,"f":0}],"strum":"","tech":""},
+          {"dur":4,"dotted":false,"chord":"","notes":[{"s":2,"f":1}],"strum":"","tech":""},
+          {"dur":2,"dotted":false,"chord":"","notes":[{"s":1,"f":3}],"strum":"","tech":"","ferm":true}
+        ]
+      ],
+      "voxes": [],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [
+        [
+          {
+            "dur": 4,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":3,"f":4}],
+            "strum": "",
+            "tech": "",
+            "grace": {"notes":[{"s":3,"f":2}],"dur":16,"tks":["h"]}
+          },
+          {"dur":2,"dotted":false,"chord":"","notes":[{"s":1,"f":0,"tk":{"mi":8,"ci":2,"si":1}}],"strum":"","tech":""},
+          {"dur":4,"dotted":false,"chord":"","notes":[{"s":1,"f":0}],"strum":"","tech":""}
+        ]
+      ],
+      "voxes": [],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [
+        [
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":1,"f":5,"tech":"su"}],"strum":"","tech":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":1,"f":7,"tech":"ou"}],"strum":"","tech":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":2,"f":5,"tech":"sd"}],"strum":"","tech":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":2,"f":3,"tech":"od"}],"strum":"","tech":""},
+          {
+            "dur": 4,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":5,"f":0,"x":true},{"s":4,"f":0,"x":true}],
+            "strum": "",
+            "tech": ""
+          },
+          {"dur":4,"dotted":false,"chord":"","notes":[{"s":6,"f":0},{"s":4,"f":2}],"strum":"","tech":"","slap":true}
+        ]
+      ],
+      "voxes": [],
+      "repeatStart": false,
+      "repeatEnd": false,
+      "finalBar": true
+    }
+  ]
+}

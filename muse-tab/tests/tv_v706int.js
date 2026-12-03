@@ -37,9 +37,20 @@ const J = x => JSON.stringify(x);
 const SG = 7.5;
 const FXD = path.join(__dirname, 'fixtures', 'v705');
 const FX = n => fs.readFileSync(path.join(FXD, n + '.musicxml'), 'utf8');
+/* v70.8 第 0 步（规格 §5.3-3a）：CI 现场重生基线——int 段快照的来源＝fixtures/snap_src.json（v70.7 页面）的回落副本（VOX_LAYER_DRAW 置 0）。同浏览器直接比；
+   同页异浏览器按同页放行（原 v70.7 规则）；异页异浏览器 → 取来源提交的页面做回落副本、当基线页现场渲染（同 V706_REF）；取不到来源页面 → ❌ 判红 */
+const fileOf = u => { const m = /^file:\/\/([^?#]*)/.exec(u); return m ? decodeURIComponent(m[1]) : null; };
+const REGEN_REF = (() => {
+  if (process.env.V706_REF || process.env.V706_NOREF || WSNAP || process.env.PYQ_SNAP_CHILD || !want('I')) return null;
+  const src = SS.legacy(), d = SS.decide(src, fileOf(URL0));
+  if (d.mode !== 'regen') return null;
+  try { const u = 'file://' + SS.srcPage(src, 'VOX_LAYER_DRAW=0'); SS.note('v706_ref_snap.json int', d.why + '；来源提交 ' + String(src.commit).slice(0, 12) + ' 的回落副本当基线页，I3 本次现场比'); return u; }
+  catch (e) { SS.fail('v706_ref_snap.json int', e.message); return null; }
+})();
 const refUrl = () => {
   if (process.env.V706_NOREF) return null;
   if (process.env.V706_REF) return toUrl(process.env.V706_REF);
+  if (REGEN_REF) return REGEN_REF;   /* v70.8 第 0 步：CI 现场重生（见上） */
   return null;   /* v70.7 基线前移②：不再 git show 7af5743（字形 / 字体已有意改变），平时一律比快照 int 段；重写快照时 V706_REF 指 v70.7 回落副本 */
 };
 

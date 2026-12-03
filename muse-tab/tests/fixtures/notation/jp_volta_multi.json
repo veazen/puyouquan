@@ -1,0 +1,150 @@
+{
+  "v": 3,
+  "title": "jp_volta_multi（简谱房号 / 反复次数）",
+  "singer": "",
+  "lyricist": "",
+  "composer": "",
+  "maker": "",
+  "key": "C",
+  "beats": 4,
+  "unit": 4,
+  "tempo": 90,
+  "capo": 0,
+  "customChords": {},
+  "inst": "guitar",
+  "tabVoices": [],
+  "voxVoices": ["旋律1"],
+  "lyricLines": 0,
+  "measures": [
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":2,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": true,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":4,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":2,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":4,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":6,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":2,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": true,
+      "volta": 1,
+      "voltaNo": [1,2]
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":2,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":2,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false,
+      "volta": 2,
+      "voltaNo": [3],
+      "fine": true
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":4,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":2,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": true,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":2,"dotted":false,"deg":2,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":2,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": true,
+      "volta": 1
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":2,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":2,"dotted":false,"deg":6,"acc":"","oct":0,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": true,
+      "volta": 2
+    },
+    {
+      "tabs": [],
+      "voxes": [[{"dur":1,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}]],
+      "repeatStart": false,
+      "repeatEnd": false,
+      "volta": 2,
+      "voltaNo": [3]
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":7,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":6,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": true,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":2,"dotted":false,"deg":4,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":2,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": true,
+      "rptN": 3
+    },
+    {
+      "tabs": [],
+      "voxes": [[{"dur":1,"dotted":false,"deg":2,"acc":"","oct":0,"lyrics":[],"tie":false}]],
+      "repeatStart": false,
+      "repeatEnd": false,
+      "dc": true,
+      "navTxt": "D.C. al Fine"
+    }
+  ]
+}

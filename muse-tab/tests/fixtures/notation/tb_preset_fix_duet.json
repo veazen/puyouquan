@@ -1,0 +1,289 @@
+{
+  "v": 3,
+  "title": "两只老虎（双声部）",
+  "singer": "",
+  "lyricist": "",
+  "composer": "法国儿歌",
+  "maker": "谱友圈",
+  "key": "C",
+  "beats": 4,
+  "unit": 4,
+  "tempo": 108,
+  "capo": 0,
+  "customChords": {},
+  "tabVoices": ["指弹","扫弦"],
+  "voxVoices": ["旋律1"],
+  "lyricLines": 2,
+  "measures": [
+    {
+      "tabs": [
+        [
+          {"dur":8,"dotted":false,"chord":"C","notes":[{"s":5,"f":3}],"strum":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":3,"f":0}],"strum":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":2,"f":1}],"strum":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":1,"f":0}],"strum":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":2,"f":1}],"strum":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":3,"f":0}],"strum":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":5,"f":3}],"strum":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":3,"f":0}],"strum":""}
+        ],
+        [
+          {
+            "dur": 4,
+            "dotted": false,
+            "chord": "C",
+            "notes": [{"s":5,"f":3},{"s":4,"f":2},{"s":3,"f":0},{"s":2,"f":1},{"s":1,"f":0}],
+            "strum": "d"
+          },
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":5,"f":3},{"s":4,"f":2},{"s":3,"f":0},{"s":2,"f":1},{"s":1,"f":0}],
+            "strum": "d"
+          },
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":5,"f":3},{"s":4,"f":2},{"s":3,"f":0},{"s":2,"f":1},{"s":1,"f":0}],
+            "strum": "u"
+          },
+          {
+            "dur": 4,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":5,"f":3},{"s":4,"f":2},{"s":3,"f":0},{"s":2,"f":1},{"s":1,"f":0}],
+            "strum": "d"
+          },
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":5,"f":3},{"s":4,"f":2},{"s":3,"f":0},{"s":2,"f":1},{"s":1,"f":0}],
+            "strum": "d"
+          },
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":5,"f":3},{"s":4,"f":2},{"s":3,"f":0},{"s":2,"f":1},{"s":1,"f":0}],
+            "strum": "u"
+          }
+        ]
+      ],
+      "voxes": [
+        [
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":["两","Frè"],"tie":false,"syl":[0,1]},
+          {"dur":4,"dotted":false,"deg":2,"acc":"","oct":0,"lyrics":["只","re"],"tie":false},
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":["老","Jac"],"tie":false,"syl":[0,1]},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":["虎","ques"],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [
+        [
+          {"dur":8,"dotted":false,"chord":"C","notes":[{"s":5,"f":3}],"strum":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":3,"f":0}],"strum":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":2,"f":1}],"strum":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":1,"f":0}],"strum":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":2,"f":1}],"strum":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":3,"f":0}],"strum":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":5,"f":3}],"strum":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":3,"f":0}],"strum":""}
+        ],
+        [
+          {
+            "dur": 4,
+            "dotted": false,
+            "chord": "C",
+            "notes": [{"s":5,"f":3},{"s":4,"f":2},{"s":3,"f":0},{"s":2,"f":1},{"s":1,"f":0}],
+            "strum": "d"
+          },
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":5,"f":3},{"s":4,"f":2},{"s":3,"f":0},{"s":2,"f":1},{"s":1,"f":0}],
+            "strum": "d"
+          },
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":5,"f":3},{"s":4,"f":2},{"s":3,"f":0},{"s":2,"f":1},{"s":1,"f":0}],
+            "strum": "u"
+          },
+          {
+            "dur": 4,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":5,"f":3},{"s":4,"f":2},{"s":3,"f":0},{"s":2,"f":1},{"s":1,"f":0}],
+            "strum": "d"
+          },
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":5,"f":3},{"s":4,"f":2},{"s":3,"f":0},{"s":2,"f":1},{"s":1,"f":0}],
+            "strum": "d"
+          },
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":5,"f":3},{"s":4,"f":2},{"s":3,"f":0},{"s":2,"f":1},{"s":1,"f":0}],
+            "strum": "u"
+          }
+        ]
+      ],
+      "voxes": [
+        [
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":["两","Frè"],"tie":false,"syl":[0,1]},
+          {"dur":4,"dotted":false,"deg":2,"acc":"","oct":0,"lyrics":["只","re"],"tie":false},
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":["老","Jac"],"tie":false,"syl":[0,1]},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":["虎","ques"],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [
+        [
+          {"dur":8,"dotted":false,"chord":"F","notes":[{"s":6,"f":1}],"strum":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":3,"f":2}],"strum":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":2,"f":1}],"strum":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":1,"f":1}],"strum":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":2,"f":1}],"strum":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":3,"f":2}],"strum":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":6,"f":1}],"strum":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":3,"f":2}],"strum":""}
+        ],
+        [
+          {
+            "dur": 4,
+            "dotted": false,
+            "chord": "F",
+            "notes": [{"s":6,"f":1},{"s":5,"f":3},{"s":4,"f":3},{"s":3,"f":2},{"s":2,"f":1},{"s":1,"f":1}],
+            "strum": "d"
+          },
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":6,"f":1},{"s":5,"f":3},{"s":4,"f":3},{"s":3,"f":2},{"s":2,"f":1},{"s":1,"f":1}],
+            "strum": "d"
+          },
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":6,"f":1},{"s":5,"f":3},{"s":4,"f":3},{"s":3,"f":2},{"s":2,"f":1},{"s":1,"f":1}],
+            "strum": "u"
+          },
+          {
+            "dur": 4,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":6,"f":1},{"s":5,"f":3},{"s":4,"f":3},{"s":3,"f":2},{"s":2,"f":1},{"s":1,"f":1}],
+            "strum": "d"
+          },
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":6,"f":1},{"s":5,"f":3},{"s":4,"f":3},{"s":3,"f":2},{"s":2,"f":1},{"s":1,"f":1}],
+            "strum": "d"
+          },
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":6,"f":1},{"s":5,"f":3},{"s":4,"f":3},{"s":3,"f":2},{"s":2,"f":1},{"s":1,"f":1}],
+            "strum": "u"
+          }
+        ]
+      ],
+      "voxes": [
+        [
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":["跑","Dor"],"tie":false,"syl":[0,1]},
+          {"dur":4,"dotted":false,"deg":4,"acc":"","oct":0,"lyrics":["得","mez"],"tie":false,"syl":[0,1]},
+          {"dur":2,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":["快","vous?"],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [
+        [
+          {"dur":8,"dotted":false,"chord":"G","notes":[{"s":6,"f":3}],"strum":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":3,"f":0}],"strum":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":2,"f":0}],"strum":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":1,"f":3}],"strum":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":2,"f":0}],"strum":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":3,"f":0}],"strum":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":6,"f":3}],"strum":""},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":3,"f":0}],"strum":""}
+        ],
+        [
+          {
+            "dur": 4,
+            "dotted": false,
+            "chord": "G",
+            "notes": [{"s":6,"f":3},{"s":5,"f":2},{"s":4,"f":0},{"s":3,"f":0},{"s":2,"f":0},{"s":1,"f":3}],
+            "strum": "d"
+          },
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":6,"f":3},{"s":5,"f":2},{"s":4,"f":0},{"s":3,"f":0},{"s":2,"f":0},{"s":1,"f":3}],
+            "strum": "d"
+          },
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":6,"f":3},{"s":5,"f":2},{"s":4,"f":0},{"s":3,"f":0},{"s":2,"f":0},{"s":1,"f":3}],
+            "strum": "u"
+          },
+          {
+            "dur": 4,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":6,"f":3},{"s":5,"f":2},{"s":4,"f":0},{"s":3,"f":0},{"s":2,"f":0},{"s":1,"f":3}],
+            "strum": "d"
+          },
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":6,"f":3},{"s":5,"f":2},{"s":4,"f":0},{"s":3,"f":0},{"s":2,"f":0},{"s":1,"f":3}],
+            "strum": "d"
+          },
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":6,"f":3},{"s":5,"f":2},{"s":4,"f":0},{"s":3,"f":0},{"s":2,"f":0},{"s":1,"f":3}],
+            "strum": "u"
+          }
+        ]
+      ],
+      "voxes": [
+        [
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":["跑","Dor"],"tie":false,"syl":[0,1]},
+          {"dur":4,"dotted":false,"deg":4,"acc":"","oct":0,"lyrics":["得","mez"],"tie":false,"syl":[0,1]},
+          {"dur":2,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":["快","vous?"],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    }
+  ]
+}

@@ -5585,6 +5585,15 @@ function pqFontsLanded(){
 }
 /* 导出用 @font-face（与页面同一份数据） */
 function pqFontCSS(){ return PQ_FONTS.map(f=>`@font-face{font-family:'${f.f}';font-style:${f.s};font-weight:${f.w};src:url(data:font/woff2;base64,${f.b}) format('woff2')}`).join(''); }
+/* ================= v70.8 回滚常量（规格 docs/spec-2026-12-v708.md §3.1 / D-27，第 0 步集成人加） =================
+   每项＝一处有意的刻版 / 显示更正（PROJECT.md「v70.8 基线前移清单」逐项签字）：1＝v70.8 行为，0＝回到 v70.7。
+   测试在页面内逐项置 0（page.evaluate('V708.g6=0') 后清渲染缓存重画），与冻结的 v707 快照（tests/v707_snap.js）对拍，证明每项 diff 只来自该项。
+   g6 跨声部括号提示（D-7）· voltaHook 一组房子末小节带反复线时收钩（D-14）· l1 力度「同一时段」上下分置（§2.4）· l2 层行不印段号（§2.11）·
+   tieK 纯 tk 同弦同品进联排弧 / tie / MIDI（D-18）· artBelow 记号在符头下方用 *Below 字形（D-32）· jpAcc 简谱小节内进位补 ♮（D-15）·
+   jpStacc 简谱跳音 / 顿音改 SMuFL 楔（D-17）· tabTup 联排五线谱连音与延长号（§2.10）· jpVerse 简谱段号（§2.11 JP8）· tabTs 第 2 轨起 TAB 拍号（TB8）·
+   dynPre 预组合力度与括号力度（D-19）· hdrQ 页头 ♩ SMuFL 拼字（D-21）· fnKey 转调段级数（D-22）· fnDn 降号调借用和弦（D-23）· sufNorm 和弦后缀规范化（D-24）。
+   字体（D-20）不设常量（N4 两侧都用 v70.8 字体子集）。第 0 步只登记、尚无读点：谱面 / 导出 / 播放逐字节同 v70.7；各组只改自己那一项的读点，不改键名、不删键。 */
+const V708 = {g6:1, voltaHook:1, l1:1, l2:1, tieK:1, artBelow:1, jpAcc:1, jpStacc:1, tabTup:1, jpVerse:1, tabTs:1, dynPre:1, hdrQ:1, fnKey:1, fnDn:1, sufNorm:1};
 /* ================= 基础数据 ================= */
 const TUNING = [64,59,55,50,45,40];        // 吉他 1-6 弦 (E B G D A E)
 const UKU_TUNING = [69,64,60,67];          // 尤克里里 1-4 弦 (A E C G，high-G)
@@ -9750,9 +9759,9 @@ function exGridStep(opts, i, key){
       音级/品位/技法/房子号四个字段能产出可执行属性，均由 ①② 覆盖）；④ 对象键名剥 <>（customChords 以和弦名为键）。
    与 sanitizeUntrusted 的分工：那是**不可信来源**的严格版（另剥引号、自由文本也剥 <>），这里是自有数据的无损版。
    常量放在 migrate 之前：顶层 const 有暂时性死区，不能让 migrate 引用到声明在它后面的常量。 */
-const SAN_NUM = new Set(['v','beats','unit','tempo','capo','lyricLines','dur','deg','oct','s','f','volta','simile','tup','mi','ci','vi','li','si','q','bpm','syl','voxTransp','voxClefOct','rowNames','trem2','voxLayer','hid','lay']);   /* v70.4 双音震音杠数 col.trem2；v70.5 同谱表双声部 song.voxLayer（1＝本行是上一行谱表的第二声部）、隐形休止 col.hid、见证 mixer['vox:i'].lay（三个键名在既有歌曲数据里 0 处） */
-const SAN_ENUM_KEEP = {dyn:new Set(['<','>'])};
-const SAN_FREE = new Set(['title','singer','lyricist','composer','maker','lyrics','label','anno','text','name','tabVoices','voxVoices','intro','desc','note','tempoTerm','author','voxShort','sw']);   /* v70.4 D song.src.sw（软件名，自由文本；src.via 是短码，走默认分支剥 <>） */
+const SAN_NUM = new Set(['v','beats','unit','tempo','capo','lyricLines','dur','deg','oct','s','f','volta','simile','tup','mi','ci','vi','li','si','q','bpm','syl','voxTransp','voxClefOct','rowNames','trem2','voxLayer','hid','lay','accCour','accShow','voltaNo','rptN']);   /* v70.4 双音震音杠数 col.trem2；v70.5 同谱表双声部 song.voxLayer（1＝本行是上一行谱表的第二声部）、隐形休止 col.hid、见证 mixer['vox:i'].lay（三个键名在既有歌曲数据里 0 处）；v70.8（规格 §1.1）song.accCour、col / adds[i].accShow、mea.voltaNo（数组元素按键递归）、mea.rptN（四个键名在既有歌曲数据里 0 处） */
+const SAN_ENUM_KEEP = {dyn:new Set(['<','>']), dyn2:new Set(['<','>'])};   /* v70.8 col.dyn2 与 dyn 同值域：发夹 '<' '>' 同样白名单保留（不登记就会被剥成空串，规格 §1.1） */
+const SAN_FREE = new Set(['title','singer','lyricist','composer','maker','lyrics','label','anno','text','name','tabVoices','voxVoices','intro','desc','note','tempoTerm','author','voxShort','sw','navTxt']);   /* v70.4 D song.src.sw（软件名，自由文本；src.via 是短码，走默认分支剥 <>）；v70.8 mea.navTxt（导航文字，自由文本，输出点 esc / xesc；col.artic2 是短码，走默认分支） */
 function normalizeSongFields(v, key){
   if(Array.isArray(v)){ for(let i=0;i<v.length;i++) v[i]=normalizeSongFields(v[i], key); return v; }
   if(v && typeof v==='object'){
@@ -9794,6 +9803,9 @@ function migrate(s){
     /* v70.5 同谱表双声部（规格 §1.2 / D-3）：voxLayer 不是数组或长度≠旋律声部数（旧版本页面增删过声部，不可能复原）→ 删掉它和全部见证 mixer['vox:i'].lay；
        记谱法 / 八度谱号 / 移调不一致、缺见证的不删（宿主切回五线谱要能复原，判据 PQ_KIND.voxLayerOk 读的时候当独立谱表）；hid 不碰。老谱没有这个键＝不做事 */
     if(s.voxLayer!==undefined && !(Array.isArray(s.voxLayer) && s.voxLayer.length===(s.voxVoices||[]).length)) voxLayerDrop(s);
+    /* v70.8（规格 §1.10 / D-29）：新可选字段只删结构性孤儿（v70.7 及更早的编辑器清掉 dyn / artic / volta / repeatEnd 后留下的）；值域外的值不删不截，读时当没写。
+       老谱没有这些键＝不做事（逐字节不变） */
+    v708Orphans(s);
     return s; }
   if(s.v===2){
     s.v=3; s.tabVoices=['吉他1']; s.voxVoices=['旋律1']; s.lyricLines=1;
@@ -9830,6 +9842,58 @@ function migrate(s){
   if(!out.measures.length){ const t=song; song=out; out.measures.push(blankMeasure()); song=t; }
   return out;
 }
+/* ===== v70.8 第 0 步 · 记谱字段管道（规格 docs/spec-2026-12-v708.md §1；集成人加，只有数据规整、没有写入点）=====
+   新可选字段 8 个（只写非缺省值，回到缺省就删键）：song.accCour · col / adds[i].accShow · col.dyn2 · col.dyn2To · col.artic2 · mea.voltaNo · mea.rptN · mea.navTxt；
+   另有 acc:'n' 扩用（导入的源谱显式还原）。清洗：SAN_NUM（accCour / accShow / voltaNo / rptN）· SAN_ENUM_KEEP.dyn2（'<' '>'）· SAN_FREE（navTxt）· artic2 走短码默认分支；
+   服务端 api/scoredata.js 同表。下面四个 helper 由记谱字段组接着用（dynPut / 导入 / 旧外壳写入后调 dynNorm、toggleMark 调 articNorm），改实现就地改、不另声明同名函数。
+   dynCat(v)：记号类别——'d' 力度（DYN_GAIN 的键，含 sf / sfz / fp / rf…）· 'h' 发夹 '<' '>' 与文字渐变 cresc. / dim. / decresc. · 't' 速度 rit. / rall. / accel. / a tempo / rubato ·
+     'x' 其余文字（与 drawDyn 的 dkT 同口径，另收 decresc. / rall.）；空值 ''。
+   dynNorm(col)：不变式「dyn2 在 ⇒ dyn 在且两者类别不同；力度（d）永远在首槽；dyn2To 只跟 h 类的 dyn2」——无 dyn / 空 dyn2 / 同类 → 删 dyn2、dyn2To；
+     dyn2 不是 h 类 → 删 dyn2To；dyn 不是 d 而 dyn2 是 d → 两槽连同 To 对调（To 随值移动）。没有 dyn2 / dyn2To 键的列原样返回（老谱零改动）。
+   articNorm(col)：A 组 {stacc, staccatissimo, tenuto}、B 组 {accent, marcato}；artic2 在而 artic 空 → 提成 artic；两者同为已知同组值（tenuto＋stacc 除外）→ 删 artic2；
+     未知值保留（以后版本可能扩组合，读时当没写）。没有 artic2 键的列原样返回。
+   v708Orphans(s)：migrate 的孤儿规则（§1.10）——旋律列 dynNorm / articNorm；小节 voltaNo 不是非空数组或与 volta 不一致（volta＝voltaNo[0]≥2?2:1）→ 删；
+     rptN 所在小节没有 repeatEnd → 删。不补、不改其他字段；accShow / rptN / voltaNo 元素 / navTxt 的值域外取值一律不碰（PYQ-FORMAT「读取端忽略未知」口径）。 */
+function dynCat(v){
+  if(v==null || v==='') return '';
+  if(typeof v!=='string') return 'x';
+  if(v==='<' || v==='>' || v==='cresc.' || v==='dim.' || v==='decresc.') return 'h';
+  if(/^(rit|rall|accel|a tempo|rubato)/.test(v)) return 't';
+  return Object.prototype.hasOwnProperty.call(DYN_GAIN, v)? 'd' : 'x';
+}
+function dynNorm(c){
+  if(!c || typeof c!=='object' || (c.dyn2===undefined && c.dyn2To===undefined)) return c;
+  if(!c.dyn || !c.dyn2 || dynCat(c.dyn2)===dynCat(c.dyn)){ delete c.dyn2; delete c.dyn2To; return c; }
+  if(c.dyn2To!==undefined && dynCat(c.dyn2)!=='h') delete c.dyn2To;
+  if(dynCat(c.dyn)!=='d' && dynCat(c.dyn2)==='d'){
+    const v=c.dyn, to=c.dynTo;
+    c.dyn=c.dyn2; delete c.dynTo;
+    c.dyn2=v; if(to!==undefined && dynCat(v)==='h') c.dyn2To=to; else delete c.dyn2To;
+  }
+  return c;
+}
+function articNorm(c){
+  if(!c || typeof c!=='object' || c.artic2===undefined) return c;
+  if(!c.artic){ if(c.artic2) c.artic=c.artic2; delete c.artic2; return c; }
+  const g=v=> (v==='stacc' || v==='staccatissimo' || v==='tenuto')? 'A' : (v==='accent' || v==='marcato')? 'B' : '';
+  const a=g(c.artic), b=g(c.artic2), ts=(c.artic==='tenuto' && c.artic2==='stacc') || (c.artic==='stacc' && c.artic2==='tenuto');
+  if(a && a===b && !ts) delete c.artic2;
+  return c;
+}
+function v708Orphans(s){
+  if(!s || !Array.isArray(s.measures)) return s;
+  s.measures.forEach(m=>{
+    if(!m || typeof m!=='object') return;
+    if(m.voltaNo!==undefined && !(Array.isArray(m.voltaNo) && m.voltaNo.length && m.volta===(m.voltaNo[0]>=2? 2 : 1))) delete m.voltaNo;
+    if(m.rptN!==undefined && !m.repeatEnd) delete m.rptN;
+    if(Array.isArray(m.voxes)) m.voxes.forEach(v=>{ if(Array.isArray(v)) v.forEach(c=>{ dynNorm(c); articNorm(c); }); });
+  });
+  return s;
+}
+/* v70.8 第 0 步接口桩（规格 §1.5 / §2.3 / §2.4；记谱字段组 T7 / L1 接）：一个列上生效的力度 / 表情记号，按类别序（d 先）——[{v 值, to 终点 {mi,ci}｜null, k 槽位 'dyn'｜'dyn2'}]。
+   现状只有 dyn 一槽：col.dyn 非空返回 [{v:col.dyn, to:col.dynTo||null, k:'dyn'}]，否则 []。T7 在这里补 dyn2（按 dynCat 排 d 先；h 类的 to 做用时校验——同一声部、
+   终点在起点之后、目标列存在，不合格置 null），drawDyn 布局、L1 vlDynSplit、播放 / MIDI / MusicXML 导出都经它读，不直接读槽位。只读：不改 col。 */
+function dynsOf(col){ return col && col.dyn? [{v:col.dyn, to:col.dynTo||null, k:'dyn'}] : []; }
 
 /* ================= 乐理 ================= */
 function keyRef(){ return keyRefOf(song.key); }
@@ -10051,6 +10115,15 @@ const DYN_SM = {p:'dynamicPiano', m:'dynamicMezzo', f:'dynamicForte', s:'dynamic
 const DYN_SMK = 5.6;    /* 力度字形每谱线距 px（五线谱 SG＝7.5 的 0.75：f 全高约 13.3、p 的 x 高约 6.1，接近原 10.5 号粗斜体的视觉大小） */
 function dynSmOk(t){ return typeof t==='string' && /^[pmfszrn]{1,6}$/.test(t); }
 function dynSmRun(t, x, y){ const r=smRun([...t].map(ch=>DYN_SM[ch]), x, y, DYN_SMK, 'middle'); r.s=`<g data-dyn="${t}">${r.s}</g>`; return r; }   /* data-dyn：测试 / 点选按记号认（原来认 <text> 的字） */
+/* v70.8 第 0 步（规格 §5.2 热点「drawDyn」约定）：一个力度 / 表情记号「字」的画法——只管字形，不管放哪（x＝水平中心、y＝基线，同原写法）。
+   五线谱 / 简谱声部行的 drawDyn 经它画（单独的力度 / 表情文字、cresc. / dim. 虚线前的文字）；版面组 DYN_PRE（预组合字形、括号力度）只改这里，
+   记谱字段组 dyn2 的布局只改调用处的位置、不在这里排版。返回 {s 串, box 墨迹框 [x0,y0,x1,y1]｜null}：字形走 smg（AV_SINK 照常记，调用时机即记录时机，
+   调用处不可多调 / 提前调）；文字形态 box＝null（避让照旧解析 <text>）。第 0 步与 v70.7 逐字节同：力度词（dynSmOk）＝dynSmRun，其余＝原 10.5 号 PQ Serif 斜体
+   （rit. / accel. 开头 400，其余 700）。 */
+function dynGlyphSVG(v, x, y){
+  if(dynSmOk(v)) return dynSmRun(v, x, y);
+  return {s:`<text x="${x}" y="${y}" font-size="10.5" font-style="italic" font-weight="${/^(rit|accel)/.test(v)?'400':'700'}" font-family="'PQ Serif',serif" text-anchor="middle" fill="var(--ink)">${esc(v)}</text>`, box:null};
+}
 /* 连音数字：tupLabel 的「N」或「N:M」→ tuplet 数字 / 冒号；每谱线距 4.2px（数字高约 6.3，同原 8.5 号粗斜体） */
 const TUP_SMK = 4.2;
 function tupSmRun(lbl, x, y){ const r=smRun([...String(lbl)].map(ch=>ch===':'? 'tupletColon' : 'tuplet'+ch), x, y, TUP_SMK, 'middle'); r.s=r.s.replace(/<path /g, `<path data-tupn="${lbl}" `); return r; }   /* 不外包 <g>：简谱声部与联排行同源对拍按叶子元素比（tv_jpsame T1）；属性名避开工具栏的 [data-tup] 按钮 */
@@ -10308,6 +10381,11 @@ function accCarry(accSt, Li, targetAlt, keyAlt){
   }
   return '';
 }
+/* v70.8 第 0 步接口桩（规格 §2.1.1、§5.2 热点「进位」；记谱字段组 T14 实现，版面组 jpAccPlan 只读 o.prev）：
+   上一小节（mi−1）同谱表的末态变音表 {ap: alt}——键＝绝对音高 accPitchKey（字母序号＋7×八度，不随谱号变；不是谱位 Li / st），
+   值＝该音高在 mi−1 末尾的实际变音（半音数），只收「该小节写出的、≠该小节调号值」的，含从 mi−2 连进 mi−1 的续音；宿主与层共用（层对取物理谱表），按 RMEMO 缓存。
+   第 0 步返回空表＝任何音都不印提示记号（＝v70.7）。调用方只读、不改返回值（实现后可能是缓存里的同一个对象）。 */
+function accPrevAlt(mi, vi){ return {}; }
 /* v69.7（复核 E4）五线谱符干长度（线距，自离符干端最近的符头量起）——声部单符干 / 声部符杠组 / 联排五线谱单符干 / 联排符杠组四处同一个函数
    （此前四处各写一份：单符干 2.9（四分、二分）/ 3.2（八分、十六分）/ 3.8（三十二分），符杠组下限 2.9）：
    标准 3.5 线距（Gould《Behind Bars》/ LilyPond）；三十二分 4.25、六十四分 5（符尾多一面就加长）；
@@ -16749,7 +16827,7 @@ function renderCore(){
                 const wedge=(si2,xa0,xb0,yc,gA,gB)=>{ const [xa,xb]=ck(si2,xa0,xb0); E.put(si2, `<path d="M ${xa.toFixed(1)} ${(yc-gA).toFixed(1)} L ${xb.toFixed(1)} ${(yc-gB).toFixed(1)} M ${xa.toFixed(1)} ${(yc+gA).toFixed(1)} L ${xb.toFixed(1)} ${(yc+gB).toFixed(1)}" fill="none" stroke="var(--ink)" stroke-width="0.9"/>`); };
                 const dash=(si2,xa0,xb0,yc)=>{ const [xa,xb]=ck(si2,xa0,xb0); if(xb>xa+2) E.put(si2, `<line x1="${xa.toFixed(1)}" y1="${yc.toFixed(1)}" x2="${xb.toFixed(1)}" y2="${yc.toFixed(1)}" stroke="var(--ink)" stroke-width="0.9" stroke-dasharray="4 3"/>`); };
                 if(col.dyn==='cresc.' || col.dyn==='dim.'){
-                  E.put(sIdx, `<text x="${nx}" y="${dyY1}" font-size="10.5" font-style="italic" font-weight="700" font-family="'PQ Serif',serif" text-anchor="middle" fill="var(--ink)">${esc(col.dyn)}</text>`);
+                  E.put(sIdx, dynGlyphSVG(col.dyn, nx, dyY1).s);   /* v70.8 第 0 步：字经 dynGlyphSVG（与原 700 粗斜体文字逐字节同） */
                   if(ep.sys===sIdx) dash(sIdx, nx+20, xe, cy1);
                   else { dash(sIdx, nx+20, ox+sys.w, cy1); dash(ep.sys, oxSys(ep.sys), xe, cy2); }
                 }else if(ep.sys===sIdx){
@@ -16765,15 +16843,13 @@ function renderCore(){
                   E.put(sIdx, `<path d="M ${xL} ${dyY1-3} L ${xR} ${dyY1-6} M ${xL} ${dyY1-3} L ${xR} ${dyY1}" fill="none" stroke="var(--ink)" stroke-width="0.9"/>`);
                 else
                   E.put(sIdx, `<path d="M ${xL} ${dyY1-6} L ${xR} ${dyY1-3} M ${xL} ${dyY1} L ${xR} ${dyY1-3}" fill="none" stroke="var(--ink)" stroke-width="0.9"/>`);
-              }else if(dynSm){   /* v70.7 力度字形（Bravura dynamic*），基线与原文字同一条、按总步进宽居中 */
-                E.put(sIdx, dynSmRun(col.dyn, nx, dyY1).s);
-              }else{
-                E.put(sIdx, `<text x="${nx}" y="${dyY1}" font-size="10.5" font-style="italic" font-weight="${/^(rit|accel)/.test(col.dyn)?'400':'700'}" font-family="'PQ Serif',serif" text-anchor="middle" fill="var(--ink)">${esc(col.dyn)}</text>`);
+              }else{   /* v70.7 力度字形（Bravura dynamic*，基线与原文字同一条、按总步进宽居中）/ 其余文字——v70.8 第 0 步起两种都经 dynGlyphSVG（只换函数边界） */
+                E.put(sIdx, dynGlyphSVG(col.dyn, nx, dyY1).s);
               }
             };
             const dkT = (col.dyn==='<'||col.dyn==='>')? 'hairpin' : (col.dyn==='cresc.'||col.dyn==='dim.')? 'dtext' : /^(rit|accel|a tempo|rubato)/.test(col.dyn)? 'tempo' : DYN_GAIN[col.dyn]!=null? 'dyn' : 'expr';
             if(RW && (voc || !dual)) avDefer(AV, p, {fam: voc? 'dynU' : 'dyn', vi, tag:[dkT, lm.mi, ci], draw:drawDyn, anc: si2=> si2===sIdx? dyY : eyY,
-              box: dynSm? (si2=> si2===sIdx? [dynSmRun(col.dyn, nx, dyY).box.concat('t')] : []) : undefined});   /* v70.7 字形是 transform 路径、避让解析不读：墨迹框交给 job.box（同 tempoMarkSVG）；标 't'＝按「字」算（发夹 / 虚线收在它前面，同原文字力度） */
+              box: dynSm? (si2=> si2===sIdx? [dynGlyphSVG(col.dyn, nx, dyY).box.concat('t')] : []) : undefined});   /* v70.7 字形是 transform 路径、避让解析不读：墨迹框交给 job.box（同 tempoMarkSVG）；标 't'＝按「字」算（发夹 / 虚线收在它前面，同原文字力度） */
             else drawDyn({put:(_, s2)=>p.push(s2), dy:()=>0});
           }
           GTv&&col.dyn&&!vlDskip&&GTv((col.dyn==='<'||col.dyn==='>')? 'hairpin' : (col.dyn==='cresc.'||col.dyn==='dim.')? 'dtext' : /^(rit|accel|a tempo|rubato)/.test(col.dyn)? 'tempo' : DYN_GAIN[col.dyn]!=null? 'dyn' : 'expr', lm.mi, ci);

@@ -1,0 +1,220 @@
+{
+  "fixture": "dyn_bad_to",
+  "spec": "docs/spec-2026-12-v708.md §1.5「用时校验」、§4.1 D6",
+  "expect": "dyn2 按单音记号；MusicXML 不写 wedge start；数据不改",
+  "cases": [
+    {
+      "id": "D6a",
+      "desc": "dyn2To 越界（mi 超出小节数）",
+      "song": {
+        "v": 3,
+        "title": "D6a",
+        "singer": "",
+        "lyricist": "",
+        "composer": "",
+        "maker": "",
+        "key": "C",
+        "beats": 4,
+        "unit": 4,
+        "tempo": 90,
+        "capo": 0,
+        "customChords": {},
+        "inst": "guitar",
+        "tabVoices": [],
+        "voxVoices": ["旋律1"],
+        "voxNotations": ["staff"],
+        "lyricLines": 0,
+        "measures": [
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {
+                  "dur": 4,
+                  "dotted": false,
+                  "deg": 1,
+                  "acc": "",
+                  "oct": 1,
+                  "lyrics": [],
+                  "tie": false,
+                  "dyn": "f",
+                  "dyn2": "<",
+                  "dyn2To": {"mi":5,"ci":0}
+                },
+                {"dur":4,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false},
+                {"dur":2,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false}
+              ]
+            ],
+            "repeatStart": false,
+            "repeatEnd": false
+          },
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":4,"acc":"","oct":1,"lyrics":[],"tie":false}]],
+            "repeatStart": false,
+            "repeatEnd": false,
+            "finalBar": true
+          }
+        ]
+      },
+      "at": [0,0,0]
+    },
+    {
+      "id": "D6b",
+      "desc": "dyn2To 指向起点列自己",
+      "song": {
+        "v": 3,
+        "title": "D6b",
+        "singer": "",
+        "lyricist": "",
+        "composer": "",
+        "maker": "",
+        "key": "C",
+        "beats": 4,
+        "unit": 4,
+        "tempo": 90,
+        "capo": 0,
+        "customChords": {},
+        "inst": "guitar",
+        "tabVoices": [],
+        "voxVoices": ["旋律1"],
+        "voxNotations": ["staff"],
+        "lyricLines": 0,
+        "measures": [
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {
+                  "dur": 4,
+                  "dotted": false,
+                  "deg": 1,
+                  "acc": "",
+                  "oct": 1,
+                  "lyrics": [],
+                  "tie": false,
+                  "dyn": "mf",
+                  "dyn2": ">",
+                  "dyn2To": {"mi":0,"ci":0}
+                },
+                {"dur":4,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false},
+                {"dur":2,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false}
+              ]
+            ],
+            "repeatStart": false,
+            "repeatEnd": false
+          }
+        ]
+      },
+      "at": [0,0,0]
+    },
+    {
+      "id": "D6c",
+      "desc": "dyn2To 在起点之前",
+      "song": {
+        "v": 3,
+        "title": "D6c",
+        "singer": "",
+        "lyricist": "",
+        "composer": "",
+        "maker": "",
+        "key": "C",
+        "beats": 4,
+        "unit": 4,
+        "tempo": 90,
+        "capo": 0,
+        "customChords": {},
+        "inst": "guitar",
+        "tabVoices": [],
+        "voxVoices": ["旋律1"],
+        "voxNotations": ["staff"],
+        "lyricLines": 0,
+        "measures": [
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false},
+                {
+                  "dur": 4,
+                  "dotted": false,
+                  "deg": 2,
+                  "acc": "",
+                  "oct": 1,
+                  "lyrics": [],
+                  "tie": false,
+                  "dyn": "p",
+                  "dyn2": "<",
+                  "dyn2To": {"mi":0,"ci":0}
+                },
+                {"dur":2,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false}
+              ]
+            ],
+            "repeatStart": false,
+            "repeatEnd": false
+          }
+        ]
+      },
+      "at": [0,0,1]
+    },
+    {
+      "id": "D6d",
+      "desc": "层上的 dyn2To 指到层里不存在的列（宿主那一行有第 4 列，层只有 2 列）",
+      "song": {
+        "v": 3,
+        "title": "D6d",
+        "singer": "",
+        "lyricist": "",
+        "composer": "",
+        "maker": "",
+        "key": "C",
+        "beats": 4,
+        "unit": 4,
+        "tempo": 90,
+        "capo": 0,
+        "customChords": {},
+        "inst": "guitar",
+        "tabVoices": [],
+        "voxVoices": ["旋律","旋律·2"],
+        "voxNotations": ["staff","staff"],
+        "lyricLines": 0,
+        "voxLayer": [null,1],
+        "mixer": {
+          "vox:0": {"on":true,"solo":false,"inst":"piano","vol":1,"pan":null},
+          "vox:1": {"on":true,"solo":false,"inst":"piano","vol":1,"pan":null,"lay":1}
+        },
+        "measures": [
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":4,"acc":"","oct":1,"lyrics":[],"tie":false}
+              ],
+              [
+                {
+                  "dur": 2,
+                  "dotted": false,
+                  "deg": 3,
+                  "acc": "",
+                  "oct": 0,
+                  "lyrics": [],
+                  "tie": false,
+                  "dyn": "mf",
+                  "dyn2": "<",
+                  "dyn2To": {"mi":0,"ci":3}
+                },
+                {"dur":2,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false}
+              ]
+            ],
+            "repeatStart": false,
+            "repeatEnd": false
+          }
+        ]
+      },
+      "at": [0,1,0]
+    }
+  ]
+}

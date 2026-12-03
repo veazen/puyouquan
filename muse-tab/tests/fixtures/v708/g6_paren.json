@@ -1,0 +1,241 @@
+{
+  "fixture": "g6_paren",
+  "spec": "docs/spec-2026-12-v708.md §2.2、D-7、§4.1 G1",
+  "cases": [
+    {
+      "id": "G1a",
+      "desc": "宿主第 1 拍 F♯4（二分），层第 2 拍 F♯4：层印 (♯)",
+      "song": {
+        "v": 3,
+        "title": "G1a",
+        "singer": "",
+        "lyricist": "",
+        "composer": "",
+        "maker": "",
+        "key": "C",
+        "beats": 4,
+        "unit": 4,
+        "tempo": 90,
+        "capo": 0,
+        "customChords": {},
+        "inst": "guitar",
+        "tabVoices": [],
+        "voxVoices": ["旋律","旋律·2"],
+        "voxNotations": ["staff","staff"],
+        "lyricLines": 0,
+        "voxLayer": [null,1],
+        "mixer": {
+          "vox:0": {"on":true,"solo":false,"inst":"piano","vol":1,"pan":null},
+          "vox:1": {"on":true,"solo":false,"inst":"piano","vol":1,"pan":null,"lay":1}
+        },
+        "measures": [
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {"dur":2,"dotted":false,"deg":4,"acc":"#","oct":0,"lyrics":[],"tie":false},
+                {"dur":2,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false}
+              ],
+              [
+                {"dur":4,"dotted":false,"deg":2,"acc":"","oct":0,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":4,"acc":"#","oct":0,"lyrics":[],"tie":false},
+                {"dur":2,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false}
+              ]
+            ],
+            "repeatStart": false,
+            "repeatEnd": false
+          }
+        ]
+      },
+      "expect": [{"mi":0,"ci":0,"vi":0,"staff":"♯"},{"mi":0,"ci":1,"vi":1,"staff":"(♯)"}]
+    },
+    {
+      "id": "G1b",
+      "desc": "同时起拍的同度 F♯4：一个 ♯ 管两个符头，不印括号",
+      "song": {
+        "v": 3,
+        "title": "G1b",
+        "singer": "",
+        "lyricist": "",
+        "composer": "",
+        "maker": "",
+        "key": "C",
+        "beats": 4,
+        "unit": 4,
+        "tempo": 90,
+        "capo": 0,
+        "customChords": {},
+        "inst": "guitar",
+        "tabVoices": [],
+        "voxVoices": ["旋律","旋律·2"],
+        "voxNotations": ["staff","staff"],
+        "lyricLines": 0,
+        "voxLayer": [null,1],
+        "mixer": {
+          "vox:0": {"on":true,"solo":false,"inst":"piano","vol":1,"pan":null},
+          "vox:1": {"on":true,"solo":false,"inst":"piano","vol":1,"pan":null,"lay":1}
+        },
+        "measures": [
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {"dur":4,"dotted":false,"deg":4,"acc":"#","oct":0,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false},
+                {"dur":2,"dotted":false,"deg":6,"acc":"","oct":0,"lyrics":[],"tie":false}
+              ],
+              [
+                {"dur":4,"dotted":false,"deg":4,"acc":"#","oct":0,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false},
+                {"dur":2,"dotted":false,"deg":2,"acc":"","oct":0,"lyrics":[],"tie":false}
+              ]
+            ],
+            "repeatStart": false,
+            "repeatEnd": false
+          }
+        ]
+      },
+      "expect": [{"mi":0,"ci":0,"vi":0,"staff":"♯"},{"mi":0,"ci":0,"vi":1,"staff":null}]
+    },
+    {
+      "id": "G1c",
+      "desc": "每声部一次：层第 2、3 拍两个 F♯4，只第一个印 (♯)",
+      "song": {
+        "v": 3,
+        "title": "G1c",
+        "singer": "",
+        "lyricist": "",
+        "composer": "",
+        "maker": "",
+        "key": "C",
+        "beats": 4,
+        "unit": 4,
+        "tempo": 90,
+        "capo": 0,
+        "customChords": {},
+        "inst": "guitar",
+        "tabVoices": [],
+        "voxVoices": ["旋律","旋律·2"],
+        "voxNotations": ["staff","staff"],
+        "lyricLines": 0,
+        "voxLayer": [null,1],
+        "mixer": {
+          "vox:0": {"on":true,"solo":false,"inst":"piano","vol":1,"pan":null},
+          "vox:1": {"on":true,"solo":false,"inst":"piano","vol":1,"pan":null,"lay":1}
+        },
+        "measures": [
+          {
+            "tabs": [],
+            "voxes": [
+              [{"dur":1,"dotted":false,"deg":4,"acc":"#","oct":0,"lyrics":[],"tie":false}],
+              [
+                {"dur":4,"dotted":false,"deg":2,"acc":"","oct":0,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":4,"acc":"#","oct":0,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":4,"acc":"#","oct":0,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false}
+              ]
+            ],
+            "repeatStart": false,
+            "repeatEnd": false
+          }
+        ]
+      },
+      "expect": [{"mi":0,"ci":1,"vi":1,"staff":"(♯)"},{"mi":0,"ci":2,"vi":1,"staff":null}]
+    },
+    {
+      "id": "G1d",
+      "desc": "反方向：层第 1 拍 F♯4，宿主第 3 拍 F♯4：宿主印 (♯)",
+      "song": {
+        "v": 3,
+        "title": "G1d",
+        "singer": "",
+        "lyricist": "",
+        "composer": "",
+        "maker": "",
+        "key": "C",
+        "beats": 4,
+        "unit": 4,
+        "tempo": 90,
+        "capo": 0,
+        "customChords": {},
+        "inst": "guitar",
+        "tabVoices": [],
+        "voxVoices": ["旋律","旋律·2"],
+        "voxNotations": ["staff","staff"],
+        "lyricLines": 0,
+        "voxLayer": [null,1],
+        "mixer": {
+          "vox:0": {"on":true,"solo":false,"inst":"piano","vol":1,"pan":null},
+          "vox:1": {"on":true,"solo":false,"inst":"piano","vol":1,"pan":null,"lay":1}
+        },
+        "measures": [
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {"dur":4,"dotted":false,"deg":6,"acc":"","oct":0,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":7,"acc":"","oct":0,"lyrics":[],"tie":false},
+                {"dur":2,"dotted":false,"deg":4,"acc":"#","oct":0,"lyrics":[],"tie":false}
+              ],
+              [
+                {"dur":2,"dotted":false,"deg":4,"acc":"#","oct":0,"lyrics":[],"tie":false},
+                {"dur":2,"dotted":false,"deg":2,"acc":"","oct":0,"lyrics":[],"tie":false}
+              ]
+            ],
+            "repeatStart": false,
+            "repeatEnd": false
+          }
+        ]
+      },
+      "expect": [{"mi":0,"ci":0,"vi":1,"staff":"♯"},{"mi":0,"ci":2,"vi":0,"staff":"(♯)"}]
+    },
+    {
+      "id": "G1e",
+      "desc": "值不同不是提示：层第 2 拍 F♮4 印 ♮，宿主第 3 拍 F♯4 重印 ♯（都不带括号）",
+      "song": {
+        "v": 3,
+        "title": "G1e",
+        "singer": "",
+        "lyricist": "",
+        "composer": "",
+        "maker": "",
+        "key": "C",
+        "beats": 4,
+        "unit": 4,
+        "tempo": 90,
+        "capo": 0,
+        "customChords": {},
+        "inst": "guitar",
+        "tabVoices": [],
+        "voxVoices": ["旋律","旋律·2"],
+        "voxNotations": ["staff","staff"],
+        "lyricLines": 0,
+        "voxLayer": [null,1],
+        "mixer": {
+          "vox:0": {"on":true,"solo":false,"inst":"piano","vol":1,"pan":null},
+          "vox:1": {"on":true,"solo":false,"inst":"piano","vol":1,"pan":null,"lay":1}
+        },
+        "measures": [
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {"dur":4,"dotted":false,"deg":4,"acc":"#","oct":0,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false},
+                {"dur":2,"dotted":false,"deg":4,"acc":"#","oct":0,"lyrics":[],"tie":false}
+              ],
+              [
+                {"dur":4,"dotted":false,"deg":2,"acc":"","oct":0,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":4,"acc":"","oct":0,"lyrics":[],"tie":false},
+                {"dur":2,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false}
+              ]
+            ],
+            "repeatStart": false,
+            "repeatEnd": false
+          }
+        ]
+      },
+      "expect": [{"mi":0,"ci":1,"vi":1,"staff":"♮"},{"mi":0,"ci":2,"vi":0,"staff":"♯"}]
+    }
+  ]
+}

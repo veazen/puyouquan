@@ -23,6 +23,7 @@
    env：MUSETAB_URL · MUSETAB_BASE · ONLY=PV1,PV5 · SHOTS · PV_PERF=0 跳过 PV7 */
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
+const V708S = require('./v708_snap.js');   /* v70.8 第 0 步：谱面快照改读 fixtures/v708_off_snap.json（v707 冻结）；在模块顶层载入——CI 浏览器不同须现场重生基线时，子进程在套件开浏览器之前跑完 */
 const URL0 = process.env.MUSETAB_URL || 'file://' + path.resolve(__dirname, '../index.html');
 const withQ = (u, q) => { const i = u.indexOf('#'), base = i >= 0 ? u.slice(0, i) : u, h = i >= 0 ? u.slice(i) : ''; return base + (base.includes('?') ? '&' : '?') + q + h; };
 /* 对拍基线：tests/next_ref.json（完整 SHA；deploy.yml 浅克隆后按它单独补取这一个提交，REG-1）；CI 里拿不到＝判红（REG-6），MUSETAB_BASE=none 是本地显式跳过 */
@@ -381,9 +382,9 @@ function HELP() {
         const o = await EV(p, async () => { const out = []; for (const n of ['送别', '小星星', '欢乐颂']) { const ps = PRESETS.find(x => x.name.indexOf(n) >= 0); if (!ps) continue; __one(migrate(ps.make())); sel = { mi: 0, row: 'vox', vi: 0, ci: 0, si: 1 }; blurSel = true; render(); await __raf2(); out.push(n + ':' + __h($i('score').innerHTML)); } return out; });
         await close(p); return o; };
       const x = await grab(URL0, 'PV12-a'), y = await grab(BASEU, 'PV12-base');
-      /* v70.7 基线前移②：与 4c675f2 不同的（v70.7 力度字形与谱面字体：送别），改认仓库内 v70.7 快照 fixtures/v707_off_snap.json 的 preview 段（--write-snap707） */
-      const V7 = require('./v707_snap.js'), ok7 = x.length === y.length && x.every((v, i) => V7.eqOrSnap('preview', 'PV12b|' + String(v).split(':')[0], v, y[i])); V7.flush();
-      T('PV12', x.length >= 2 && ok7, 'PV12b 正常 render 的 #score 与基线（' + BASE_SHORT + '）逐字节相同，或＝v70.7 快照（yWin 不进正常渲染路径）', J({ x, y }));
+      /* v70.7 基线前移②（v70.8 第 0 步起改认 fixtures/v708_off_snap.json 的 preview 段，--write-snap708）：与 4c675f2 不同的（v70.7 力度字形与谱面字体：送别），改认仓库内 v70.7 快照 fixtures/v707_off_snap.json 的 preview 段（--write-snap707） */
+      const V7 = V708S, ok7 = x.length === y.length && x.every((v, i) => V7.eqOrSnap('preview', 'PV12b|' + String(v).split(':')[0], v, y[i])); V7.flush();
+      T('PV12', x.length >= 2 && ok7, 'PV12b 正常 render 的 #score 与基线（' + BASE_SHORT + '）逐字节相同，或＝v70.8 快照（yWin 不进正常渲染路径）', J({ x, y }));
     } else if (IN_CI) T('PV12', false, 'PV12b CI 里拿不到对拍基线（git show ' + BASE_SHORT + ' 失败；deploy.yml 应按 next_ref.json 补取），判红');
     else NOTE('PV12', '⚠️ 没有基线页，PV12b 跳过（本地）');
     await close(pg);

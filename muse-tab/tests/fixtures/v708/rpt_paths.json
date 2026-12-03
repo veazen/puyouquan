@@ -1,0 +1,285 @@
+{
+  "fixture": "rpt_paths",
+  "spec": "docs/spec-2026-12-v708.md §2.6、D-13、§4.1 V3b / V4b / V6",
+  "cases": [
+    {
+      "id": "Va",
+      "desc": "V3b：第 1、2 房各带反复线，第 3 房开口，末小节 D.C.——共 3 遍，D.C. 跳回后只奏第 3 房",
+      "song": {
+        "v": 3,
+        "title": "Va",
+        "singer": "",
+        "lyricist": "",
+        "composer": "",
+        "maker": "",
+        "key": "C",
+        "beats": 4,
+        "unit": 4,
+        "tempo": 90,
+        "capo": 0,
+        "customChords": {},
+        "inst": "guitar",
+        "tabVoices": [],
+        "voxVoices": ["旋律1"],
+        "lyricLines": 0,
+        "measures": [
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false}]],
+            "repeatStart": true,
+            "repeatEnd": false
+          },
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":2,"acc":"","oct":0,"lyrics":[],"tie":false}]],
+            "repeatStart": false,
+            "repeatEnd": true,
+            "volta": 1
+          },
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false}]],
+            "repeatStart": false,
+            "repeatEnd": true,
+            "volta": 2
+          },
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":4,"acc":"","oct":0,"lyrics":[],"tie":false}]],
+            "repeatStart": false,
+            "repeatEnd": false,
+            "volta": 2,
+            "voltaNo": [3]
+          },
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false}]],
+            "repeatStart": false,
+            "repeatEnd": false,
+            "dc": true
+          }
+        ]
+      },
+      "order": [0,1,0,2,0,3,4,0,3,4],
+      "note": "第 1、2 房只有回落值 volta（单元素且 ≤2 不写 voltaNo），同段第 3 房有 voltaNo——旧 volta 须按字面 1→[1]、2→[2] 解释，不能套 D-13 的 1→[1..T−1]、2→[T]"
+    },
+    {
+      "id": "Vb",
+      "desc": "rptN 3＋旧 volta 1 / 2（无 voltaNo）：前两遍奏第 1 房、第 3 遍奏第 2 房（D-13 映射 1→[1,2]、2→[3]）",
+      "song": {
+        "v": 3,
+        "title": "Vb",
+        "singer": "",
+        "lyricist": "",
+        "composer": "",
+        "maker": "",
+        "key": "C",
+        "beats": 4,
+        "unit": 4,
+        "tempo": 90,
+        "capo": 0,
+        "customChords": {},
+        "inst": "guitar",
+        "tabVoices": [],
+        "voxVoices": ["旋律1"],
+        "lyricLines": 0,
+        "measures": [
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false}]],
+            "repeatStart": true,
+            "repeatEnd": false
+          },
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":2,"acc":"","oct":0,"lyrics":[],"tie":false}]],
+            "repeatStart": false,
+            "repeatEnd": true,
+            "volta": 1,
+            "rptN": 3
+          },
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false}]],
+            "repeatStart": false,
+            "repeatEnd": false,
+            "volta": 2
+          }
+        ]
+      },
+      "order": [0,1,0,1,0,2]
+    },
+    {
+      "id": "Vc",
+      "desc": "V4b：D.S. 带旧房子（T＝2），新路径须逐事件等于老路径",
+      "song": {
+        "v": 3,
+        "title": "Vc",
+        "singer": "",
+        "lyricist": "",
+        "composer": "",
+        "maker": "",
+        "key": "C",
+        "beats": 4,
+        "unit": 4,
+        "tempo": 90,
+        "capo": 0,
+        "customChords": {},
+        "inst": "guitar",
+        "tabVoices": [],
+        "voxVoices": ["旋律1"],
+        "lyricLines": 0,
+        "measures": [
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false}]],
+            "repeatStart": false,
+            "repeatEnd": false
+          },
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":2,"acc":"","oct":0,"lyrics":[],"tie":false}]],
+            "repeatStart": true,
+            "repeatEnd": false,
+            "segno": true
+          },
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false}]],
+            "repeatStart": false,
+            "repeatEnd": true,
+            "volta": 1
+          },
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":4,"acc":"","oct":0,"lyrics":[],"tie":false}]],
+            "repeatStart": false,
+            "repeatEnd": false,
+            "volta": 2
+          },
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false}]],
+            "repeatStart": false,
+            "repeatEnd": false,
+            "ds": true
+          },
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}]],
+            "repeatStart": false,
+            "repeatEnd": false,
+            "finalBar": true
+          }
+        ]
+      },
+      "order": [0,1,2,1,3,4,1,3,4,5]
+    },
+    {
+      "id": "Vd",
+      "desc": "V4b：D.C. al Fine 带旧房子（T＝2）",
+      "song": {
+        "v": 3,
+        "title": "Vd",
+        "singer": "",
+        "lyricist": "",
+        "composer": "",
+        "maker": "",
+        "key": "C",
+        "beats": 4,
+        "unit": 4,
+        "tempo": 90,
+        "capo": 0,
+        "customChords": {},
+        "inst": "guitar",
+        "tabVoices": [],
+        "voxVoices": ["旋律1"],
+        "lyricLines": 0,
+        "measures": [
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false}]],
+            "repeatStart": true,
+            "repeatEnd": false
+          },
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":2,"acc":"","oct":0,"lyrics":[],"tie":false}]],
+            "repeatStart": false,
+            "repeatEnd": true,
+            "volta": 1
+          },
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false}]],
+            "repeatStart": false,
+            "repeatEnd": false,
+            "volta": 2,
+            "fine": true
+          },
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":4,"acc":"","oct":0,"lyrics":[],"tie":false}]],
+            "repeatStart": false,
+            "repeatEnd": false
+          },
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false}]],
+            "repeatStart": false,
+            "repeatEnd": false,
+            "dc": true
+          }
+        ]
+      },
+      "order": [0,1,0,2,3,4,0,2]
+    },
+    {
+      "id": "Ve",
+      "desc": "V6：navTxt 含 < & > 与 30 字长文字——SVG 走 esc、MusicXML 走 xesc；显示截到 24 字、数据不截",
+      "song": {
+        "v": 3,
+        "title": "Ve",
+        "singer": "",
+        "lyricist": "",
+        "composer": "",
+        "maker": "",
+        "key": "C",
+        "beats": 4,
+        "unit": 4,
+        "tempo": 90,
+        "capo": 0,
+        "customChords": {},
+        "inst": "guitar",
+        "tabVoices": [],
+        "voxVoices": ["旋律1"],
+        "lyricLines": 0,
+        "measures": [
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false}]],
+            "repeatStart": false,
+            "repeatEnd": false,
+            "fine": true,
+            "navTxt": "Fine <& coda>"
+          },
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":2,"acc":"","oct":0,"lyrics":[],"tie":false}]],
+            "repeatStart": false,
+            "repeatEnd": false
+          },
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false}]],
+            "repeatStart": false,
+            "repeatEnd": false,
+            "dc": true,
+            "navTxt": "D.C. al Fine (poi la Coda) 第二遍不反复"
+          }
+        ]
+      },
+      "order": [0,1,2,0]
+    }
+  ]
+}

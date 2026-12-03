@@ -1,0 +1,113 @@
+{
+  "fixture": "jp_acc_tie",
+  "spec": "docs/spec-2026-12-v708.md §2.8「跨小节连音线续音不改表」、§2.1.1 R1 规则 2",
+  "cases": [
+    {
+      "id": "JT1",
+      "desc": "无 accCour：m2 第 1 列是续音（数据 acc ♯，现状照印 ♯4），第 3 列 F4 acc 空",
+      "song": {
+        "v": 3,
+        "title": "JT",
+        "singer": "",
+        "lyricist": "",
+        "composer": "",
+        "maker": "",
+        "key": "C",
+        "beats": 4,
+        "unit": 4,
+        "tempo": 90,
+        "capo": 0,
+        "customChords": {},
+        "inst": "guitar",
+        "tabVoices": [],
+        "voxVoices": ["旋律1"],
+        "lyricLines": 0,
+        "measures": [
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":2,"acc":"","oct":0,"lyrics":[],"tie":false},
+                {"dur":2,"dotted":false,"deg":4,"acc":"#","oct":0,"lyrics":[],"tie":true}
+              ]
+            ],
+            "repeatStart": false,
+            "repeatEnd": false
+          },
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {"dur":4,"dotted":false,"deg":4,"acc":"#","oct":0,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":4,"acc":"","oct":0,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":6,"acc":"","oct":0,"lyrics":[],"tie":false}
+              ]
+            ],
+            "repeatStart": false,
+            "repeatEnd": false,
+            "finalBar": true
+          }
+        ]
+      },
+      "expect": {
+        "read": "m2 第 3 列按 GB 须读成 4（F4）",
+        "open": "§2.8 写「续音不改表」又写「数据 acc 非空照印」：续音印 ♯4 而后面的 4 不补 ♮，按 GB 读成 ♯4（v70.7 即如此）。须二选一：续音不印变音（同五线谱 staffColPlan 的 Gould 口径），或续音记入本小节进位表（4 前补 ♮）"
+      }
+    },
+    {
+      "id": "JT2",
+      "desc": "同 JT1 但 accCour:1：续音记入本小节 prev 表，第 3 列 F4 印提示 ♮（R1 规则 2）",
+      "song": {
+        "v": 3,
+        "title": "JT",
+        "singer": "",
+        "lyricist": "",
+        "composer": "",
+        "maker": "",
+        "key": "C",
+        "beats": 4,
+        "unit": 4,
+        "tempo": 90,
+        "capo": 0,
+        "customChords": {},
+        "inst": "guitar",
+        "tabVoices": [],
+        "voxVoices": ["旋律1"],
+        "lyricLines": 0,
+        "accCour": 1,
+        "measures": [
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":2,"acc":"","oct":0,"lyrics":[],"tie":false},
+                {"dur":2,"dotted":false,"deg":4,"acc":"#","oct":0,"lyrics":[],"tie":true}
+              ]
+            ],
+            "repeatStart": false,
+            "repeatEnd": false
+          },
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {"dur":4,"dotted":false,"deg":4,"acc":"#","oct":0,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":4,"acc":"","oct":0,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":6,"acc":"","oct":0,"lyrics":[],"tie":false}
+              ]
+            ],
+            "repeatStart": false,
+            "repeatEnd": false,
+            "finalBar": true
+          }
+        ]
+      },
+      "expect": [{"mi":1,"ci":2,"jp":"♮"}],
+      "note": "续音（m2 第 1 列）印不印 ♯ 按 JT1 的定论"
+    }
+  ]
+}

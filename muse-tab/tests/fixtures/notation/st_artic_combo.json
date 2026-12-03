@@ -1,0 +1,127 @@
+{
+  "v": 3,
+  "title": "st_artic_combo（组合演奏法）",
+  "singer": "",
+  "lyricist": "",
+  "composer": "",
+  "maker": "",
+  "key": "C",
+  "beats": 4,
+  "unit": 4,
+  "tempo": 90,
+  "capo": 0,
+  "customChords": {},
+  "inst": "guitar",
+  "tabVoices": [],
+  "voxVoices": ["旋律1"],
+  "voxNotations": ["staff"],
+  "lyricLines": 0,
+  "measures": [
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false,"artic":"tenuto","artic2":"stacc"},
+          {"dur":4,"dotted":false,"deg":4,"acc":"","oct":0,"lyrics":[],"tie":false,"artic":"stacc","artic2":"accent"},
+          {"dur":4,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false,"artic":"stacc","artic2":"marcato"},
+          {"dur":4,"dotted":false,"deg":6,"acc":"","oct":0,"lyrics":[],"tie":false,"artic":"tenuto","artic2":"accent"}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":4,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false,"artic":"tenuto","artic2":"stacc"},
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false,"artic":"stacc","artic2":"accent"},
+          {"dur":4,"dotted":false,"deg":4,"acc":"","oct":1,"lyrics":[],"tie":false,"artic":"stacc","artic2":"marcato"},
+          {"dur":4,"dotted":false,"deg":5,"acc":"","oct":1,"lyrics":[],"tie":false,"artic":"tenuto","artic2":"accent"}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false,"artic":"tenuto","artic2":"marcato"},
+          {
+            "dur": 4,
+            "dotted": false,
+            "deg": 4,
+            "acc": "",
+            "oct": 0,
+            "lyrics": [],
+            "tie": false,
+            "artic": "staccatissimo",
+            "artic2": "accent"
+          },
+          {
+            "dur": 4,
+            "dotted": false,
+            "deg": 5,
+            "acc": "",
+            "oct": 0,
+            "lyrics": [],
+            "tie": false,
+            "artic": "staccatissimo",
+            "artic2": "marcato"
+          },
+          {"dur":4,"dotted":false,"deg":6,"acc":"","oct":0,"lyrics":[],"tie":false,"artic":"accent"}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":4,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false,"artic":"tenuto","artic2":"marcato"},
+          {
+            "dur": 4,
+            "dotted": false,
+            "deg": 3,
+            "acc": "",
+            "oct": 1,
+            "lyrics": [],
+            "tie": false,
+            "artic": "staccatissimo",
+            "artic2": "accent"
+          },
+          {
+            "dur": 4,
+            "dotted": false,
+            "deg": 4,
+            "acc": "",
+            "oct": 1,
+            "lyrics": [],
+            "tie": false,
+            "artic": "staccatissimo",
+            "artic2": "marcato"
+          },
+          {"dur":4,"dotted":false,"deg":5,"acc":"","oct":1,"lyrics":[],"tie":false,"artic":"marcato"}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":4,"dotted":false,"deg":4,"acc":"","oct":0,"lyrics":[],"tie":false,"artic":"marcato"},
+          {"dur":4,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false,"artic":"tenuto"},
+          {"dur":4,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false,"artic":"accent","artic2":"stacc"},
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false,"artic":"marcato","artic2":"tenuto"}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false,
+      "finalBar": true
+    }
+  ]
+}

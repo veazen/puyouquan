@@ -201,6 +201,11 @@ const CORE = [
   'tv_v707font',
   /* v70.7 版面①确定性（方案 §3.5）：版面组 B tv_v707four——四处一致矩阵（新外壳 / 旧外壳 / 离屏 / 打印的断行与页数；固定版宽谱跨外壳跨视口同一版面）；单跑约 1 分钟 */
   'tv_v707four',
+  /* v70.8（规格 docs/spec-2026-12-v708.md §4.1）五个新套件：主套件只加载 tests/v708/ 下的段文件并汇总，断言按组写在各自的段文件里（避免合并冲突）——
+     tv_v708mark（mark_acc / mark_dyn / mark_art 记谱字段组 · mark_lay 版面组）· tv_v708rpt（rpt 记谱字段组）· tv_v708eng（eng 版面组）·
+     tv_v708int（int 集成人 · int_a 记谱字段组）· tv_v708fn（fn 和弦引擎组 · io 互通并行线，包 b）。第 0 步空壳：tv_v708int 已有 I0 / N1 / N2（开一个页面，约 10 秒），
+     其余 0 条断言、不开浏览器（约 1 秒）；tv_v708fn 属包 b，本轮不做也照样进 CORE（空壳零成本，包 b 加断言后自动进门禁） */
+  'tv_v708mark', 'tv_v708rpt', 'tv_v708eng', 'tv_v708int', 'tv_v708fn',
 ];
 const suites = process.argv.slice(2).length ? process.argv.slice(2) : CORE;
 /* v68.2 收尾 ENG-7：个别套件单独放宽超时（只防挂死，不放宽断言）。tv_newpanel 44 项（v68.2 迁移后新外壳 + 旧外壳两段：T4 / T16 / T19 / T22 / T28 / T37 各跑两遍）
@@ -241,6 +246,8 @@ const report = r => {
   // 不强制要求 PASS/NO ERRORS 标记——部分老套件仅逐行打 ✅（如 tv_brace）。
   const bad = code !== 0 || /❌/.test(out) || !out.trim();
   console.log((bad ? '❌ FAIL' : '✅ pass') + '  ' + s + (code ? '  exit=' + code : ''));
+  /* v70.8 第 0 步（规格 §5.3-3a）：通过的套件也回显「ℹ️ … 快照放行 / 现场重生」行（snap_src.js / v708_snap.js 打的），CI 日志里能看到哪些段按同页放行、哪些现场重生了基线 */
+  out.split('\n').filter(l => /^ℹ️ .*(快照放行|现场重生)/.test(l)).slice(0, 12).forEach(l => console.log('    ' + l.slice(0, 600)));
   if (bad) {
     fail++; failed.push(s);
     out.split('\n').filter(l => /❌|Error|error:|throw/.test(l)).slice(0, 6).forEach(l => console.log('    ' + l));

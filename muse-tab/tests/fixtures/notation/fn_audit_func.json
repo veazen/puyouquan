@@ -1,0 +1,209 @@
+{
+  "v": 3,
+  "title": "fn_audit_func（功能谱级数审计）",
+  "singer": "",
+  "lyricist": "",
+  "composer": "",
+  "maker": "",
+  "key": "C",
+  "beats": 4,
+  "unit": 4,
+  "tempo": 90,
+  "capo": 0,
+  "customChords": {},
+  "inst": "guitar",
+  "func": true,
+  "tabVoices": [],
+  "voxVoices": ["旋律1"],
+  "lyricLines": 0,
+  "measures": [
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":2,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false,"chord":"C"},
+          {"dur":2,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"Am"}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":2,"dotted":false,"deg":4,"acc":"","oct":0,"lyrics":[],"tie":false,"chord":"Dm7"},
+          {"dur":2,"dotted":false,"deg":7,"acc":"","oct":0,"lyrics":[],"tie":false,"chord":"G7"}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":2,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false,"chord":"Em"},
+          {"dur":2,"dotted":false,"deg":1,"acc":"#","oct":1,"lyrics":[],"tie":false,"chord":"A7"}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":2,"dotted":false,"deg":6,"acc":"","oct":0,"lyrics":[],"tie":false,"chord":"Dm"},
+          {"dur":2,"dotted":false,"deg":4,"acc":"#","oct":0,"lyrics":[],"tie":false,"chord":"D7"}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":2,"dotted":false,"deg":6,"acc":"","oct":0,"lyrics":[],"tie":false,"chord":"F"},
+          {"dur":2,"dotted":false,"deg":6,"acc":"b","oct":0,"lyrics":[],"tie":false,"chord":"Fm"}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":2,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false,"chord":"C/E"},
+          {"dur":2,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false,"chord":"Eb"}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":2,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"Ab"},
+          {"dur":2,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"Bb"}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":2,"dotted":false,"deg":4,"acc":"","oct":0,"lyrics":[],"tie":false,"chord":"Db"},
+          {"dur":2,"dotted":false,"deg":7,"acc":"b","oct":0,"lyrics":[],"tie":false,"chord":"Gb7"}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":2,"dotted":false,"deg":6,"acc":"b","oct":0,"lyrics":[],"tie":false,"chord":"Db7"},
+          {"dur":2,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false,"chord":"C"}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":2,"dotted":false,"deg":5,"acc":"#","oct":0,"lyrics":[],"tie":false,"chord":"E7"},
+          {"dur":2,"dotted":false,"deg":2,"acc":"#","oct":1,"lyrics":[],"tie":false,"chord":"B7"}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":2,"dotted":false,"deg":6,"acc":"","oct":0,"lyrics":[],"tie":false,"chord":"F#dim7"},
+          {"dur":2,"dotted":false,"deg":7,"acc":"","oct":0,"lyrics":[],"tie":false,"chord":"G#dim7"}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":2,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"F#m7b5"},
+          {"dur":2,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"Bdim"}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":2,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"G/B"},
+          {"dur":2,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"Am/G"}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":2,"dotted":false,"deg":6,"acc":"","oct":0,"lyrics":[],"tie":false,"chord":"D/F#"},
+          {"dur":2,"dotted":false,"deg":7,"acc":"","oct":0,"lyrics":[],"tie":false,"chord":"G"}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":2,"dotted":false,"deg":7,"acc":"","oct":0,"lyrics":[],"tie":false,"chord":"E7/G#"},
+          {"dur":2,"dotted":false,"deg":7,"acc":"","oct":0,"lyrics":[],"tie":false,"chord":"E7/Ab"}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":2,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false,"chord":"Abmaj7"},
+          {"dur":2,"dotted":false,"deg":4,"acc":"","oct":0,"lyrics":[],"tie":false,"chord":"Bb7"}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":2,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"Fm/Ab"},
+          {"dur":2,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"C"}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false,
+      "finalBar": true
+    }
+  ]
+}

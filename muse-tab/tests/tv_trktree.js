@@ -46,6 +46,7 @@
    env：MUSETAB_URL 被测页（缺省 ../index.html）· MUSETAB_REF 参考页（none＝跳过对拍）· MUSETAB_REF_COMMIT · ONLY=T1,T5 · SHOTS=目录 存截图 */
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), os = require('os'), cp = require('child_process');
+const V708S = require('./v708_snap.js');   /* v70.8 第 0 步：谱面快照改读 fixtures/v708_off_snap.json（v707 冻结）；在模块顶层载入——CI 浏览器不同须现场重生基线时，子进程在套件开浏览器之前跑完 */
 const URL0 = process.env.MUSETAB_URL || 'file://' + path.resolve(__dirname, '../index.html');
 const withQ = (u, q) => { const i = u.indexOf('#'), base = i >= 0 ? u.slice(0, i) : u, h = i >= 0 ? u.slice(i) : ''; return base + (base.includes('?') ? '&' : '?') + q + h; };
 const FLOWU = withQ(URL0, 'shell=flow'), CLASSICU = withQ(URL0, 'shell=classic');
@@ -1156,8 +1157,8 @@ function T0SCN() {
            符头 / 符干 / 符杠 / 加线 / 临时记号 / 连音 / 歌词与随列宽平移的热区、小节线；联排谱只有五线谱的符干与符尾 / 符杠）；
            其余（纯简谱 / 六线谱）照旧与基线逐字节相同，且放行的恰好是带五线谱刻版的那几个（不多放一个） */
         const stf = B.r.stf || [], allow = i => !!stf[i];
-        /* v70.7 基线前移②：带力度的简谱预设（反复与段落示例 / 送别）因 v70.7 力度字形与谱面字体与 a8c2089 不同——改认仓库内 v70.7 快照 fixtures/v707_off_snap.json 的 trktree 段（--write-snap707） */
-        const V7 = require('./v707_snap.js');
+        /* v70.7 基线前移②（v70.8 第 0 步起改认 fixtures/v708_off_snap.json 的 trktree 段，--write-snap708）：带力度的简谱预设（反复与段落示例 / 送别）因 v70.7 力度字形与谱面字体与 a8c2089 不同——改认仓库内 v70.7 快照 fixtures/v707_off_snap.json 的 trktree 段（--write-snap707） */
+        const V7 = V708S;
         const ed = A.r.ed.map((x, i) => allow(i) || V7.eqOrSnap('trktree', 'T23c|ed|' + i, String(x), String(B.r.ed[i])) ? null : A.r.names[i]).filter(Boolean), off = A.r.off.map((x, i) => allow(i) || V7.eqOrSnap('trktree', 'T23c|off|' + i, String(x), String(B.r.off[i])) ? null : A.r.names[i]).filter(Boolean);
         V7.flush();
         const nAllow = stf.filter(Boolean).length;

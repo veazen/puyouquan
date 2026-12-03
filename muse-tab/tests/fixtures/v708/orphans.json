@@ -1,0 +1,275 @@
+{
+  "fixture": "orphans",
+  "spec": "docs/spec-2026-12-v708.md §1.1、§1.10、D-29、§4.1 N1 / N2",
+  "cases": [
+    {
+      "id": "N1",
+      "desc": "8 个新键都写一遍（合法值），经 normalizeSongFields / sanitizeUntrusted / scoreDataDanger 往返不变，dyn2 的 < 不被剥",
+      "song": {
+        "v": 3,
+        "title": "N1（v70.8 新键全写）",
+        "singer": "",
+        "lyricist": "",
+        "composer": "",
+        "maker": "",
+        "key": "C",
+        "beats": 4,
+        "unit": 4,
+        "tempo": 90,
+        "capo": 0,
+        "customChords": {},
+        "inst": "guitar",
+        "tabVoices": [],
+        "voxVoices": ["旋律1"],
+        "voxNotations": ["staff"],
+        "lyricLines": 0,
+        "accCour": 1,
+        "measures": [
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {"dur":4,"dotted":false,"deg":4,"acc":"#","oct":0,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false},
+                {
+                  "dur": 4,
+                  "dotted": false,
+                  "deg": 6,
+                  "acc": "",
+                  "oct": 0,
+                  "lyrics": [],
+                  "tie": false,
+                  "dyn": "f",
+                  "dyn2": "<",
+                  "dyn2To": {"mi":0,"ci":3}
+                },
+                {"dur":4,"dotted":false,"deg":7,"acc":"","oct":0,"lyrics":[],"tie":false}
+              ]
+            ],
+            "repeatStart": true,
+            "repeatEnd": false
+          },
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {"dur":4,"dotted":false,"deg":4,"acc":"n","oct":0,"lyrics":[],"tie":false,"accShow":1},
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false,"artic":"stacc","artic2":"accent"},
+                {
+                  "dur": 2,
+                  "dotted": false,
+                  "deg": 1,
+                  "acc": "",
+                  "oct": 0,
+                  "lyrics": [],
+                  "tie": false,
+                  "adds": [{"deg":3,"acc":"","oct":0,"accShow":2}]
+                }
+              ]
+            ],
+            "repeatStart": false,
+            "repeatEnd": true,
+            "volta": 1,
+            "voltaNo": [1,2]
+          },
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false}]],
+            "repeatStart": false,
+            "repeatEnd": false,
+            "volta": 2,
+            "voltaNo": [3]
+          },
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false}]],
+            "repeatStart": true,
+            "repeatEnd": false
+          },
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false}]],
+            "repeatStart": false,
+            "repeatEnd": true,
+            "rptN": 4,
+            "dc": true,
+            "navTxt": "D.C. al Fine"
+          }
+        ]
+      },
+      "expect": "unchanged"
+    },
+    {
+      "id": "N2",
+      "desc": "migrate 只删结构性孤儿；值域外的值原样保留",
+      "song": {
+        "v": 3,
+        "title": "N2（结构性孤儿与值域外取值）",
+        "singer": "",
+        "lyricist": "",
+        "composer": "",
+        "maker": "",
+        "key": "C",
+        "beats": 4,
+        "unit": 4,
+        "tempo": 90,
+        "capo": 0,
+        "customChords": {},
+        "inst": "guitar",
+        "tabVoices": [],
+        "voxVoices": ["旋律1"],
+        "voxNotations": ["staff"],
+        "lyricLines": 0,
+        "measures": [
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {
+                  "dur": 4,
+                  "dotted": false,
+                  "deg": 1,
+                  "acc": "",
+                  "oct": 1,
+                  "lyrics": [],
+                  "tie": false,
+                  "dyn2": "cresc.",
+                  "dyn2To": {"mi":0,"ci":1}
+                },
+                {"dur":4,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false,"dyn":"f","dyn2":"p"},
+                {
+                  "dur": 4,
+                  "dotted": false,
+                  "deg": 3,
+                  "acc": "",
+                  "oct": 1,
+                  "lyrics": [],
+                  "tie": false,
+                  "dyn": "f",
+                  "dyn2": "dolce",
+                  "dyn2To": {"mi":1,"ci":0}
+                },
+                {
+                  "dur": 4,
+                  "dotted": false,
+                  "deg": 4,
+                  "acc": "",
+                  "oct": 1,
+                  "lyrics": [],
+                  "tie": false,
+                  "dyn": "<",
+                  "dynTo": {"mi":1,"ci":1},
+                  "dyn2": "mf"
+                }
+              ]
+            ],
+            "repeatStart": false,
+            "repeatEnd": false
+          },
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {"dur":4,"dotted":false,"deg":5,"acc":"","oct":1,"lyrics":[],"tie":false,"artic2":"accent"},
+                {"dur":4,"dotted":false,"deg":4,"acc":"","oct":1,"lyrics":[],"tie":false,"artic":"accent","artic2":"marcato"},
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false,"artic":"stacc","artic2":"xyz"},
+                {"dur":4,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false,"accShow":3}
+              ]
+            ],
+            "repeatStart": false,
+            "repeatEnd": false
+          },
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}]],
+            "repeatStart": false,
+            "repeatEnd": false,
+            "volta": 1,
+            "voltaNo": [3]
+          },
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}]],
+            "repeatStart": false,
+            "repeatEnd": false,
+            "rptN": 3
+          },
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}]],
+            "repeatStart": false,
+            "repeatEnd": true,
+            "rptN": 20
+          },
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}]],
+            "repeatStart": false,
+            "repeatEnd": false,
+            "dc": true,
+            "navTxt": "D.C. al Fine, poi la Coda（第二遍不反复）"
+          },
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}]],
+            "repeatStart": false,
+            "repeatEnd": false,
+            "volta": 2,
+            "voltaNo": [17]
+          },
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false,"artic":"tenuto","artic2":"stacc"},
+                {
+                  "dur": 4,
+                  "dotted": false,
+                  "deg": 1,
+                  "acc": "",
+                  "oct": 1,
+                  "lyrics": [],
+                  "tie": false,
+                  "adds": [{"deg":3,"acc":"","oct":1,"accShow":2}]
+                },
+                {"dur":2,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}
+              ]
+            ],
+            "repeatStart": false,
+            "repeatEnd": false
+          },
+          {
+            "tabs": [],
+            "voxes": [[{"dur":1,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}]],
+            "repeatStart": false,
+            "repeatEnd": false,
+            "volta": 1,
+            "voltaNo": 3
+          }
+        ]
+      },
+      "expect": [
+        {"at":[0,0,0],"after":{"dyn":null,"dyn2":null,"dyn2To":null},"why":"无 dyn 的 dyn2 删（连同 dyn2To）"},
+        {"at":[0,0,1],"after":{"dyn":"f","dyn2":null},"why":"dyn2 与 dyn 同类（都是力度）删 dyn2"},
+        {"at":[0,0,2],"after":{"dyn":"f","dyn2":"dolce","dyn2To":null},"why":"dyn2 不是 h 类，dyn2To 删"},
+        {
+          "at": [0,0,3],
+          "after": {"dyn":"mf","dyn2":"<","dynTo":null,"dyn2To":{"mi":1,"ci":1}},
+          "why": "槽位不规整：dynNorm 把力度换回首槽、终点随发夹移到 dyn2To"
+        },
+        {"at":[1,0,0],"after":{"artic":"accent","artic2":null},"why":"无 artic 的 artic2 提成 artic"},
+        {"at":[1,0,1],"after":{"artic":"accent","artic2":null},"why":"artic2 与 artic 同为已知同组值（B 组）删 artic2"},
+        {"at":[1,0,2],"after":{"artic":"stacc","artic2":"xyz"},"why":"未知 artic2 保留（读时当没写）"},
+        {"at":[1,0,3],"after":{"accShow":3},"why":"值域外 accShow 保留（读时当没写）"},
+        {"at":[2],"after":{"volta":1,"voltaNo":null},"why":"voltaNo [3] 与回落值 volta 1 不一致，删 voltaNo"},
+        {"at":[3],"after":{"rptN":null},"why":"rptN 所在小节无 repeatEnd，删"},
+        {"at":[4],"after":{"rptN":20},"why":"值域外 rptN 保留（读时当没写）"},
+        {"at":[5],"after":{"navTxt":"D.C. al Fine, poi la Coda（第二遍不反复）"},"why":"超长 navTxt 数据不截（显示时截到 24 字）"},
+        {"at":[6],"after":{"volta":2,"voltaNo":[17]},"why":"元素越界的 voltaNo 与回落值一致，保留（读时当没写）"},
+        {"at":[7,0,0],"after":{"artic":"tenuto","artic2":"stacc"},"why":"保持跳音是合法同组对，保留"},
+        {"at":[7,0,1],"add":0,"after":{"accShow":2},"why":"和音上的 accShow 合法，保留"},
+        {"at":[8],"after":{"volta":1,"voltaNo":null},"why":"voltaNo 不是数组，删"}
+      ]
+    }
+  ]
+}

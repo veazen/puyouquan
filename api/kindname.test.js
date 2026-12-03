@@ -199,8 +199,8 @@ T('清洗字段表＝编辑器 sanitizeUntrusted 用的 SAN_NUM / SAN_FREE / SAN
   const SD = require('./scoredata');
   assert.deepStrictEqual(setOf('SAN_NUM'), [...SD.SD_NUM].sort());
   assert.deepStrictEqual(setOf('SAN_FREE'), [...SD.SD_FREE].sort());
-  assert.ok(/const SAN_ENUM_KEEP = \{dyn:new Set\(\['<','>'\]\)\};/.test(html), 'SAN_ENUM_KEEP 变了');
-  assert.deepStrictEqual(Object.keys(SD.SD_KEEP), ['dyn']); assert.deepStrictEqual([...SD.SD_KEEP.dyn].sort(), ['<', '>']);
+  assert.ok(/const SAN_ENUM_KEEP = \{dyn:new Set\(\['<','>'\]\), dyn2:new Set\(\['<','>'\]\)\};/.test(html), 'SAN_ENUM_KEEP 变了');
+  assert.deepStrictEqual(Object.keys(SD.SD_KEEP), ['dyn', 'dyn2']); assert.deepStrictEqual([...SD.SD_KEEP.dyn].sort(), ['<', '>']); assert.deepStrictEqual([...SD.SD_KEEP.dyn2].sort(), ['<', '>']);   /* v70.8 col.dyn2 与 dyn 同值域（规格 §1.1 / D-28） */
   /* 清洗本体与编辑器 sanitizeUntrusted 同形：非自由文本去 <>"'`、自由文本去 <> */
   const fn = /function sanitizeUntrusted\(v, key\)\{([\s\S]*?)\n\}/.exec(html);
   assert.ok(fn && /SAN_FREE\.has\(key\)\) return v\.replace\(\/\[<>\]\/g,''\)/.test(fn[1]) && /return v\.replace\(\/\[<>"'`\]\/g,''\)/.test(fn[1]), '编辑器 sanitizeUntrusted 口径变了，同步改 kindname.js sanitizeLike');
@@ -529,7 +529,7 @@ T('P2a 清洗白名单（§3.5）：服务端 SD_CODE / SD_TOP_SCALAR 含 intent
   for (const n of ['SAN_NUM', 'SAN_FREE']) assert.ok(!new RegExp('const ' + n + " = new Set\\(\\[[^\\]]*'intent'").test(h), n + ' 不该登记 intent');
   const grab = re => { const m = re.exec(h); assert.ok(m, '读不到 ' + re); return m[0]; };
   const ctx = vm.createContext({});
-  vm.runInContext([grab(/const SAN_NUM = new Set\(\[[^\]]*\]\);/), grab(/const SAN_ENUM_KEEP = \{dyn:new Set\(\['<','>'\]\)\};/), grab(/const SAN_FREE = new Set\(\[[^\]]*\]\);/),
+  vm.runInContext([grab(/const SAN_NUM = new Set\(\[[^\]]*\]\);/), grab(/const SAN_ENUM_KEEP = \{dyn:new Set\(\['<','>'\]\), dyn2:new Set\(\['<','>'\]\)\};/), grab(/const SAN_FREE = new Set\(\[[^\]]*\]\);/),
     grab(/function normalizeSongFields\(v, key\)\{[\s\S]*?\n\}/), grab(/function sanitizeUntrusted\(v, key\)\{[\s\S]*?\n\}/), 'this.N=normalizeSongFields; this.S=sanitizeUntrusted;'].join('\n'), ctx);
   const base = () => ({ v: 3, title: 't', tabVoices: [], voxVoices: ['旋律'], lyricLines: 0, measures: [{ tabs: [], voxes: [[{ dur: 4, deg: 1 }]] }] });
   for (const id of K.INTENTS) {
@@ -782,7 +782,7 @@ T('v70.5 清洗与上传口径（§1.7）：SAN_NUM / SD_NUM 登记 voxLayer / h
   for (const k of ['voxLayer', 'hid', 'lay']) { assert.ok(SD.SD_NUM.has(k), 'SD_NUM 缺 ' + k); assert.ok(new RegExp("const SAN_NUM = new Set\\(\\[[^\\]]*'" + k + "'").test(h), 'SAN_NUM 缺 ' + k); }
   const grab = re => { const m = re.exec(h); assert.ok(m, '读不到 ' + re); return m[0]; };
   const ctx = vm5.createContext({});
-  vm5.runInContext([grab(/const SAN_NUM = new Set\(\[[^\]]*\]\);/), grab(/const SAN_ENUM_KEEP = \{dyn:new Set\(\['<','>'\]\)\};/), grab(/const SAN_FREE = new Set\(\[[^\]]*\]\);/),
+  vm5.runInContext([grab(/const SAN_NUM = new Set\(\[[^\]]*\]\);/), grab(/const SAN_ENUM_KEEP = \{dyn:new Set\(\['<','>'\]\), dyn2:new Set\(\['<','>'\]\)\};/), grab(/const SAN_FREE = new Set\(\[[^\]]*\]\);/),
     grab(/function normalizeSongFields\(v, key\)\{[\s\S]*?\n\}/), grab(/function sanitizeUntrusted\(v, key\)\{[\s\S]*?\n\}/), 'this.N=normalizeSongFields; this.S=sanitizeUntrusted;'].join('\n'), ctx);
   const ok = JSON.parse(J5(LG('钢琴 [RH, RH·2, LH, LH·2]'))); ok.measures[0].voxes[3][1].hid = 1; const j = J5(ok);
   assert.strictEqual(J5(ctx.N(JSON.parse(j))), j, 'normalizeSongFields'); assert.strictEqual(J5(ctx.S(JSON.parse(j))), j, 'sanitizeUntrusted'); assert.strictEqual(J5(K.sanitizeLike(JSON.parse(j))), j, 'sanitizeLike');
@@ -870,6 +870,104 @@ T('v70.5 审核修 4：歌词一遍预算——2 万行分层谱（约 2.5MB）p
       assert.strictEqual(x, y, nm + ' 第 ' + t + ' 例：' + J5(d).slice(0, 300)); }
   }
   assert.ok(thr >= 20, '坏结构（旧算法会抛）的用例 ' + thr);
+});
+
+/* ---------- v70.8 第 0 步 · 记谱字段管道（规格 docs/spec-2026-12-v708.md §1.1 / §1.10 / D-28 / D-29；只加管道、没有写入点） ---------- */
+T('v70.8 清洗白名单（§1.1 / D-28）：SAN_NUM / SD_NUM 登记 accCour / accShow / voltaNo / rptN；SAN_FREE / SD_FREE 登记 navTxt；SD_CODE 登记 dyn2 / artic2；SD_TOP_SCALAR 登记 accCour', () => {
+  const SD = require('./scoredata'), h = HTML();
+  const has = (n, k) => new RegExp('const ' + n + " = new Set\\(\\[[^\\]]*'" + k + "'").test(h);
+  for (const k of ['accCour', 'accShow', 'voltaNo', 'rptN']) { assert.ok(SD.SD_NUM.has(k), 'SD_NUM 缺 ' + k); assert.ok(has('SAN_NUM', k), 'SAN_NUM 缺 ' + k); }
+  assert.ok(SD.SD_FREE.has('navTxt') && has('SAN_FREE', 'navTxt'), 'navTxt 不是自由文本');
+  for (const k of ['dyn2', 'artic2']) { assert.ok(SD.SD_CODE.has(k), 'SD_CODE 缺 ' + k); for (const n of ['SAN_NUM', 'SAN_FREE']) assert.ok(!has(n, k), n + ' 不该登记 ' + k); }
+  assert.ok(SD.SD_TOP_SCALAR.has('accCour'), 'SD_TOP_SCALAR 缺 accCour');
+  for (const k of ['dyn2To', 'artic2', 'navTxt', 'accShow']) assert.ok(!SD.SD_TOP_SCALAR.has(k), k + ' 不是顶层标量');
+});
+T('v70.8 新字段经三种清洗逐字节不变（dyn2 的 < > 不被剥）、数字串规整、尖括号剥 / 拒；scoreDataDanger 不按值域拒收（rptN=20、accShow=3、voltaNo 元素 0 照收）', () => {
+  const SD = require('./scoredata'), h = HTML();
+  const grab = re => { const m = re.exec(h); assert.ok(m, '读不到 ' + re); return m[0]; };
+  const ctx = vm5.createContext({});
+  vm5.runInContext([grab(/const SAN_NUM = new Set\(\[[^\]]*\]\);/), grab(/const SAN_ENUM_KEEP = \{dyn:new Set\(\['<','>'\]\), dyn2:new Set\(\['<','>'\]\)\};/), grab(/const SAN_FREE = new Set\(\[[^\]]*\]\);/),
+    grab(/function normalizeSongFields\(v, key\)\{[\s\S]*?\n\}/), grab(/function sanitizeUntrusted\(v, key\)\{[\s\S]*?\n\}/), 'this.N=normalizeSongFields; this.S=sanitizeUntrusted;'].join('\n'), ctx);
+  const full = () => ({ v: 3, title: 't', accCour: 1, tabVoices: [], voxVoices: ['旋律'], voxNotations: ['staff'], lyricLines: 0, measures: [
+    { tabs: [], voltaNo: [1, 2], volta: 1, voxes: [[{ dur: 4, deg: 4, acc: 'n', oct: 0, accShow: 2, adds: [{ deg: 6, oct: 0, acc: '#', accShow: 1 }], dyn: 'f', dyn2: '<', dyn2To: { mi: 1, ci: 0 }, artic: 'stacc', artic2: 'accent' }, { dur: 4, deg: 5, dyn: 'p', dyn2: '>' }]] },
+    { tabs: [], repeatEnd: true, rptN: 3, navTxt: 'D.S. al Coda（第 2 遍）', voxes: [[{ dur: 2, deg: 1, dyn: 'cresc.', dyn2: 'dolce', artic: 'tenuto', artic2: 'stacc' }]] }] });
+  const j = J5(full());
+  assert.strictEqual(J5(ctx.N(JSON.parse(j))), j, 'normalizeSongFields');
+  assert.strictEqual(J5(ctx.S(JSON.parse(j))), j, 'sanitizeUntrusted');
+  assert.strictEqual(J5(K.sanitizeLike(JSON.parse(j))), j, 'sanitizeLike');
+  const v0 = JSON.parse(j); assert.strictEqual(K.viewOf(v0), v0, '干净的新字段谱不深拷');
+  assert.strictEqual(SD.scoreDataDanger(JSON.parse(j), '', 'data', 0), null, '合法新字段照收');
+  /* 数字串：四个数值键三种清洗都转数 */
+  const str = full(); str.accCour = '1'; str.measures[0].voxes[0][0].accShow = '2'; str.measures[0].voxes[0][0].adds[0].accShow = '1'; str.measures[0].voltaNo = ['1', '2']; str.measures[1].rptN = '3';
+  for (const [nm, c] of [['normalizeSongFields', ctx.N(JSON.parse(J5(str)))], ['sanitizeUntrusted', ctx.S(JSON.parse(J5(str)))], ['sanitizeLike', K.sanitizeLike(JSON.parse(J5(str)))]]) assert.strictEqual(J5(c), j, nm + ' 把数字串规整成数');
+  /* 尖括号：dyn2 只有 '<' '>' 原样；短码 dyn2 / artic2 剥 <>；自由文本 navTxt 载入原样（输出点 esc）、不可信来源剥 <> */
+  const ang = full(); ang.measures[0].voxes[0][1].dyn2 = '<b>'; ang.measures[1].voxes[0][0].artic2 = 'st<a>cc'; ang.measures[1].navTxt = 'Fine <i>x</i> "q"';
+  const n1 = ctx.N(JSON.parse(J5(ang))), s1 = ctx.S(JSON.parse(J5(ang))), l1 = K.sanitizeLike(JSON.parse(J5(ang)));
+  assert.deepStrictEqual([n1, s1, l1].map(x => x.measures[0].voxes[0][1].dyn2), ['b', 'b', 'b']);
+  assert.deepStrictEqual([n1, s1, l1].map(x => x.measures[1].voxes[0][0].artic2), ['stacc', 'stacc', 'stacc']);
+  assert.deepStrictEqual([n1, s1, l1].map(x => x.measures[1].navTxt), ['Fine <i>x</i> "q"', 'Fine ix/i "q"', 'Fine ix/i "q"']);
+  assert.deepStrictEqual([n1, s1, l1].map(x => x.measures[0].voxes[0][0].dyn2), ['<', '<', '<'], 'dyn2 发夹 < 三种清洗都原样');
+  const dz = f => { const d = full(); f(d); return SD.scoreDataDanger(d, '', 'data', 0); };
+  assert.ok(/dyn2/.test(dz(d => { d.measures[0].voxes[0][1].dyn2 = '<b>'; }) || ''), 'dyn2:"<b>" 未拒收');
+  assert.ok(/artic2/.test(dz(d => { d.measures[1].voxes[0][0].artic2 = 'a>'; }) || ''), 'artic2:"a>" 未拒收');
+  assert.ok(/accShow/.test(dz(d => { d.measures[0].voxes[0][0].accShow = 'x'; }) || ''), 'accShow:"x" 未拒收');
+  assert.ok(/voltaNo/.test(dz(d => { d.measures[0].voltaNo = [1, 'x']; }) || ''), 'voltaNo:[1,"x"] 未拒收');
+  assert.ok(/accCour/.test(dz(d => { d.accCour = { toString: 1 }; }) || ''), '顶层 accCour 是对象未拒收');
+  for (const [nm, f] of [['rptN:20', d => { d.measures[1].rptN = 20; }], ['accShow:3', d => { d.measures[0].voxes[0][0].accShow = 3; }], ['voltaNo:[0,17]', d => { d.measures[0].voltaNo = [0, 17]; }],
+    ['artic2 未知值', d => { d.measures[1].voxes[0][0].artic2 = 'snap'; }], ['navTxt 30 字', d => { d.measures[1].navTxt = '甲'.repeat(30); }], ['dyn2:">"', d => { d.measures[0].voxes[0][0].dyn2 = '>'; }]])
+    assert.strictEqual(dz(f), null, nm + ' 应照收（不按值域拒收）');
+});
+T('v70.8 migrate 孤儿规则（§1.10 / D-29，node 抽取 v708Orphans / dynNorm / articNorm / dynCat）：只删结构性孤儿；值域外原样；老谱零改动', () => {
+  const h = HTML(), a = h.indexOf('\nfunction dynCat('), b = h.indexOf('\n/* v70.8 第 0 步接口桩（规格 §1.5', a);
+  assert.ok(a > 0 && b > a, '读不到 helper 段');
+  const dg = /const DYN_GAIN=\{[\s\S]*?\};/.exec(h); assert.ok(dg, '读不到 DYN_GAIN');
+  const ctx = vm5.createContext({}); vm5.runInContext(dg[0] + h.slice(a, b) + '\n' + /function dynsOf\(col\)\{[^\n]*\}/.exec(h)[0] + '\nthis.H={dynCat, dynNorm, articNorm, v708Orphans, dynsOf};', ctx); const H = ctx.H;
+  assert.strictEqual(['f', 'sfz', 'fp', 'rf', 'n', '<', '>', 'cresc.', 'dim.', 'decresc.', 'rit.', 'rall.', 'accel.', 'a tempo', 'rubato', 'dolce', 'toString', '', undefined, 5].map(H.dynCat).join(','), 'd,d,d,d,d,h,h,h,h,h,t,t,t,t,t,x,x,,,x');
+  const C = o => H.dynNorm(JSON.parse(J5(o)));
+  /* 规则 1：无 dyn / 空 dyn2 / 同类 → 删 dyn2 与 dyn2To；dyn2To 跟着非 h 类 → 删；d 归首槽（To 随值移动） */
+  assert.strictEqual(J5(C({ dyn2: '<', dyn2To: { mi: 0, ci: 1 } })), '{}');
+  assert.strictEqual(J5(C({ dyn: 'f', dyn2: 'p' })), '{"dyn":"f"}');
+  assert.strictEqual(J5(C({ dyn: '<', dynTo: { mi: 0, ci: 2 }, dyn2: 'cresc.', dyn2To: { mi: 0, ci: 3 } })), '{"dyn":"<","dynTo":{"mi":0,"ci":2}}');
+  assert.strictEqual(J5(C({ dyn: 'f', dyn2: '', dyn2To: { mi: 0, ci: 3 } })), '{"dyn":"f"}');
+  assert.strictEqual(J5(C({ dyn: 'f', dyn2: 'dolce', dyn2To: { mi: 0, ci: 3 } })), '{"dyn":"f","dyn2":"dolce"}');
+  assert.strictEqual(J5(C({ dyn: '<', dynTo: { mi: 0, ci: 2 }, dyn2: 'f' })), '{"dyn":"f","dyn2":"<","dyn2To":{"mi":0,"ci":2}}', "'<' 后 f → dyn=f、dyn2='<'、To 随 '<' 下移");
+  assert.strictEqual(J5(C({ dyn: 'dolce', dyn2: 'mf' })), '{"dyn":"mf","dyn2":"dolce"}');
+  assert.strictEqual(J5(C({ dyn: 'f', dyn2: '<', dyn2To: { mi: 1, ci: 0 } })), '{"dyn":"f","dyn2":"<","dyn2To":{"mi":1,"ci":0}}', '合法：原样');
+  assert.strictEqual(J5(C({ dyn: '<', dynTo: { mi: 0, ci: 2 }, dyn2: 'dolce' })), '{"dyn":"<","dynTo":{"mi":0,"ci":2},"dyn2":"dolce"}', '两槽都不是力度：按读入顺序，不换');
+  /* 规则 2：artic2 */
+  const R = o => J5(H.articNorm(JSON.parse(J5(o))));
+  assert.strictEqual(R({ artic2: 'accent' }), '{"artic":"accent"}', '无 artic 提升');
+  assert.strictEqual(R({ artic2: '' }), '{}');
+  assert.strictEqual(R({ artic: 'stacc', artic2: 'staccatissimo' }), '{"artic":"stacc"}', 'A 组同组删');
+  assert.strictEqual(R({ artic: 'marcato', artic2: 'accent' }), '{"artic":"marcato"}', 'B 组同组删');
+  assert.strictEqual(R({ artic: 'tenuto', artic2: 'tenuto' }), '{"artic":"tenuto"}');
+  for (const ok of [['stacc', 'accent'], ['accent', 'stacc'], ['tenuto', 'marcato'], ['staccatissimo', 'accent'], ['tenuto', 'stacc'], ['stacc', 'tenuto'], ['stacc', 'snap'], ['snap', 'snap']])
+    assert.strictEqual(R({ artic: ok[0], artic2: ok[1] }), J5({ artic: ok[0], artic2: ok[1] }), ok.join('+') + ' 应原样（合法对 / 未知值保留）');
+  /* 规则 3 / 4：voltaNo 与 volta 不一致删；rptN 所在小节无 repeatEnd 删；值域外原样 */
+  const S = ms => J5(H.v708Orphans({ v: 3, measures: JSON.parse(J5(ms)) }).measures);
+  assert.strictEqual(S([{ volta: 1, voltaNo: [1, 2] }, { volta: 2, voltaNo: [3] }, { voltaNo: [1, 2] }, { volta: 2, voltaNo: [1, 2] }, { volta: 1, voltaNo: [] }, { volta: 1, voltaNo: 1 }, { volta: 2, voltaNo: [2, 40] }]),
+    '[{"volta":1,"voltaNo":[1,2]},{"volta":2,"voltaNo":[3]},{},{"volta":2},{"volta":1},{"volta":1},{"volta":2,"voltaNo":[2,40]}]');
+  assert.strictEqual(S([{ rptN: 3 }, { repeatEnd: true, rptN: 20 }, { repeatEnd: false, rptN: 4 }, { repeatEnd: true, rptN: 2.5 }]), '[{},{"repeatEnd":true,"rptN":20},{"repeatEnd":false},{"repeatEnd":true,"rptN":2.5}]');
+  const keep = [{ navTxt: '甲'.repeat(30), voxes: [[{ deg: 0, accShow: 3, dyn: 'f', dyn2: '<' }, { deg: 1, artic: 'snap', artic2: 'tenuto', adds: [{ deg: 3, accShow: 9 }] }]] }];
+  assert.strictEqual(S(keep), J5(keep), '值域外（accShow 3 / 9、30 字 navTxt、未知 artic）与休止上的 accShow 原样');
+  assert.strictEqual(S([{ voxes: [[{ dyn2: 'p', dyn2To: { mi: 0, ci: 0 }, artic2: 'accent' }]] }, null, { voxes: 'x' }, { voxes: [null, [null, 5]] }]), '[{"voxes":[[{"artic":"accent"}]]},null,{"voxes":"x"},{"voxes":[null,[null,5]]}]', '旧版本清掉 dyn / artic 后的孤儿；坏结构不抛');
+  /* 老谱：不加键、不删键、不重排（逐字节） */
+  const old = { v: 3, measures: [{ volta: 2, repeatEnd: true, voxes: [[{ dur: 4, deg: 1, dyn: '<', dynTo: { mi: 0, ci: 1 }, artic: 'accent' }, { dur: 4, deg: 2, dyn: 'cresc.', acc: 'n' }]] }] };
+  assert.strictEqual(J5(H.v708Orphans(JSON.parse(J5(old)))), J5(old));
+  /* 接口桩 dynsOf：现状 [dyn] 语义 */
+  assert.strictEqual(J5([{ dyn: 'f' }, { dyn: '<', dynTo: { mi: 1, ci: 2 } }, {}, { dyn: '' }, null].map(H.dynsOf)), '[[{"v":"f","to":null,"k":"dyn"}],[{"v":"<","to":{"mi":1,"ci":2},"k":"dyn"}],[],[],[]]');
+});
+T('v70.8 第 0 步接口：const V708 回滚常量 16 键全为 1、只声明一处；dynsOf / accPrevAlt / dynGlyphSVG / dynCat / dynNorm / articNorm / v708Orphans 各只声明一处；migrate 的 v===3 分支调 v708Orphans', () => {
+  const h = HTML();
+  const m = h.match(/\nconst V708 = \{([^}]*)\};/g) || []; assert.strictEqual(m.length, 1, 'V708 声明 ' + m.length + ' 处');
+  const o = (new Function('return {' + /\nconst V708 = \{([^}]*)\};/.exec(h)[1] + '}'))();
+  assert.strictEqual(Object.keys(o).join(' '), 'g6 voltaHook l1 l2 tieK artBelow jpAcc jpStacc tabTup jpVerse tabTs dynPre hdrQ fnKey fnDn sufNorm');
+  assert.ok(Object.values(o).every(v => v === 1), '第 0 步各项都是 1');
+  for (const fn of ['dynsOf', 'accPrevAlt', 'dynGlyphSVG', 'dynCat', 'dynNorm', 'articNorm', 'v708Orphans']) {
+    const n = (h.match(new RegExp('\\nfunction ' + fn + '\\(', 'g')) || []).length + (h.match(new RegExp('\\b(const|let|var) ' + fn + '\\s*=', 'g')) || []).length;
+    assert.strictEqual(n, 1, fn + ' 声明 ' + n + ' 处（单文件后声明覆盖前声明）');
+  }
+  const mg = /\nfunction migrate\(s\)\{[\s\S]*?\n\}\n/.exec(h); assert.ok(mg && /v708Orphans\(s\);\n    return s; \}/.test(mg[0]), 'migrate v===3 分支没调 v708Orphans');
 });
 
 console.log('PASS ' + pass + '/' + total);

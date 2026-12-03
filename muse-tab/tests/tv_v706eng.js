@@ -73,9 +73,20 @@ const SS = require('./snap_src.js');   /* v70.7 CI 修：B 段存档跨浏览器
 const WSNAP = process.argv.includes('--write-snap');
 const SNAP = WSNAP ? null : SNAPM.section('eng');
 const SNAPW = {};
+/* v70.8 第 0 步（规格 §5.3-3a）：CI 现场重生基线——eng 段快照与 B 段存档的来源＝fixtures/snap_src.json（v70.7 页面）的回落副本（VOX_LAYER_DRAW 置 0）。
+   比较前判一次（snap_src.js decide）：同浏览器直接比；同页异浏览器按同页放行（B 段，原 v70.7 规则）；异页异浏览器（CI 上改了页面的版本）→ 取来源提交的页面、
+   做同样的回落副本，当基线页现场渲染（同 V706_REF：Z / G / B 三段改为现场比）；取不到来源页面 → ❌ 判红。设了 V706_REF / V706_NOREF 或写快照 / 存档时不判 */
+const REGEN_REF = (() => {
+  if (process.env.V706_REF || process.env.V706_NOREF || WSNAP || process.argv.includes('--write-base') || process.env.PYQ_SNAP_CHILD) return null;
+  const src = SS.legacy(), d = SS.decide(src, fileOf(URL0));
+  if (d.mode !== 'regen') return null;
+  try { const u = 'file://' + SS.srcPage(src, 'VOX_LAYER_DRAW=0'); SS.note('v706_ref_snap.json eng / v706_v705_base.json', d.why + '；来源提交 ' + String(src.commit).slice(0, 12) + ' 的回落副本当基线页，Z / G / B 本次现场比'); return u; }
+  catch (e) { SS.fail('v706_ref_snap.json eng / v706_v705_base.json', e.message); return null; }
+})();
 const refUrl = () => {
   if (process.env.V706_NOREF) return null;   /* 模拟 CI 浅克隆（取不到基线提交）：走快照 */
   if (process.env.V706_REF) return toUrl(process.env.V706_REF);
+  if (REGEN_REF) return REGEN_REF;   /* v70.8 第 0 步：CI 现场重生（见上） */
   return null;   /* v70.7：不再 git show 7af5743（字形 / 字体已有意改变），平时一律比快照 / 存档 */
 };
 /* 回滚副本：被测页「const VOX_LAYER_DRAW = 1;」（恰一处、独占一行）换成 0，写进 os.tmpdir()；那串字不是恰一处就抛错 */

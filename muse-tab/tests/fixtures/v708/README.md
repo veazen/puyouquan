@@ -1,0 +1,81 @@
+# v70.8 套件小样（`tests/fixtures/v708/`）
+
+v70.8 第 0 步建立（`docs/spec-2026-12-v708.md` §5.3 第 5 项）。放**不对应 `docs/notation-coverage.md` 某一行**、只给 v70.8 新套件（§4.1 `tv_v708mark` / `tv_v708rpt` / `tv_v708int`）用的小样；对应覆盖行的夹具在 `../notation/`。
+
+- 全部由 `../notation/gen.js` 生成（`--check` 只比对），不手改。
+- `.json` 是「用例包」：`{fixture, spec, cases:[{id, desc, song, expect…}]}`，`song` 是一首完整的 v:3 谱（与 `../notation/` 同口径：`deg / acc / oct` 相对调主音）。`expect` 里的 `mi / ci / vi` 都从 0 起，`add` 是 `adds` 下标。
+- 每个 `song` 在 v70.7（`323b1c8`）上 `loadSong(migrate(…))`＋`render()` 无页面错误、`beatErrors()` 为空；v70.7 忽略 v70.8 新字段，所以下面写的「v70.7」就是修前红的样子。
+
+| 文件 | 用例 | 断言 | 内容与期望 |
+|---|---|---|---|
+| `acc_r1.json` | A2a–A2h | A2（R1 几何）、accShow | 五线谱单声部。`expect[i].staff`＝五线谱该音前印的记号，`jp`＝同一首删掉 `voxNotations`（简谱）后印的，`null`＝不印 |
+| `g6_paren.json` | G1a–G1e | G1（G6 括号提示） | 同谱表两声部（`voxLayer:[null,1]`＋见证 `lay:1`）；`expect` 的 `vi` 0＝宿主、1＝层 |
+| `dyn_l1.json` | L1a–L1c | L1（力度同一时段） | 两声部；`pos`：above＝宿主一侧（谱表上方）、below、omit＝省略 |
+| `dyn_bad_to.json` | D6a–D6d | D6（dyn2To 用时校验） | 越界、指自己、指到前面、层上指到不存在的列：画 / 播 / 导出都按单音记号，导出不写孤立的 `<wedge type="crescendo|diminuendo">`，数据不改 |
+| `dyn_third.musicxml` | — | T7 边角（D-8、D-9） | 见下 |
+| `orphans.json` | N1、N2 | N1（新键往返）、N2（migrate 孤儿） | N1：8 个新键都写合法值，经 normalizeSongFields / sanitizeUntrusted / scoreDataDanger 往返不变（`dyn2:'<'` 不被剥）；N2：`expect` 每项 `{at:[mi,vi,ci] 或 [mi], add?, after:{键:值，null＝键不在}, why}` |
+| `rpt_paths.json` | Va–Ve | V3b、V4b、V6 | `order`＝期望播放小节序（0 起） |
+| `jp_acc_tie.json` | JT1、JT2 | J1 的开放点 | 见下 |
+
+## acc_r1.json（A2，`song.accCour:1`）
+
+| 用例 | 谱 | 期望 | v70.7 |
+|---|---|---|---|
+| A2a | C：m1 F♯4 G4 A4 / m2 F4 F4 E4 | m2 第 1 个 F4 五线谱 ♮、简谱 ♮；第 2 个不印 | m2 不印 |
+| A2b | G：m1 F♮4（♭7）G4 A4 / m2 F♯4 G4 A4 | m1 F 五线谱 ♮（必需）、简谱 ♭；m2 F♯4 五线谱提示 ♯、简谱 ♮ | m2 不印 |
+| A2c | C：m1 F♯4 / m2 转 G（`keyTo`）F♯4 | m2 不印（目标变音与上一小节相同） | 不印 |
+| A2d | 高音谱表 m1 F♯4 / m2 换低音谱表 A2、F3 | 都不印（同谱位、不同绝对音高；不同八度） | 不印 |
+| A2e | C：m1 F♯4 连到 m2 / m2 续音、G4、F4、A4 | 续音不印、不占「首音」；m2 第 3 列 F4 五线谱 ♮、简谱 ♮（规则 2） | 不印 |
+| A2f | 同 A2a，没有 `accCour` | 都不印（老谱零变化） | 不印 |
+| A2g | 无 `accCour`：B4 `accShow:1`、D5 `accShow:2`、和音 E4 `accShow:1`、G♯4 `accShow:1` | ♮、(♮)、附加音 ♮、♯（引擎本来就印的不重复）；简谱同 | 只印 G♯4 |
+| A2h | G 调：F♯4 `accShow:1`、B4 `accShow:2` | 五线谱 ♯、(♮)；简谱 ♮、(♮)（简谱按调内记号） | 不印 |
+
+## g6_paren.json（G1，D-7）
+
+| 用例 | 宿主 / 层 | 期望 | v70.7 |
+|---|---|---|---|
+| G1a | 宿主第 1 拍 F♯4（二分）/ 层第 2 拍 F♯4 | 宿主 ♯；层 (♯) | 层不印 |
+| G1b | 两行第 1 拍同度 F♯4 | 一个 ♯ 管两个符头，层不印、不加括号 | 同 |
+| G1c | 宿主全音符 F♯4 / 层第 2、3 拍两个 F♯4 | 层只第一个 (♯)（每声部一次） | 层不印 |
+| G1d | 层第 1 拍 F♯4 / 宿主第 3 拍 F♯4 | 宿主 (♯) | 宿主不印 |
+| G1e | 宿主第 1、3 拍 F♯4 / 层第 2 拍 F♮4 | 层 ♮、宿主第 3 拍 ♯，都不带括号（值不同，是真变音） | 同 |
+
+## dyn_l1.json（L1）
+
+L1a 宿主第 1 拍 f、层第 2 拍 p（层第 1 拍是隐形休止）→ f 在上、p 在下 · L1b 同起拍同值 f → 层的省略（照旧）· L1c m1 宿主 f / 层 p 同起拍，m2 宿主改 mf、层没写（仍是 p）→ m1 f 上 p 下、m2 mf 上。
+
+## dyn_third.musicxml（T7 边角）
+
+故意不放进 `../notation/st_dyn_multi`（那份要求 `lossy` 归 0）。过 XSD、music21 可读。
+
+| 小节 | 源谱 | v70.7 实测 | v70.8 期望 |
+|---|---|---|---|
+| m1 | 第 1 音 f＋渐强（到第 2 音）＋dolce | 1.1 `f`＋`anno:dolce`；1.2 `'<'`（后移）；lossy.tdyn 1、wedge 1 | 1.1 `dyn:f, dyn2:'<', dyn2To:{mi:0,ci:1}`；dolce 第三个照旧进 anno、计 lossy.tdyn 1 |
+| m2 | dolce＋espress.（同类 x） | 只剩 `dyn:'espress.'`——dolce **被静默覆盖、不计数** | `dyn:dolce`，espress. 同类第二个进 anno、计 lossy.tdyn |
+| m3 | p＋渐强，渐强在同一个音上起止（单音发夹） | 1 `dyn:'<'`、p 挪到下一个音，**不计 lossy**（wedgeHold 收口分支） | `dyn:p, dyn2:'<'`（无终点）同列 |
+| m4 | 对照：mf | `mf` | 不变 |
+
+m3 说明 D-9「剥掉 dyn2 后与 v70.7 的差异恰是 v70.7 报告点名处」对单音发夹不成立（v70.7 没点名）——套 D3 时这一种要单列。
+
+## orphans.json（N1 / N2，D-29）
+
+N2 的 16 处：无 `dyn` 的 `dyn2` 删 · 与 `dyn` 同类的 `dyn2` 删 · `dyn2` 不是 h 类时 `dyn2To` 删 · 槽位不规整（`dyn:'<'`＋`dynTo`＋`dyn2:'mf'`）经 dynNorm 换成 `dyn:'mf'`、`dyn2:'<'`、终点移到 `dyn2To` · 无 `artic` 的 `artic2` 提成 `artic` · 同为已知 B 组（accent＋marcato）删 `artic2` · 未知 `artic2:'xyz'` 保留 · `accShow:3` 保留 · `voltaNo:[3]` 配 `volta:1`（不一致）删 `voltaNo` · 无 `repeatEnd` 的 `rptN` 删 · `rptN:20` 保留 · 30 字 `navTxt` 保留（显示截到 24 字）· `voltaNo:[17]` 配 `volta:2` 保留（读时当没写）· tenuto＋stacc 合法保留 · 和音 `accShow:2` 保留 · `voltaNo:3`（不是数组）删。
+
+## rpt_paths.json（V3b / V4b / V6）
+
+| 用例 | 谱 | 期望 `order` | v70.7 `playOrderOf` |
+|---|---|---|---|
+| Va | 第 1、2 房（旧 `volta`）各带反复线、第 3 房 `voltaNo:[3]`、末小节 D.C. | `0,1,0,2,0,3,4,0,3,4` | `0,1,0,2,0,2,3,4,0,2,3,4` |
+| Vb | 第 1 房 `volta:1`＋反复线＋`rptN:3`、第 2 房 `volta:2` | `0,1,0,1,0,2`（D-13：1→[1,2]、2→[3]） | `0,1,0,2` |
+| Vc | D.S. 带旧房子（T＝2） | `0,1,2,1,3,4,1,3,4,5`＝v70.7 | 同（V4b：新路径须逐事件相等） |
+| Vd | D.C. al Fine 带旧房子（T＝2） | `0,1,0,2,3,4,0,2`＝v70.7 | 同 |
+| Ve | `navTxt:'Fine <& coda>'`、30 字 D.C. 文字 | 播放不受 navTxt 影响；SVG 走 esc、MusicXML 走 xesc；显示截到 24 字、数据不截 | 印默认「Fine」「D.C.」 |
+
+**Va 与 Vb 一起说明 D-13 的旧 volta 映射要看上下文**：同一段里有房子带 `voltaNo` 时，旧 `volta` 按字面 1→[1]、2→[2]（Va）；整段都是旧 volta、遍数来自 `rptN` 时才用 1→[1..T−1]、2→[T]（Vb）。`../notation/st_volta_multi.musicxml` 段 B、`jp_volta_multi.json` 段 B 是 Va 的同一情形。
+
+## jp_acc_tie.json（J1 的开放点）
+
+简谱：m1 1 2 ♯4（二分，连音线）/ m2 ♯4（续音，数据 `acc:'#'`）5 4（`acc` 空）6。
+
+- JT1（无 `accCour`）：v70.7 照数据印「♯4 5 4 6」，按 GB 第 3 列被读成 ♯4（读错）。规格 §2.8 同时写了「数据 acc 非空照印」与「跨小节连音线续音不改表」，照这两条做，这一处仍读错。需二选一：续音不印变音（与五线谱 staffColPlan 的 Gould 口径同：续音不写记号、不记入本小节进位），或续音记入本小节进位表（第 3 列前补 ♮）。曲库切简谱的「53 处归 0」若遇到这种写法同样卡住。`../notation/st_acc_courtesy.musicxml` 的 m5–m6 在 v70.7 切简谱时就是这个读错（v70.8 导入把那个还原存 `'n'` 后消失）。
+- JT2（`accCour:1`）：续音按 R1 规则 2 记入本小节 prev 表，第 3 列 F4 印提示 ♮；续音本身印不印按 JT1 的定论。

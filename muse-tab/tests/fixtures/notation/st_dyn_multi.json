@@ -1,0 +1,155 @@
+{
+  "v": 3,
+  "title": "st_dyn_multi（第二力度 / 表情）",
+  "singer": "",
+  "lyricist": "",
+  "composer": "",
+  "maker": "",
+  "key": "C",
+  "beats": 4,
+  "unit": 4,
+  "tempo": 90,
+  "capo": 0,
+  "customChords": {},
+  "inst": "guitar",
+  "tabVoices": [],
+  "voxVoices": ["旋律1"],
+  "voxNotations": ["staff"],
+  "lyricLines": 0,
+  "measures": [
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {
+            "dur": 4,
+            "dotted": false,
+            "deg": 1,
+            "acc": "",
+            "oct": 1,
+            "lyrics": [],
+            "tie": false,
+            "dyn": "f",
+            "dyn2": "<",
+            "dyn2To": {"mi":0,"ci":2}
+          },
+          {"dur":4,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":4,"acc":"","oct":1,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {
+            "dur": 4,
+            "dotted": false,
+            "deg": 4,
+            "acc": "",
+            "oct": 1,
+            "lyrics": [],
+            "tie": false,
+            "dyn": "p",
+            "dyn2": ">",
+            "dyn2To": {"mi":1,"ci":2}
+          },
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":2,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false,"dyn":"mp","dyn2":"dolce"},
+          {"dur":2,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {
+            "dur": 4,
+            "dotted": false,
+            "deg": 1,
+            "acc": "",
+            "oct": 1,
+            "lyrics": [],
+            "tie": false,
+            "dyn": "mf",
+            "dyn2": "cresc.",
+            "dyn2To": {"mi":4,"ci":0}
+          },
+          {"dur":4,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":4,"acc":"","oct":1,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":2,"dotted":false,"deg":5,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":2,"dotted":false,"deg":5,"acc":"","oct":1,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":2,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false,"dyn":"f","dyn2":"rit."},
+          {"dur":2,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {
+            "dur": 2,
+            "dotted": false,
+            "deg": 1,
+            "acc": "",
+            "oct": 1,
+            "lyrics": [],
+            "tie": false,
+            "dyn": "sfz",
+            "dyn2": ">",
+            "dyn2To": {"mi":6,"ci":1}
+          },
+          {"dur":2,"dotted":false,"deg":7,"acc":"","oct":0,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [[{"dur":1,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false,"dyn":"pp"}]],
+      "repeatStart": false,
+      "repeatEnd": false,
+      "finalBar": true
+    }
+  ]
+}

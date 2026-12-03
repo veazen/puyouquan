@@ -32,7 +32,7 @@ const GC = require('./geom_census');
 const toUrl = u => /^file:/.test(u) ? u : 'file://' + path.resolve(u);
 const URL0 = process.env.MUSETAB_URL ? toUrl(process.env.MUSETAB_URL) : 'file://' + path.resolve(__dirname, '../index.html');
 const withQ = (u, q) => u + (u.includes('?') ? '&' : '?') + q;
-const V7 = require('./v707_snap.js');   /* v70.7 基线前移②：B4 谱面快照 */
+const V7 = require('./v708_snap.js');   /* v70.7 基线前移②：B4 谱面快照（v70.8 第 0 步起读 fixtures/v708_off_snap.json 的 v697col 段，--write-snap708；v707 冻结） */
 const ONLY = (process.env.ONLY || '').split(',').map(s => s.trim()).filter(Boolean);
 const want = k => !ONLY.length ? k !== 'Z1' || !!process.env.V697_REF : ONLY.includes(k);
 const AVE = 'lib-os-lc6389103';   /* 圣母颂（验收 L1；按 id 找不到时按曲名） */
@@ -317,8 +317,8 @@ const refUrl = () => {
         const now = await EV(A.pg, L => L.map(s => { const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); document.body.appendChild(svg);
           renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(s.song))), target: svg, paperW: 870, crop: true }); const h = svg.innerHTML; svg.remove(); return h; }), JP);
         if (V7.WRITE && Array.isArray(now)) V7.save('v697col', Object.fromEntries(JP.map((x, i) => [x.name, V7.H1(now[i])])));
-        else { const diff = Array.isArray(now) ? JP.filter((x, i) => V7.H1(now[i]) !== S7.h[x.name]).map(x => x.name) : ['运行失败'];
-          T(JP.length >= 8 && JP.length === Object.keys(S7.h).length && !diff.length, 'B4 纯简谱 / 六线谱谱面（' + JP.length + ' 份，含预设）离屏输出与 v70.7 快照（' + V7.BASE + '，v707_off_snap.json）逐字节相同', diff.join('、') || JP.length + ' / ' + JP.length); }
+        else { const diff = Array.isArray(now) ? JP.filter((x, i) => V7.H1(now[i]) !== S7.h[x.name] && !(S7.h[x.name] != null && V7.excuse('v697col', x.name))).map(x => x.name) : ['运行失败'];
+          T(JP.length >= 8 && JP.length === Object.keys(S7.h).length && !diff.length, 'B4 纯简谱 / 六线谱谱面（' + JP.length + ' 份，含预设）离屏输出与 v70.8 快照（' + V7.BASE + '，v708_off_snap.json）逐字节相同', diff.join('、') || JP.length + ' / ' + JP.length); }
         allErrs.push(...A.errs); await A.close();
       }
       const RU = S7 || V7.WRITE ? null : refUrl();

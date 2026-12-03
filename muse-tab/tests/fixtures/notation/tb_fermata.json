@@ -1,0 +1,69 @@
+{
+  "v": 3,
+  "title": "tb_fermata（联排五线谱延长号）",
+  "singer": "",
+  "lyricist": "",
+  "composer": "",
+  "maker": "",
+  "key": "C",
+  "beats": 4,
+  "unit": 4,
+  "tempo": 90,
+  "capo": 0,
+  "customChords": {},
+  "inst": "guitar",
+  "tabVoices": ["吉他1"],
+  "voxVoices": [],
+  "lyricLines": 0,
+  "tabStaff": true,
+  "measures": [
+    {
+      "tabs": [
+        [
+          {"dur":4,"dotted":false,"chord":"","notes":[{"s":1,"f":0}],"strum":"","tech":"","ferm":true},
+          {"dur":4,"dotted":false,"chord":"","notes":[{"s":2,"f":1}],"strum":"","tech":""},
+          {
+            "dur": 4,
+            "dotted": false,
+            "chord": "Am",
+            "notes": [{"s":5,"f":0},{"s":4,"f":2},{"s":3,"f":2},{"s":2,"f":1},{"s":1,"f":0}],
+            "strum": "",
+            "tech": "",
+            "ferm": true
+          },
+          {"dur":4,"dotted":false,"chord":"","notes":[{"s":1,"f":0}],"strum":"","tech":""}
+        ]
+      ],
+      "voxes": [],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [
+        [
+          {"dur":2,"dotted":false,"chord":"","notes":[{"s":1,"f":12}],"strum":"","tech":"","ferm":true},
+          {"dur":4,"dotted":false,"chord":"","notes":[],"strum":"","tech":"","ferm":true},
+          {"dur":4,"dotted":false,"chord":"","notes":[{"s":1,"f":3}],"strum":"","tech":"","ferm":true}
+        ]
+      ],
+      "voxes": [],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [
+        [
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":2,"f":1}],"strum":"","tech":"","tup":1},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":2,"f":3}],"strum":"","tech":"","tup":1},
+          {"dur":8,"dotted":false,"chord":"","notes":[{"s":2,"f":5}],"strum":"","tech":"","tup":1,"ferm":true},
+          {"dur":4,"dotted":false,"chord":"","notes":[{"s":1,"f":0}],"strum":"","tech":""},
+          {"dur":2,"dotted":false,"chord":"","notes":[{"s":6,"f":0},{"s":1,"f":0}],"strum":"","tech":"","ferm":true}
+        ]
+      ],
+      "voxes": [],
+      "repeatStart": false,
+      "repeatEnd": false,
+      "finalBar": true
+    }
+  ]
+}
