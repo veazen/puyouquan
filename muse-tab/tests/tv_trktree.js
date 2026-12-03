@@ -1055,7 +1055,7 @@ function T0SCN() {
     return { n: vars.length, over, empty, p10: q(0.1), p90: q(0.9), ratio: Math.round(q(0.9) / q(0.1) * 100) / 100, min: sides[0], max: sides[sides.length - 1],
       nb: nb.length, p10b: qb(0.1), p90b: qb(0.9), ratioB: Math.round(qb(0.9) / qb(0.1) * 100) / 100, low: sides.slice(0, 16).map(x => x[1] + '=' + x[0]).join(' '),
       np: pure.length, p10p: qp(0.1), p90p: qp(0.9), ratioP: Math.round(qp(0.9) / qp(0.1) * 100) / 100, lowP: pure.slice(0, 8).map(x => x[1] + '=' + x[0]).join(' '),
-      nd: disp.length, p10d: qd(0.1), p90d: qd(0.9), ratioD: Math.round(qd(0.9) / qd(0.1) * 100) / 100, lowD: disp.slice(0, 12).map(x => x[1] + '=' + x[0]).join(' '), highD: disp.slice(-8).map(x => x[1] + '=' + x[0]).join(' '), dynBad: Object.keys(PQT).filter(k => /^dyn-/.test(k)).filter(k => { const sv = pqSign(k, 20); const ds = [...new DOMParser().parseFromString(sv, 'image/svg+xml').querySelectorAll('path')].map(p => p.getAttribute('d')); const nm = k.slice(4); return /<text/.test(sv) || ds.length !== nm.length || ds.some((d, i) => d !== SMUFL[DYN_SM[nm[i]]].d); }), txtBad: txt.filter(x => !/:'PQ Serif',serif$/.test(x)), txtN: txt.length, scoreFam,
+      nd: disp.length, p10d: qd(0.1), p90d: qd(0.9), ratioD: Math.round(qd(0.9) / qd(0.1) * 100) / 100, lowD: disp.slice(0, 12).map(x => x[1] + '=' + x[0]).join(' '), highD: disp.slice(-8).map(x => x[1] + '=' + x[0]).join(' '), dynBad: Object.keys(PQT).filter(k => /^dyn-/.test(k)).filter(k => { const sv = pqSign(k, 20); const ds = [...new DOMParser().parseFromString(sv, 'image/svg+xml').querySelectorAll('path')].map(p => p.getAttribute('d')); const nm = k.slice(4), gn = typeof dynNames === 'function' ? dynNames(nm) : [...nm].map(ch => DYN_SM[ch]); return /<text/.test(sv) || ds.length !== gn.length || ds.some((d, i) => d !== SMUFL[gn[i]].d); }),   /* v70.8 有意迁移（规格 §2.12 DYN_PRE）：组合力度格同谱面整词一个预组合字形——期望字形表取页面 dynNames（V708.dynPre＝0 时即逐字母，＝v70.7 原口径） */ txtBad: txt.filter(x => !/:'PQ Serif',serif$/.test(x)), txtN: txt.length, scoreFam,
       cache: pqSign('sg-fermata', 20, 'jp') === pqSign('sg-fermata', 20, 'jp'), s16: /width="16"/.test(pqSign('sg-fermata', 16, 'st')) && /viewBox="0 0 16 16"/.test(pqSign('sg-fermata', 16, 'st')) };
   }
   if (want('T21')) jobs.push(async () => {
@@ -1113,8 +1113,10 @@ function T0SCN() {
       const cur = await EV(pf, () => ({ n: Object.keys(SMUFL).length, s: JSON.stringify(Object.keys(SMUFL).sort().map(k => [k, SMUFL[k]])) }));
       const S = new Map(JSON.parse(cur.s));
       const addBad = ADD ? Object.keys(ADD).filter(k => { const g = S.get(k), a = ADD[k]; return !g || g.d !== a.d || J(g.bb) !== J(a.bb); }) : ['缺 smufl-add.json'];
-      T('T22', cur.n === 116 && ADD && Object.keys(ADD).length === 44 && !addBad.length,
-        'T22a SMUFL 共 116 个（原 50：47 原生 + 3 合成；v68.0 追加 44；v70.7 谱面力度 / 连音数字 / 指法再补 22），追加的 44 个 d / bb 与 docs/design-2026-10f/icons/smufl-add.json 逐字相同', J({ n: cur.n, addBad: addBad.slice(0, 5) }));
+      /* v70.8 有意迁移（规格 §2.12 / §4.3）：SM_V708 再补 37 个（38 个名字里 dynamicMF 是面板追加表已有的，只补 adv）——116 → 153 */
+      const nV708 = await EV(pf, () => Object.keys(SM_V708).length);
+      T('T22', cur.n === 153 && nV708 === 38 && ADD && Object.keys(ADD).length === 44 && !addBad.length,
+        'T22a SMUFL 共 153 个（原 50：47 原生 + 3 合成；v68.0 追加 44；v70.7 谱面力度 / 连音数字 / 指法再补 22；v70.8 SM_V708 再补 37），追加的 44 个 d / bb 与 docs/design-2026-10f/icons/smufl-add.json 逐字相同', J({ n: cur.n, nV708, addBad: addBad.slice(0, 5) }));
       refNote('T22');
       if (refURL) {
         const R = await runDefault(refURL, () => JSON.stringify(Object.keys(SMUFL).sort().map(k => [k, SMUFL[k]])));
@@ -1124,11 +1126,12 @@ function T0SCN() {
         /* v68.2：基线（shellflow_ref.json）换成 v68.1 a8c2089，基线里已是追加后的 94 个——改为「与基线 94 个逐字相同、没有再增减」；
            指回 v68.0 之前的基线（MUSETAB_REF_COMMIT）时仍按原口径「原 50 个逐字不变、新增恰好那 44 个」 */
         /* v70.7 有意迁移：补 22 个（V707 名单）；面板已有的 tuplet3 / fingering3 只多一个 adv（d / bb 不变） */
-        const V707 = await EV(pf, () => Object.keys(SM_V707));
-        const advOnly = k => ['tuplet3', 'fingering3'].includes(k) && (() => { const a = Object.assign({}, ref.get(k)), b2 = Object.assign({}, S.get(k)); delete b2.adv; return J(a) === J(b2); })();
-        const ok = ref.size === 50 ? (!diff.length && extra.length === 44 + 22 && extra.every(k => (ADD && ADD[k]) || V707.includes(k))) : (ref.size === 94 && diff.every(advOnly) && extra.length === 22 && extra.every(k => V707.includes(k)));
+        /* v70.8 有意迁移（承认 SM_V708）：再补 37 个（V708 名单）；面板已有的 dynamicMF 同样只多一个 adv */
+        const V707 = await EV(pf, () => Object.keys(SM_V707).concat(Object.keys(SM_V708)));
+        const advOnly = k => ['tuplet3', 'fingering3', 'dynamicMF'].includes(k) && (() => { const a = Object.assign({}, ref.get(k)), b2 = Object.assign({}, S.get(k)); delete b2.adv; return J(a) === J(b2); })();
+        const ok = ref.size === 50 ? (!diff.length && extra.length === 44 + 22 + 37 && extra.every(k => (ADD && ADD[k]) || V707.includes(k))) : (ref.size === 94 && diff.every(advOnly) && extra.length === 22 + 37 && extra.every(k => V707.includes(k)));
         T('T22', ok,
-          'T22b SMUFL 与基线 ' + REF_COMMIT.slice(0, 7) + ' 对拍：' + (ref.size === 50 ? '原 50 个字形（含 flag64th / rest64th 合成）逐字相同（d / bb / 其余属性），新增的恰好是那 44 个＋v70.7 的 22 个' : '94 个字形逐字相同（d / bb / 其余属性；v70.7 只给 tuplet3 / fingering3 补 adv），新增的恰好是 v70.7 的 22 个'), J({ ref: ref.size, diff: diff.slice(0, 5), extra: extra.length }));
+          'T22b SMUFL 与基线 ' + REF_COMMIT.slice(0, 7) + ' 对拍：' + (ref.size === 50 ? '原 50 个字形（含 flag64th / rest64th 合成）逐字相同（d / bb / 其余属性），新增的恰好是那 44 个＋v70.7 的 22 个＋v70.8 的 37 个' : '94 个字形逐字相同（d / bb / 其余属性；v70.7 只给 tuplet3 / fingering3、v70.8 只给 dynamicMF 补 adv），新增的恰好是 v70.7 的 22 个＋v70.8 的 37 个'), J({ ref: ref.size, diff: diff.slice(0, 5), extra: extra.length }));
       }
     });
     await SAFE('T23', 'T23', async () => {
@@ -1144,10 +1147,11 @@ function T0SCN() {
           const v697 = s => { const voc = (s.voxVoices || []).map((_, k) => ['staff', 'bass', 'alto'].includes((s.voxNotations || [])[k])
               && (s.measures || []).some(m => (((m.voxes || [])[k]) || []).some(c => c && (c.lyrics || []).some(x => x && String(x).trim()))));
             (s.measures || []).forEach(m => (m.voxes || []).forEach((cs, k) => { if (voc[k]) (cs || []).forEach(c => { if (c) { delete c.dyn; delete c.dynTo; } }); })); return s; };   /* 与 SCORE16 同一口径（#13 去人声力度） */
-          const o = PRESETS.map((p, i) => { sv.innerHTML = ''; renderOffscreen({ song: migrate(i === 13 ? v697(p.make()) : p.make()), target: sv, paperW: 870 }); return h(sv.innerHTML); }); sv.remove(); return { n: Object.keys(SMUFL).length, o }; } }, ADD ? Object.keys(ADD).filter(k => k !== 'tuplet3' && k !== 'fingering3') : []);
+          const o = PRESETS.map((p, i) => { sv.innerHTML = ''; renderOffscreen({ song: migrate(i === 13 ? v697(p.make()) : p.make()), target: sv, paperW: 870 }); return h(sv.innerHTML); }); sv.remove(); return { n: Object.keys(SMUFL).length, o }; } }, ADD ? Object.keys(ADD).filter(k => !['tuplet3', 'fingering3', 'dynamicMF', 'articStaccatissimoWedgeAbove'].includes(k)) : []);
       const sBad = strip.o.map((x, i) => x === F.off[i] ? null : F.names[i]).filter(Boolean);
-      /* v70.7 有意迁移：谱面连音数字 / 指法改画 Bravura 字形，用到追加表里同名同轮廓的 tuplet3 / fingering3——删其余 42 个（116 − 42 = 74） */
-      T('T23', strip.n === 74 && !sBad.length, 'T23b 把追加的 44 个字形（v70.7 起谱面要用的 tuplet3 / fingering3 除外）从 SMUFL 临时删掉重刻 16 个预设：与追加后逐字节相同（谱面渲染不调用其余新字形）', sBad.join('、') || '16 / 16（删后 SMUFL=' + strip.n + '）');
+      /* v70.7 有意迁移：谱面连音数字 / 指法改画 Bravura 字形，用到追加表里同名同轮廓的 tuplet3 / fingering3——删其余 42 个（116 − 42 = 74）。
+         v70.8 有意迁移（规格 §4.3）：谱面再用到追加表里的 dynamicMF（DYN_PRE 预组合 mf）与 articStaccatissimoWedgeAbove（JP2 简谱跳音楔）——删其余 40 个（153 − 40 = 113） */
+      T('T23', strip.n === 113 && !sBad.length, 'T23b 把追加的 44 个字形（谱面要用的 tuplet3 / fingering3 / dynamicMF / articStaccatissimoWedgeAbove 除外）从 SMUFL 临时删掉重刻 16 个预设：与追加后逐字节相同（谱面渲染不调用其余新字形）', sBad.join('、') || '16 / 16（删后 SMUFL=' + strip.n + '）');
       refNote('T23');
       if (refURL) {
         /* v68.2 切默认：被测页用 ?shell=classic 的旧外壳（不带参数已是 flow，编辑器谱纸宽不同、#score 不可比）；flow 与旧外壳的谱面引擎同一份由 T23a 覆盖 */

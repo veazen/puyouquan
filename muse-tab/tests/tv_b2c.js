@@ -19,7 +19,9 @@ const FILE = (process.env.MUSETAB_URL || '').startsWith('file://') ? process.env
   await pg.goto('file://' + FILE); await pg.waitForTimeout(1000);
   await pg.evaluate(`(()=>{ guardReplace=(p)=>p(); hideStartPad(); blurSel=true;
     window.V=(d,u,o)=>Object.assign({dur:u,dotted:false,deg:d,acc:'',oct:0,lyrics:[],tie:false},o||{});
-    window.hdr=()=>{ const t=[...document.getElementById('score').querySelectorAll('text')].map(x=>x.textContent).find(x=>/[♩♪]\\.?=\\d+/.test(x))||''; return (t.match(/[♩♪]\\.?=\\d+/)||[''])[0]; };
+    /* v70.8 有意迁移（规格 §2.11 JP15 / §4.3）：页头 ♩ / ♪ / ♩. 改 SMuFL 拼字，速度项是 <g data-hdtempo="♩.=60">（属性值＝原文字）——有它就读它，没有（V708.hdrQ＝0 / 旧页）照旧按 textContent 取 */
+    window.hdr=()=>{ const g=[...document.getElementById('score').querySelectorAll('[data-hdtempo]')].find(x=>!x.closest('[data-hdsys]')); if(g) return g.getAttribute('data-hdtempo');
+      const t=[...document.getElementById('score').querySelectorAll('text')].map(x=>x.textContent).find(x=>/[♩♪]\\.?=\\d+/.test(x))||''; return (t.match(/[♩♪]\\.?=\\d+/)||[''])[0]; };
     window.midiTempo=(s)=>{ const out=exportMIDI(s||song); const smf=parseSMF(out&&out.bytes? out.bytes : out); return smf&&smf.tempo!=null? smf.tempo : 'err:'+(smf&&smf.error)+' bytes:'+(out&&out.bytes? out.bytes.length : typeof out); };
     window.us=()=>+(typeof unitSeconds==='function'? unitSeconds(song,1) : 60/song.tempo).toFixed(3);
     window.fill=()=>{ song.measures.forEach(m=>m.voxes[0].forEach((c,i)=>{ c.deg=[1,2,3,5][i%4]; })); };

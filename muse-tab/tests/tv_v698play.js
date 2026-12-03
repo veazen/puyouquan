@@ -145,7 +145,8 @@ const FIX_S = XHEAD
       if (!RU) console.log('⚠️ Z 跳过：拿不到基线页（git show ' + REF_COMMIT + ' 失败；可设 env V698_REF）');
       else {
         const A = await open(b), B = await open(b, { url: RU });
-        const P = await EV(A.pg, () => PRESETS.map((p, i) => ({ name: '预设' + i + '·' + (p.name || ''), song: p.make() })));
+        /* v70.8 有意迁移（规格 §2.11 TB11 / P-3）：两只老虎（双声部）第二行法文原词的西文连字符是 col.syl（v69.8 字段，基线页不导出 syllabic）——预设也先 STRIP698 */
+        const P = (await EV(A.pg, () => PRESETS.map((p, i) => ({ name: '预设' + i + '·' + (p.name || ''), song: p.make() })))).map(x => Object.assign({}, x, { song: STRIP698(x.song) }));
         /* v69.8 集成迁移：曲库 seed 已重建（带 rowNames / syl / tempos / tieSlur / 长倚音），对拍前去掉全部 v69.8 新字段＝还原成「老谱」 */
         const ALL = P.concat(LIB.map(x => ({ name: '曲库·' + (x.data.title || x.id), song: STRIP698(x.data) })));
         /* 每份谱有没有「播放会变」的记号（按规格 §7：跳音 / 延长号 / 渐强渐弱 / 踏板 / 重音类） */

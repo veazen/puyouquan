@@ -25,6 +25,14 @@
         且这一句恰为「有效换行数 × part 数」个，其余 13 项照旧逐字节；PAZ-g 守卫放行只用在这一份（其余 28 份 MusicXML 仍逐字节）
    env：MUSETAB_URL 被测页（缺省 ../index.html）· PARTS_REF 基线页（文件路径或 file:// URL）· ONLY=PA1,PA2 只跑部分段。 */
 const { chromium } = require('playwright');
+/* v70.8 有意迁移（规格 §2.11 TB11 / §3.2 ④）：两个示例谱的数据有意改了（指弹技法示例：推弦 2 弦 3→5、击弦 3 弦 0→2；两只老虎（双声部）：第二行法文原词），
+   跨版本对拍取的是各页自己的 PRESETS——被测页先把这两份改回 v70.7 原数据（逐键同 v70.7 的 make() 输出）再比，其余照旧逐字节；新数据＝夹具由 tv_v708eng E4 断言 */
+const TB11_UNDO = () => { if (window.__tb11u || typeof PRESETS === 'undefined') return; window.__tb11u = 1;
+  const P2 = PRESETS.find(p => p.make().title === '指弹技法示例'), P3 = PRESETS.find(p => p.make().title === '两只老虎（双声部）');
+  if (P2) { const m2 = P2.make; P2.make = () => { const s = m2(), a = s.measures[1].tabs[0], b = s.measures[2].tabs[0];
+    if (a[3].notes[0].s === 2) { a[3].notes[0] = { s: 1, f: 0, tech: 'b', tk: { mi: 1, ci: 4, si: 1 } }; a[4].notes[0] = { s: 1, f: 0, tech: '' }; b[2].notes[0] = { s: 3, f: 0, tech: '' }; } return s; }; }
+  if (P3) { const m3 = P3.make; P3.make = () => { const s = m3(), L = [['跑', '得', '快', '跑'], ['得', '快', '一', '只'], ['没', '有', '眼'], ['睛', '一', '只']];
+    s.measures.forEach((m, mi) => m.voxes[0].forEach((c, ci) => { if (L[mi] && L[mi][ci] != null) { c.lyrics[1] = L[mi][ci]; delete c.syl; } })); return s; }; } };
 const V7 = require('./v708_snap.js');   /* v70.7 基线前移②：PAZ 谱面类快照（v70.8 第 0 步起读 fixtures/v708_off_snap.json 的 parts 段，--write-snap708；v707 冻结） */
 const path = require('path');
 const fs = require('fs');
@@ -1073,6 +1081,7 @@ const showPlan = r => r.err ? r.err : (r.solo ? 'solo · ' + r.kindName : r.rows
         const KEYS = ['score', 'vb', 'geo', 'sys', 'snap', 'print', 'offPrint', 'off660', 'png', 'mxl', 'mid', 'json', 'pv', 'after'];
         for (const shell of ['flow', 'classic']) {
           const A = await open(b, { shell }), R = await open(b, { shell, url: REF });
+          await EV(A.pg, TB11_UNDO);   /* v70.8 TB11：被测页两个示例谱（及由两只老虎派生的夹具）改回 v70.7 原数据再对拍（见文件头 TB11_UNDO） */
           const diff = [], brkd = []; let nOK = 0, nDlg = 0, nRel = 0, nMid = 0;
           for (let i = 0; i < CASES.length; i++) { const c = CASES[i];
             const x = await EV(A.pg, c => __recZ(c), c), y = await EV(R.pg, c => __recZ(c), c);

@@ -186,9 +186,18 @@ async function oRun(pg) {
   return out;
 }
 
+/* v70.8 有意迁移（规格 §2.11 TB11 / §3.2 ④）：两个示例谱的数据有意改了（指弹技法示例：推弦 2 弦 3→5、击弦 3 弦 0→2；两只老虎（双声部）：第二行法文原词），
+   跨版本对拍取的是各页自己的 PRESETS——被测页先把这两份改回 v70.7 原数据（逐键同 v70.7 的 make() 输出）再比，其余照旧逐字节；新数据＝夹具由 tv_v708eng E4 断言 */
+const TB11_UNDO = () => { if (window.__tb11u || typeof PRESETS === 'undefined') return; window.__tb11u = 1;
+  const P2 = PRESETS.find(p => p.make().title === '指弹技法示例'), P3 = PRESETS.find(p => p.make().title === '两只老虎（双声部）');
+  if (P2) { const m2 = P2.make; P2.make = () => { const s = m2(), a = s.measures[1].tabs[0], b = s.measures[2].tabs[0];
+    if (a[3].notes[0].s === 2) { a[3].notes[0] = { s: 1, f: 0, tech: 'b', tk: { mi: 1, ci: 4, si: 1 } }; a[4].notes[0] = { s: 1, f: 0, tech: '' }; b[2].notes[0] = { s: 3, f: 0, tech: '' }; } return s; }; }
+  if (P3) { const m3 = P3.make; P3.make = () => { const s = m3(), L = [['跑', '得', '快', '跑'], ['得', '快', '一', '只'], ['没', '有', '眼'], ['睛', '一', '只']];
+    s.measures.forEach((m, mi) => m.voxes[0].forEach((c, ci) => { if (L[mi] && L[mi][ci] != null) { c.lyrics[1] = L[mi][ci]; delete c.syl; } })); return s; }; } };
 /* Z 段摘要：在一个新开、没做过别的事的页面上跑（播放事件读本机偏好与混音状态，前面的段改过会带偏） */
 async function zRun(b, file) {
   const pg = await openEditor(b, file);
+  await EV(pg, TB11_UNDO);   /* v70.8 TB11：两个示例谱改回 v70.7 原数据再对冻结的 v70.4 摘要（见 TB11_UNDO） */
   const songs = await EV(pg, () => EXAMPLES.map((p, i) => ({ name: (i < 16 ? '预设' : '示例') + i + '·' + p.name, data: p.make() })));
   const Z = {};
   /* 载入后等音色解码等异步收尾（实测不等的话，前一首谱触发的异步解码会让后一首六线谱的发声时长随时序变）再取摘要 */

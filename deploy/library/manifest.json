@@ -228,7 +228,7 @@
    "lyricist": "",
    "source": {
     "name": "谱友圈官方示例",
-    "work": "法国童谣 Frère Jacques 曲调、中文童谣词",
+    "work": "法国童谣 Frère Jacques 曲调；第一段中文童谣词，第二段法文原词",
     "license": "公有领域"
    },
    "expect": "jita.tanchang",

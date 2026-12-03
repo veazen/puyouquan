@@ -304,14 +304,16 @@ function GC_PAGE(CFG) {
       const vb = svg.viewBox.baseVal; svg.setAttribute('width', vb.width); svg.setAttribute('height', vb.height);
     } else { song0 = song; r = { sysMea: (window.__gcSysMea || []) }; }
     let items = collect(svg);
-    /* v70.7 审核修 M13（只报告，JP2 顺延 v70.8）简谱跳音 × 八度点：简谱行（纯简谱 / 对照谱简谱行）的跳音画成圆点（circle），与高音点同形——
-       逐个列出，v 为与同列最近的八度点（jmark 圆点）圆心纵距（同列没有八度点记 -1）。按 jp 元素算（在拿掉简谱行之前） */
+    /* v70.7 审核修 M13 简谱跳音 × 八度点：简谱行（纯简谱 / 对照谱简谱行）的跳音画成圆点（circle），与高音点同形。
+       v70.8 改判据进门（规格 §2.9 JP2 / §4.3 有意迁移）：简谱行的演奏法记号（跳音 / 顿音 / 保持 / 重音 / 顿强）一个不许是圆点，且与同列最近的八度点（jmark 圆点）
+       圆心纵距 ≥4px——违反的逐个列出（v＝纵距，同列没有八度点记 -1；是圆点的一律算）。按 jp 元素算（在拿掉简谱行之前） */
     const jpStacc = [];
     { const NT1 = (song0 && song0.voxNotations) || [];
-      items.filter(it => it.cls === 'artic' && it.tag === 'circle' && !it.tab && song0 && !isStaffNota(NT1[it.vi])).forEach(a => {
+      items.filter(it => it.cls === 'artic' && !it.tab && song0 && !isStaffNota(NT1[it.vi])).forEach(a => {
         const cy = (a.box[1] + a.box[3]) / 2;
         const dd = items.filter(o => o.cls === 'jmark' && o.tag === 'circle' && o.key === a.key).map(o => Math.abs((o.box[1] + o.box[3]) / 2 - cy));
-        jpStacc.push({ a, v: dd.length ? +Math.min(...dd).toFixed(1) : -1 });
+        const v = dd.length ? +Math.min(...dd).toFixed(1) : -1;
+        if (a.tag === 'circle' || (v >= 0 && v < 4)) jpStacc.push({ a, v });
       }); }
     /* v70.7 审核修 M12 连字符缺失（Gould：同一词的音节之间必须有连字符）：本段有后续音节（lyrSylNext）且带位 1 的音节，在画出的那一段（同列 lyr 文字的基线 −5.2）
        必须有 lyrhy；按数据数、不分五线谱 / 简谱行（在拿掉简谱行之前算） */
@@ -547,7 +549,7 @@ const METRICS = [
   { id: 'M9', key: 'lyrTight', what: '同一行相邻歌词音节相贴（净距 <2px，含重叠）', grp: 'B' },
   { id: 'M10', key: 'puncGap', what: '歌词标点与词之间多出空隙（比照常排字多 >1.5px，「weckt .」）', grp: 'B' },
   { id: 'M12', key: 'lyrHyMiss', what: '连字符缺失（同一词的音节之间没画连字符；五线谱与简谱行都算，v70.7 审核修）', grp: 'B' },
-  { id: 'M13', key: 'jpStaccDot', what: '（报告）简谱跳音 × 八度点：跳音画成与高音点同形的圆点（JP2，顺延 v70.8 换楔形；v＝与同列八度点纵距，-1＝同列无八度点）', grp: 'J', info: true },
+  { id: 'M13', key: 'jpStaccDot', what: '简谱跳音 × 八度点：简谱行演奏法记号是圆点（与高音点同形），或与同列八度点圆心纵距 <4px（v70.8 JP2 改楔形后进门；v＝纵距，-1＝同列无八度点）', grp: 'J' },
   { id: 'M11', key: 'stemShortBeamed', what: '（参考）符杠组内符干短于 2.75 线距', grp: 'B', info: true },
 ];
 function groupCounts(r) {

@@ -38,11 +38,13 @@ PUNC = '–—‘’“”…•′″'   # – — ‘ ’ “ ” … • ′ 
 MUS = '♭♮♯'                 # ♭ ♮ ♯（简谱变化音、1=♭B）
 LATX = 'āēīōūĀĒĪŌŪʻʼ♩♪'        # v70.7 集成补：长音符元音与夏威夷语 ʻokina（曲库《夏威夷骊歌（Aloha ʻOe）》标题 / 歌词）、页头速度 ♩= / ♪=（tempoGlyph）；不补则回落系统字体，本机与 CI 字宽不同
 NUMSET = '0123456789 =+-/.,:()#' + 'ABCDEFGabcdefg' + '–—' + MUS
+PINY = 'ǎěǐǒǔǖǘǚǜ'                   # v70.8（规格 §2.12 / D-20）拼音第三声与 ü 四声（第一声 āēīōū 在 LATX、第二 / 四声与 ü 在 Latin-1）：拼音歌词 / 标题此前这几个字回落系统字体
+SYM7 = '·°©«»¡¿'                   # v70.8（D-20）粗体面补 Latin-1 常用符号：标题里的「·」（指弹练习曲·行板、视唱谱例…）此前回落系统字体，本机与 CI 字宽不同；不补大写、不补整个 LAT1（字节预算）
 
 FACES = [
     # (family, weight, style, 源文件, 字符集, 说明)
-    ('PQ Sans', 400, 'normal', 'DejaVuSans.ttf', ASCII + LAT1 + PUNC + MUS + LATX, '简谱数字 / 变化音、歌词、和弦名、页头'),
-    ('PQ Sans', 700, 'normal', 'DejaVuSans-Bold.ttf', ASCII + LAT1L + PUNC + MUS + LATX, '标题、排练号、粗体标注'),
+    ('PQ Sans', 400, 'normal', 'DejaVuSans.ttf', ASCII + LAT1 + PUNC + MUS + LATX + PINY, '简谱数字 / 变化音、歌词、和弦名、页头'),
+    ('PQ Sans', 700, 'normal', 'DejaVuSans-Bold.ttf', ASCII + LAT1L + PUNC + MUS + LATX + SYM7 + PINY, '标题、排练号、粗体标注'),
     ('PQ Num', 400, 'normal', 'DejaVuSerif.ttf', NUMSET, '1=X、拍号、页码'),
     ('PQ Num', 700, 'normal', 'DejaVuSerif-Bold.ttf', NUMSET, 'TAB / 简谱曲中拍号'),
     ('PQ Serif', 400, 'italic', 'LiberationSerif-Italic.ttf', ASCII, 'rit. / accel. 等常规斜体'),

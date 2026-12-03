@@ -172,6 +172,14 @@ async function open(b, o) {
   return { ctx, pg, errs, close: () => ctx.close() };
 }
 const EV = (pg, fn, arg) => pg.evaluate(fn, arg).catch(e => ({ err: String(e.message || e).slice(0, 300) }));
+/* v70.8 有意迁移（规格 §2.11 TB11 / §3.2 ④）：两个示例谱的数据有意改了（指弹技法示例：推弦 2 弦 3→5、击弦 3 弦 0→2；两只老虎（双声部）：第二行法文原词），
+   跨版本对拍取的是各页自己的 PRESETS——被测页先把这两份改回 v70.7 原数据（逐键同 v70.7 的 make() 输出）再比，其余照旧逐字节；新数据＝夹具由 tv_v708eng E4 断言 */
+const TB11_UNDO = () => { if (window.__tb11u || typeof PRESETS === 'undefined') return; window.__tb11u = 1;
+  const P2 = PRESETS.find(p => p.make().title === '指弹技法示例'), P3 = PRESETS.find(p => p.make().title === '两只老虎（双声部）');
+  if (P2) { const m2 = P2.make; P2.make = () => { const s = m2(), a = s.measures[1].tabs[0], b = s.measures[2].tabs[0];
+    if (a[3].notes[0].s === 2) { a[3].notes[0] = { s: 1, f: 0, tech: 'b', tk: { mi: 1, ci: 4, si: 1 } }; a[4].notes[0] = { s: 1, f: 0, tech: '' }; b[2].notes[0] = { s: 3, f: 0, tech: '' }; } return s; }; }
+  if (P3) { const m3 = P3.make; P3.make = () => { const s = m3(), L = [['跑', '得', '快', '跑'], ['得', '快', '一', '只'], ['没', '有', '眼'], ['睛', '一', '只']];
+    s.measures.forEach((m, mi) => m.voxes[0].forEach((c, ci) => { if (L[mi] && L[mi][ci] != null) { c.lyrics[1] = L[mi][ci]; delete c.syl; } })); return s; }; } };
 const pdfPages = buf => buf ? (buf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length : -1;
 
 (async () => {
@@ -190,6 +198,7 @@ const pdfPages = buf => buf ? (buf.toString('latin1').match(/\/Type\s*\/Page[^s]
           const diff = [], brkd = []; let nOK = 0;
           const recOf = c => { __ld(__mk(c)); const r = __rec(); r.pgno = document.querySelectorAll('#score .pgfolio').length; r.pno = document.querySelectorAll('#score .pageno').length;
             r.st = !!song.tabStaff || (song.voxNotations || []).some(n => n === 'staff' || n === 'bass' || n === 'alto'); return r; };
+          await EV(A.pg, TB11_UNDO);   /* v70.8 TB11：被测页两个示例谱改回 v70.7 原数据再对拍（见文件头 TB11_UNDO） */
           /* v69.7 刻版质量（B 组）有意改五线谱刻版：带五线谱刻版（五线谱声部 / 联排五线谱）的谱，谱面类各项（#score、viewBox、PV_GEO / SYS_GEO——列宽变了换行也会变、
              成品快照、打印切片）窄范围放行；MusicXML、song JSON、页码 / 页号仍逐字节。纯简谱 / 六线谱的谱一项不放 */
           const V697 = ['score', 'vb', 'geo', 'sys', 'snap', 'print', 'after'], v697 = (x, ks) => ks.filter(k => !(x.st && V697.includes(k)));
@@ -217,6 +226,9 @@ const pdfPages = buf => buf ? (buf.toString('latin1').match(/\/Type\s*\/Page[^s]
           const CB = [{ l60: 1, brk: [11, 29], n: 2 }, { l60: 1, brk: [11], pull: [12], n: 0 }, { p: 8, rep: 3, brk: [5], n: 1 }, { p: 7, rep: 3, brk: [3], n: 1 }, { k: 'SJG', brk: [1], n: 1 }, { p: 11, brk: [3], n: 1 }];
           const nmB = c => nm(c) + (c.rep ? '×' + c.rep : '') + ' brk' + J(c.brk) + (c.pull ? ' pull' + J(c.pull) : '');
           const bd = []; let bOK = 0, bS = 0;
+          /* v70.8 有意迁移（规格 §3.1：V708 回滚常量逐项置 0 对拍）：MX1b 只证 v68.8 ENG-6 这一处——被测页把 V708 各项刻版 / 显示更正（页头 ♩ 拼字等）全置 0 再比 v68.4，
+             v70.8 那些更正本身由 v708 快照与 tv_v708* 断言管；没有 V708 的旧页照旧 */
+          await EV(A.pg, () => { if (typeof V708 === 'object') { window.__v708bak = Object.assign({}, V708); for (const k in V708) V708[k] = 0; } });
           for (const c of CB) {
             const x = await EV(A.pg, recOf, c);
             const y = await EV(R.pg, recOf, c);
@@ -231,6 +243,7 @@ const pdfPages = buf => buf ? (buf.toString('latin1').match(/\/Type\s*\/Page[^s]
             bS += x.nsN;
             if (ks.length) bd.push(nmB(c) + ':' + ks.join(',')); else bOK++;
           }
+          await EV(A.pg, () => { if (window.__v708bak) { Object.assign(V708, window.__v708bak); delete window.__v708bak; } });
           T(!bd.length && bS > 0, `MX1b [${shell}] v68.8 有意改动（ENG-6）只此一处：${CB.length} 份带「此处换行」的谱（L60 两处 / brk+pull 覆盖 / 钢琴大谱表 / TAB 独奏 / 谱行 SJG / 预设#11）的 #score、几何、成品快照、打印切片、song JSON 与基线 v68.4 逐字节相同；` +
             'MusicXML 剥掉 <print new-system="yes"/> 后与基线逐字节相同，这一句恰为「有效换行数 × part 数」个（pull 覆盖的那份 0 个、与基线整份逐字节相同）',
             bd.slice(0, 6).join(' | ') || bOK + ' 份全符 · new-system 共 ' + bS);

@@ -37,7 +37,7 @@ const F = process.env.MUSETAB_URL || 'file://' + require('path').resolve(__dirna
   T(r.fermOn && r.fermOff && r.brOn && r.brOff && r.a1==='stacc' && r.a2==='accent' && r.a3 && r.a4==='staccatissimo' && r.a5==='tenuto',
     'T1 按钮入口写入/互斥/取消', JSON.stringify(r));
 
-  // T2 简谱渲染：延长号在数字上方（几何）、跳音圆点、重音折线、换气 v、无 NaN
+  // T2 简谱渲染：延长号在数字上方（几何）、跳音楔形（v70.8 起；此前圆点）、重音折线、换气 v、无 NaN
   r = await pg.evaluate(() => {
     const Vc = (deg, dur, ext) => Object.assign({dur: dur||4, dotted:false, deg, acc:'', oct:0, lyrics:[], tie:false}, ext||{});
     const s = createSong('vocal', {beats:4, unit:4, key:'C', nMea:1, nVox:1, lyr:0});
@@ -50,13 +50,14 @@ const F = process.env.MUSETAB_URL || 'file://' + require('path').resolve(__dirna
     const digit = [...document.querySelectorAll('#score text')].find(t => t.getAttribute('font-size') === '17' && t.getAttribute('font-family') === 'var(--font-ui)');   /* v60.75 简谱主音 16→17 */
     return { nFerm: ferms.length, fermY: ferms[0] ? ferms[0].y : 0,
       digitY: digit ? +digit.getAttribute('y') : 0,
-      stacc: /<circle[^>]*r="1\.6"/.test(svg),
+      /* v70.8 有意迁移（规格 §2.9 / §4.3，JP2 / D-17）：简谱跳音原是 r1.6 圆点（与高音点同形），改画 SMuFL 楔 articStaccatissimoWedgeAbove——断言改为「有楔形字形、没有 r1.6 圆点」 */
+      stacc: [...document.querySelectorAll('#score path')].some(p2 => p2.getAttribute('d') === SMUFL.articStaccatissimoWedgeAbove.d) && !/<circle[^>]*r="1\.6"/.test(svg),
       accent: svg.includes('stroke-width="1.1"'),
       breath: /stroke-width="1\.2" stroke-linecap="round"/.test(svg),
       bad: /NaN|undefined/.test(svg) };
   });
   T(r.nFerm === 1 && r.fermY < r.digitY - 10 && r.stacc && r.accent && r.breath && !r.bad,
-    'T2 简谱渲染与几何', '𝄐y=' + r.fermY.toFixed(0) + ' 数字y=' + r.digitY.toFixed(0) + ' 点/折线/换气=' + [r.stacc, r.accent, r.breath].join(','));
+    'T2 简谱渲染与几何', '𝄐y=' + r.fermY.toFixed(0) + ' 数字y=' + r.digitY.toFixed(0) + ' 楔/折线/换气=' + [r.stacc, r.accent, r.breath].join(','));
 
   // T3 五线谱渲染：跳音贴符头反符干侧（低音符干朝上→记号在符头下方；高音反之）、延长号在谱表上缘之上
   r = await pg.evaluate(() => {
