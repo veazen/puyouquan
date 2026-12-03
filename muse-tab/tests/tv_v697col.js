@@ -5,8 +5,8 @@
          跨小节延音和弦与二度 / 整小节休止延长号与方括号 / 人声力度与歌词 / 行首换谱号）。
    Z   调试标记零副作用：Z2 同一页 window.__pyqGeom 开 / 关两次排版，抹掉 data-g / data-gq 两个属性后逐字节相同（全部样本）；Z3 关时谱面里没有任何 data-g，
        开时只标在五线谱声部（纯简谱 / 六线谱谱面零标记）、只标叶子元素；
-       Z1（只在 ONLY 含 Z1 或 env V697_REF 给了基线页时跑——本提交的零差异证明；修复组有意改谱面后不再成立，改由 Z2 / Z3 保证标记零副作用）：
-       关标记时全部样本的离屏谱面 + 编辑器 #score（两套外壳）与基线 v69.6 e8dc1c8 逐字节相同。
+       Z1（v70.8 起作废，规格 §4.3：原为 v69.7 本提交的零差异证明——关标记时全部样本的离屏谱面 + 编辑器 #score（两套外壳）与基线 v69.6 e8dc1c8 逐字节相同；
+       修复组有意改谱面后早已不成立，标记零副作用由 Z2 / Z3、谱面由 B4 与 tv_v698nota 快照覆盖）。
    G   普查（修前红）：类别对 / 度量逐类「全部样本上 0 处」——C01 踏板 × 墨迹 … C18 连音线终点 × 临时记号、M1 符干长度 … M10 标点空隙
        （later 组 C17 圆滑线穿符干与参考度量 M11 只打印、不断言；A / B 两组修完后本套件应全绿）。
    S   截图那一处：天鹅之歌第 3–4 小节 Ped. 与右手下加线低音的符头 / 加线不相交、净空 ≥1.5px（几何）。
@@ -19,7 +19,7 @@
        L1 编辑器（固定版宽 870，两套外壳）圣母颂回到 13 行 7 页、确有轻压行；全部行里相邻两列的墨迹净距仍 ≥1.5（staffColPlan 口径）；#score 普查各类 0 处、记号对墨迹净空 ≥1.5；
        L2 曲库 10 首编辑器页数都不多于 v69.6（e8dc1c8）。
    B   B 组（横向与符号细节）专段：B1 本组类别逐类 0 处 · B2 符杠组符干 ≥2.75（M11 打开）· B3 连音 / 小节号 / 段号与墨迹净空 ≥1.5px ·
-       B4 纯简谱 / 六线谱样本离屏谱面与 v69.6 逐字节相同 · B5 几何口径（符干长度、二度错位量、段号「1.」右对齐，简谱段号不变）。
+       B4 纯简谱 / 六线谱样本离屏谱面与 v69.6 逐字节相同 · B5 几何口径（符干长度、二度错位量、段号「1.」右对齐；v70.8 JP8 起简谱段号同写「1.」、净距 ≥2）。
    W   v70.4 版面组量尺（基石方案 §3.2 F）：W1 普查加跑编辑器版宽 870 与 840 并列 · W2 曲库 10 首总页数 / 系统数 / 排满率（CI 日志追踪）· W3 版宽 ±3% 稳定性（v70.7 起是门：W0 / W3a/b / W3c）。
        同版 G 段：C17（圆滑线穿中间音）计入普查、只降不升（≤ C17_MAX＝218）；新类别 C20「震音 × 墨迹」（B 组）随 G / B1 断言 0 处。
    env：MUSETAB_URL 被测页（缺省 ../index.html）· V697_REF 基线页（文件或 file:// URL；缺省 git show e8dc1c8，Z1 / B4 用）· ONLY=Z,Z1,G,S,A,B,E,W 只跑部分。 */
@@ -34,7 +34,10 @@ const URL0 = process.env.MUSETAB_URL ? toUrl(process.env.MUSETAB_URL) : 'file://
 const withQ = (u, q) => u + (u.includes('?') ? '&' : '?') + q;
 const V7 = require('./v708_snap.js');   /* v70.7 基线前移②：B4 谱面快照（v70.8 第 0 步起读 fixtures/v708_off_snap.json 的 v697col 段，--write-snap708；v707 冻结） */
 const ONLY = (process.env.ONLY || '').split(',').map(s => s.trim()).filter(Boolean);
-const want = k => !ONLY.length ? k !== 'Z1' || !!process.env.V697_REF : ONLY.includes(k);
+/* v70.8 有意迁移（规格 §4.3 / D-26 ⑤）：Z1 作废——它证明的是 v69.7 普查标记那一版「关标记时与 v69.6 e8dc1c8 逐字节相同」，此后各版有意改谱面早已不成立；
+   标记零副作用由 Z2 / Z3 管，谱面由 B4 与 tv_v698nota 快照管。ONLY 含 Z1 或给了 V697_REF 时只打一行说明、不再跑（V697_REF 仍供 B4 用） */
+const Z1_ASKED = ONLY.includes('Z1') || !!process.env.V697_REF;
+const want = k => k === 'Z1' ? false : (!ONLY.length || ONLY.includes(k));
 const AVE = 'lib-os-lc6389103';   /* 圣母颂（验收 L1；按 id 找不到时按曲名） */
 const REF_COMMIT = 'e8dc1c8';   /* v69.6 线上版 */
 let pass = 0, total = 0; const fails = [];
@@ -104,6 +107,7 @@ const refUrl = () => {
           'Z3 关标记时谱面无 data-g；开时五线谱、简谱、六线谱行都标（v70.7；' + jpOnly.length + ' 份纯简谱 / 六线谱谱面只出现简谱 / 六线谱类别与共用记号类别）、只标叶子元素（不标 g / title / tspan）',
           J({ offTag, jpTag, nonLeaf, nTag }));
       }
+      if (Z1_ASKED) console.log('ℹ️ Z1 已作废（v70.8 规格 §4.3）：零副作用由 Z2 / Z3、谱面由 B4 与 tv_v698nota 快照覆盖——不再跑');
       if (want('Z1')) {
         const RU = refUrl();
         if (!RU) console.log('⚠️ Z1 跳过：拿不到基线页（git show ' + REF_COMMIT + ' 失败；可设 env V697_REF）');
@@ -337,7 +341,8 @@ const refUrl = () => {
         allErrs.push(...A.errs, ...X.errs); await A.close(); await X.close();
       }
       /* B5 几何口径（小样：五线谱人声两段词 + 同词简谱声部）：符干 3.5 / 朝下带符尾 3.75 线距、二度错位＝符头宽 − 0.25、
-         五线谱段号「1.」右对齐在首字左缘外 ≥3px、简谱声部段号仍是「1」（不带点，逐字节旧写法） */
+         五线谱段号「1.」右对齐在首字左缘外 ≥3px、简谱声部段号仍是「1」（不带点，逐字节旧写法）。
+         v70.8 有意迁移（规格 §2.11 JP8 / §4.3）：简谱声部段号改同五线谱写法——「1.」「2.」、右对齐、与首字左缘净距 ≥2px（JP8 的门） */
       { const A = await open(b);
         const r = await EV(A.pg, () => {
           const V = (deg, dur, o) => Object.assign({ dur, dotted: false, deg, acc: '', oct: 0, lyrics: [], tie: false }, o || {});
@@ -356,13 +361,14 @@ const refUrl = () => {
           const vs = [...svg.querySelectorAll('[data-g="verse"]')].filter(el => /^0:/.test(el.getAttribute('data-gq') || '')).map(el => ({ t: el.textContent, x: +el.getAttribute('x'), a: el.getAttribute('text-anchor'), y: +el.getAttribute('y') }));
           const ly0 = [...svg.querySelectorAll('[data-g="lyr"][data-gq="0:0:0"]')].map(el => { const b = el.getBBox(); return { x0: b.x, y: +el.getAttribute('y') }; });
           const jpV = [...svg.querySelectorAll('[data-g="verse"]')].filter(el => /^1:/.test(el.getAttribute('data-gq') || '')).map(el => el.textContent);
+          const jpVG = [...svg.querySelectorAll('[data-g="verse"]')].filter(el => /^1:/.test(el.getAttribute('data-gq') || '')).map(el => { const b = el.getBBox(), l = [...svg.querySelectorAll('[data-g="lyr"][data-gq="1:0:0"]')].find(x => Math.abs(+x.getAttribute('y') - +el.getAttribute('y')) < 0.5); return { a: el.getAttribute('text-anchor'), gap: l ? +(l.getBBox().x - (b.x + b.width)).toFixed(2) : null }; });
           svg.remove();
-          return { up4: stemLen('0:0:0'), dn8: stemLen('0:0:1'), dx: hx.length === 2 ? +(hx[1] - hx[0]).toFixed(2) : null, hw: +(smw('noteheadHalf') * 7.5).toFixed(2), vs, ly0, jpV };
+          return { up4: stemLen('0:0:0'), dn8: stemLen('0:0:1'), dx: hx.length === 2 ? +(hx[1] - hx[0]).toFixed(2) : null, hw: +(smw('noteheadHalf') * 7.5).toFixed(2), vs, ly0, jpV, jpVG };
         });
         const gapOk = !r.err && r.vs.length === 2 && r.vs.every(v => { const l = r.ly0.find(x => Math.abs(x.y - v.y) < 0.5); return v.a === 'end' && /^\d\.$/.test(v.t) && l && l.x0 - v.x >= 3; });
-        T(!r.err && Math.abs(r.up4 - 3.5) < 0.06 && Math.abs(r.dn8 - 3.75) < 0.06 && r.dx != null && Math.abs(r.dx - (r.hw - 0.25)) < 0.11 && gapOk && J(r.jpV) === J(['1', '2']),
-          'B5 几何：四分朝上符干 3.5、朝下带符尾八分 3.75 线距；二度错位＝符头宽 − 0.25；五线谱段号「1.」「2.」右对齐、首字左缘外 ≥3px；简谱声部段号仍为「1」「2」',
-          J(r.err ? r : { up4: r.up4, dn8: r.dn8, dx: r.dx, hw: r.hw, vs: r.vs.map(v => v.t + '@' + v.x.toFixed(1) + v.a), ly0: r.ly0.map(l => l.x0.toFixed(1)), jpV: r.jpV }));
+        T(!r.err && Math.abs(r.up4 - 3.5) < 0.06 && Math.abs(r.dn8 - 3.75) < 0.06 && r.dx != null && Math.abs(r.dx - (r.hw - 0.25)) < 0.11 && gapOk && J(r.jpV) === J(['1.', '2.']) && r.jpVG.length === 2 && r.jpVG.every(v => v.a === 'end' && v.gap != null && v.gap >= 2),
+          'B5 几何：四分朝上符干 3.5、朝下带符尾八分 3.75 线距；二度错位＝符头宽 − 0.25；五线谱段号「1.」「2.」右对齐、首字左缘外 ≥3px；简谱声部段号「1.」「2.」右对齐、与首字左缘净距 ≥2px（v70.8 JP8）',
+          J(r.err ? r : { up4: r.up4, dn8: r.dn8, dx: r.dx, hw: r.hw, vs: r.vs.map(v => v.t + '@' + v.x.toFixed(1) + v.a), ly0: r.ly0.map(l => l.x0.toFixed(1)), jpV: r.jpV, jpVG: r.jpVG }));
         allErrs.push(...A.errs); await A.close();
       }
     }
@@ -482,8 +488,9 @@ const refUrl = () => {
         T(tot.jnum > 500 && tot.jmark > 50 && tot.jdash > 10 && tot.jbeam > 50 && tT && tT.tfret > 100 && tT.tstem > 50 && tT.tbeam > 20,
           'J0 简谱行 / 六线谱行打上普查标记（曲库 10 首切简谱：数字 / 八度点·附点 / 增时线 / 成组减时线；带六线谱的样本：品位 / 符干 / 符杠）', J({ jp: tot, tab: tT }));
         ['J1', 'J2', 'J4', 'T1', 'T2', 'T3'].forEach(k => { const g = G[k]; console.log('ℹ️ ' + k + ' [J，先报告] ' + g.what + '：' + g.n + ' 处' + (g.n ? '｜' + Object.entries(g.cats).sort((p, q) => q[1] - p[1]).slice(0, 8).map(([c, v]) => c + ' ' + v).join(' · ') + '｜例：' + g.ex.slice(0, 3).join(' ／ ') : '')); });
-        /* v70.7 审核修：「跳音 × 八度点」先报告不设门（JP2 跳音换楔形顺延 v70.8，见 PROJECT.md §9.0） */
-        { const g = G.M13; console.log('ℹ️ M13 [J，先报告] ' + g.what + '：' + g.n + ' 处' + (g.n ? '｜例：' + g.ex.slice(0, 3).join(' ／ ') : '')); }
+        /* v70.7 审核修：「跳音 × 八度点」先报告不设门（JP2 跳音换楔形顺延 v70.8，见 PROJECT.md §9.0）。
+           v70.8 有意迁移（规格 §2.9 / §4.3）：JP2 跳音改 SMuFL 楔、判据改为「不是圆点且与同列八度点纵距 ≥4」后进门（J5，曲库 10 首切简谱＋压力样本 0 处） */
+        { const g = G.M13; T(g.n === 0, 'J5 M13 ' + g.what + '：0 处', g.n + ' 处' + (g.n ? '｜例：' + g.ex.slice(0, 3).join(' ／ ') : '')); }
         const nearJ3 = []; RJ.per.forEach(p => p.near.forEach(x => { const c = x.cat.replace(/^J\//, '').split('×'); if (['ped', 'ott'].includes(c[0]) && GC.JINK.includes(c[1])) nearJ3.push(p.name + ' 第' + x.m + '小节 ' + x.cat); }));
         const pd = JS3.map(p => p.nItems);
         T(G.J3.n === 0 && !nearJ3.length && JS3.length === 2 && pd.every(n => n > 50), 'J3 对照谱谱表下 Ped. / 8vb × 简谱行（数字 / 八度点 / 减时线…）：' + RJ.per.length + ' 份 0 处、净空 ≥1.5',

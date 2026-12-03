@@ -371,9 +371,13 @@ const CASES = `(()=>{
     await pg.setViewportSize({ width: 1280, height: 950 });
   }
 
-  /* ===== T5 横向：半音阶十六分在压缩档 ♯ 不压前一个数字、数字两两不相碰；长音增时线不越过小节线 ===== */
-  {
-    const r5 = await pg.evaluate(() => {
+  /* ===== T5 横向：半音阶十六分在压缩档 ♯ 不压前一个数字、数字两两不相碰；长音增时线不越过小节线 =====
+     v70.8 有意迁移（规格 §2.8 JP1 / D-15）：这段半音阶在同一小节里写了 ♭3→3、♭7→7、♯1̇→1̇，按 GB 读要补 ♮（每小节 3 个，jpAccPlan）——补的 ♮ 要占左伸，
+     wf 0.3 档行内余量少了，普通数字间的字身盒间距从 ≥1 降到约 0.7（数字墨迹仍隔 ≥2：字身盒左右各含约 0.8 侧距，硬底 4.6＝墨迹半宽不变）。
+     T5 原断言（引擎的压缩口径）改在 V708.jpAcc＝0 下跑；补 ♮ 后另断言 T5b：12 个 ♯/♭＋6 个 ♮ 都不压前一个数字、数字字身盒不相交、墨迹（字身盒各收 0.8）间距 ≥1 */
+  const t5run = jpOn => pg.evaluate(jpOn => {
+      const hasV = typeof V708 === 'object', jp0 = hasV ? V708.jpAcc : null; if (hasV) V708.jpAcc = jpOn;
+      try {
       const svg = document.getElementById('score'), out = {};
       /* 单位数品位（TAB 最窄列）的半音阶：1=C 下 1 ♯1 2 ♭3 3 4 ♯4 5 ♯5 6 ♭7 7 1̇ …（v67.1 验收补：拼写同简谱声部 auto 表） */
       const CH = [[2, 1], [2, 2], [2, 3], [2, 4], [1, 0], [1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [1, 6], [1, 7], [1, 8], [1, 9], [1, 8], [1, 7]];
@@ -387,7 +391,7 @@ const CASES = `(()=>{
         const G = [...svg.querySelectorAll('g[data-tabjp] text')].filter(t => !t.classList.contains('jptup'));
         const ink = t => { const b = t.getBBox(); return { l: b.x, r: b.x + b.width, y: +t.getAttribute('y'), t: t.textContent }; };
         /* 实测字形墨迹：17 号数字墨迹半宽≈4.6，♯ 14.5 号墨迹半宽≈3.6（getBBox 是字身盒，左右各含约 0.5～1 的侧距——按字身盒判更严） */
-        const dig = G.filter(t => /^[0-7]$/.test(t.textContent)).map(ink), acc = G.filter(t => t.textContent === '♯' || t.textContent === '♭').map(ink);   /* v67.1 验收补：拼写同简谱声部（♯1 ♭3 ♯4 ♯5 ♭7） */
+        const dig = G.filter(t => /^[0-7]$/.test(t.textContent)).map(ink), acc = G.filter(t => t.textContent === '♯' || t.textContent === '♭' || (jpOn && t.textContent === '♮')).map(ink);   /* v67.1 验收补：拼写同简谱声部（♯1 ♭3 ♯4 ♯5 ♭7）；v70.8 T5b 连 ♮ 一起判 */
         let accHit = 0, accMin = 1e9, digMin = 1e9;
         /* ♯/♭ 画在 (nx−9.9, y−2.5)：前一个数字＝同一基线上、右缘在变化音右缘左边最近的那个（本列数字在其右侧，不会被选中） */
         acc.forEach(a => { const prev = dig.filter(d => Math.abs(d.y - (a.y + 2.5)) < 0.01 && d.r < a.r).sort((p, q) => q.r - p.r)[0]; if (prev) { const g = a.l - prev.r; accMin = Math.min(accMin, g); if (g < -0.6) accHit++; } else accHit += 100; });
@@ -397,11 +401,19 @@ const CASES = `(()=>{
         const bars = [...svg.querySelectorAll('g[data-tabjp] line')].filter(l => l.getAttribute('x1') === l.getAttribute('x2')).map(l => +l.getAttribute('x1'));
         const dashes = [...svg.querySelectorAll('g[data-tabjp] line.jdash')].map(l => ({ l: +l.getAttribute('x1'), r: +l.getAttribute('x2') }));
         const dashOver = dashes.filter(d => bars.some(x => x > d.l - 1 && x < d.r + 1)).length;
-        out[k] = { nAcc: acc.length, accHit, accMin: +accMin.toFixed(2), digMin: +digMin.toFixed(2), nDash: dashes.length, dashOver };
+        out[k] = { nAcc: acc.length, nNat: G.filter(t => t.textContent === '♮').length, accHit, accMin: +accMin.toFixed(2), digMin: +digMin.toFixed(2), nDash: dashes.length, dashOver };
       }
-      return out; });
+      return out; } finally { if (hasV) V708.jpAcc = jp0; } }, jpOn);
+  {
+    const r5 = await t5run(0);
     const bad5 = Object.keys(r5).filter(k => { const x = r5[k]; return !(x.nAcc === 12 && x.accHit === 0 && x.digMin >= 1 && x.nDash === 2 && x.dashOver === 0); });
-    T(bad5.length === 0, 'T5 横向：半音阶十六分（标准/中/紧/wf 0.3）♯ 不压前一个数字、数字字身两两不相碰（≥1）、附点二分 2 条增时线不越过小节线', J(r5));
+    T(bad5.length === 0, 'T5 横向：半音阶十六分（标准/中/紧/wf 0.3）♯ 不压前一个数字、数字字身两两不相碰（≥1）、附点二分 2 条增时线不越过小节线（V708.jpAcc＝0：引擎压缩口径）', J(r5));
+    const hasV = await pg.evaluate(() => typeof V708 === 'object');
+    if (hasV) {
+      const r5b = await t5run(1);
+      const bad5b = Object.keys(r5b).filter(k => { const x = r5b[k]; return !(x.nNat === 6 && x.nAcc === 18 && x.accHit === 0 && x.digMin >= 0 && x.digMin - 1.6 >= -0.6 && x.nDash === 2 && x.dashOver === 0); });
+      T(bad5b.length === 0, 'T5b v70.8 JP1：同一半音阶按 GB 补 6 个 ♮ 后（标准/中/紧/wf 0.3），♯ ♭ ♮ 都不压前一个数字、数字字身盒不相交、数字墨迹间距 ≥1（字身盒各收 0.8 侧距）、增时线不越过小节线', J(r5b));
+    }
   }
 
   /* ===== T6 连音线：tuningOf / 夹位差 / keyRefAt；三列连续连音一条弧 ===== */

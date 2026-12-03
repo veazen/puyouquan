@@ -44,6 +44,9 @@ const GEO = `function hdGeo(svg){
     const tg=e.tagName.toLowerCase();
     if(e.hasAttribute('data-hd')){ const a=n=>+e.getAttribute(n);
       zones.push({hd:e.getAttribute('data-hd'), x:a('x'), y:a('y'), x2:a('x')+a('width'), y2:a('y')+a('height')}); return; }
+    /* v70.8 有意迁移（规格 §2.11 JP15 / §4.3）：页头速度项是 <g data-hdtempo="♩=67">（SMuFL 音符字形＋「=67」文字），按左块一项计（文字取属性值、外沿取组的包围盒） */
+    if(tg==='g' && e.hasAttribute('data-hdtempo')){ const b=bb(e), t0=e.querySelector('text');
+      texts.push(Object.assign({cls:'left', t:e.getAttribute('data-hdtempo'), fs:t0? +t0.getAttribute('font-size') : 12.5, ax:b.x, ax2:b.x2}, b)); return; }
     if(tg!=='text') return;
     const cls = e.getAttribute('font-weight')==='800'? 'title'
       : e.getAttribute('text-anchor')==='end'? 'right'
@@ -312,6 +315,10 @@ const REF668 = `(()=>{ const p=[]; const wmm=PAGE_MM[layoutCfg().page][0];
             const z=hit && hit.closest && hit.closest('[data-hd]'); const got=z? z.getAttribute('data-hd') : (hit? hit.tagName.toLowerCase()+(hit.id?'#'+hit.id:'') : 'null');
             n++; if(got!==want) bad.push('「'+t+'」第'+ci+'字「'+t[ci]+'」→'+got+'（应 '+want+'）');
           } });
+        /* v70.8 有意迁移（JP15）：速度项改 <g data-hdtempo>（音符字形不是字符）——组的左 / 中 / 右三点都要点中 tempo 热区 */
+        [...svg.querySelectorAll('[data-hdtempo]')].filter(g2=>!g2.closest('[data-hdsys]')).forEach(g2=>{ g2.scrollIntoView({block:'center'}); const r2=g2.getBoundingClientRect(), y=r2.top+r2.height*0.6;
+          [r2.left+1.5, r2.left+r2.width/2, r2.right-1.5].forEach(x=>{ const hit=document.elementFromPoint(x, y), z=hit && hit.closest && hit.closest('[data-hd]');
+            n++; if(!z || z.getAttribute('data-hd')!=='tempo') bad.push('「'+g2.getAttribute('data-hdtempo')+'」字形 x='+x.toFixed(0)+'→'+(z? z.getAttribute('data-hd') : (hit? hit.tagName : 'null'))+'（应 tempo）'); }); });
         window.scrollTo(0,0);
         return {bad, n};
       }catch(e){ return {bad:[String(e&&e.stack||e)], n:0}; } })()`);
@@ -434,23 +441,30 @@ const REF668 = `(()=>{ const p=[]; const wmm=PAGE_MM[layoutCfg().page][0];
     for (const vw of [1280, 1440]) {
       const pg = await open({ width: vw, height: 900 });
       const n = await pg.evaluate('PRESETS.length');
-      const diff = [];
+      const diff = [], qBad = [];
       for (let i = 0; i < n; i++) {
-        const r = await pg.evaluate(`(()=>{ try{ undoStack.length=0; loadSong(PRESETS[${i}].make()); blurSel=true; render();
-          const ref=${REF668}; const h=document.getElementById('score').innerHTML;
-          return {same:h.includes(ref.html), top:ref.top, sys0:(SYS_GEO[0]||{}).y0, len:ref.html.length}; }catch(e){ return {err:String(e)}; } })()`);
+        /* v70.8 有意迁移（规格 §2.11 JP15 / §4.3）：页头 ♩ 改 SMuFL 拼字（V708.hdrQ）——与 v66.8 参照的逐字节对拍改在 V708.hdrQ＝0 下做（证明除这一项外页头零变化）；
+           hdrQ＝1 时另断言（T8c）：非纯五线谱的预设恰有一个 [data-hdtempo]＝tempoGlyph＋'='＋tempo、页头 <text> 里不再有 ♩= / ♪= 字符、首行系统起点与 hdrQ＝0 相同 */
+        const r = await pg.evaluate(`(()=>{ try{ undoStack.length=0; loadSong(PRESETS[${i}].make()); blurSel=true; V708.hdrQ=0; render();
+          const ref=${REF668}; const h=document.getElementById('score').innerHTML, y0=(SYS_GEO[0]||{}).y0;
+          V708.hdrQ=1; render(); const sv=document.getElementById('score'), gq=[...sv.querySelectorAll('[data-hdtempo]')].filter(g=>!g.closest('[data-hdsys]'));
+          const pure=!song.tabVoices.length && song.voxVoices.length>0 && song.voxVoices.every((_,k)=>isStaffNota((song.voxNotations||[])[k]) && !(song.voxDual||[])[k]);
+          const qOk = pure? gq.length===0 : (gq.length===1 && gq[0].getAttribute('data-hdtempo')===tempoGlyph(song)+'='+song.tempo && ![...sv.children].some(e=>e.tagName.toLowerCase()==='text' && /[♩♪]\.?=\d/.test(e.textContent)));
+          return {same:h.includes(ref.html), top:ref.top, sys0:y0, len:ref.html.length, qOk, y1:(SYS_GEO[0]||{}).y0}; }catch(e){ return {err:String(e)}; } finally{ V708.hdrQ=1; } })()`);
         if (r.err || !r.same || r.top !== r.sys0) diff.push(`#${i}:${r.err || (r.same ? '' : '页头不一致') + (r.top !== r.sys0 ? ` top ${r.top}≠${r.sys0}` : '')}`);
+        if (!r.err && (!r.qOk || r.y1 !== r.sys0)) qBad.push(`#${i}:${r.qOk ? '' : '速度项不是唯一的 data-hdtempo 字形'}${r.y1 !== r.sys0 ? ` 首行 ${r.y1}≠${r.sys0}` : ''}`);
       }
       /* 常规长度的独库公路（变调夹＋速度两项并排）：文字逐字节一致，热区仅 capo/tempo 两块改实测宽 */
-      const d = await pg.evaluate(`(()=>{ try{ const s=${MK(DUKU)}; loadSong(s); blurSel=true; render();
-        const ref=${REF668}; const h=document.getElementById('score').innerHTML;
+      const d = await pg.evaluate(`(()=>{ try{ const s=${MK(DUKU)}; loadSong(s); blurSel=true; V708.hdrQ=0; render();
+        const ref=${REF668}; const h=document.getElementById('score').innerHTML; V708.hdrQ=1;
         const strip=x=>x.replace(/<rect[^>]*data-hd="[^"]*"[^>]*>(?:<title>[^<]*<\\/title>)?<\\/rect>/g,'');
         const zs=x=>[...x.matchAll(/<rect[^>]*data-hd="([^"]*)"[^>]*>/g)].map(m=>m[0]);
         const a=zs(ref.html), bz=zs(h);
         const changed=a.map((z,i)=>z===bz[i]? null : (z.match(/data-hd="([^"]*)"/)||[])[1]).filter(Boolean);
         return {txt:strip(h).includes(strip(ref.html)), n:a.length===bz.length, changed, top:ref.top===(SYS_GEO[0]||{}).y0}; }catch(e){ return {err:String(e)}; } })()`);
       await pg.close();
-      T(diff.length === 0, `T8 零变化 @${vw}：${n} 个预设页头与 v66.8 逐字节一致、首行系统起点一致`, diff.join(' ') || 'ok');
+      T(diff.length === 0, `T8 零变化 @${vw}：${n} 个预设页头（V708.hdrQ＝0）与 v66.8 逐字节一致、首行系统起点一致`, diff.join(' ') || 'ok');
+      T(qBad.length === 0, `T8c JP15 @${vw}：hdrQ＝1 时非纯五线谱预设页头速度项是唯一的 data-hdtempo 字形组、<text> 里不再有 ♩= 字符、首行系统起点不变`, qBad.join(' ') || 'ok');
       T(d.txt && d.n && d.top && d.changed.every(k => k === 'capo' || k === 'tempo'),
         `T8b 零变化 @${vw}：独库公路页头文字逐字节一致，热区仅 capo/tempo 改实测宽`, JSON.stringify(d));
     }

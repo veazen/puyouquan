@@ -345,7 +345,8 @@ const E8STRIP = (h, cur) => { let s = String(h);
       if (!ru) T(false, 'Z0 基线页（git show ' + REF_COMMIT + '）取不到');
       else {
         const N = await open(b), R = await open(b, { url: ru });
-        const presets = await EV(N.pg, () => PRESETS.map((p, i) => ({ name: '预设' + i + '·' + p.name, song: p.make() })));
+        /* v70.8 有意迁移（规格 §2.11 TB11 / P-3）：两只老虎（双声部）第二行改法文原词、西文连字符走 col.syl（v69.8 字段，cd08ca0 不认）——预设也同曲库一样先 STRIP698 再对拍 */
+        const presets = (await EV(N.pg, () => PRESETS.map((p, i) => ({ name: '预设' + i + '·' + p.name, song: p.make() })))).map(x => Object.assign({}, x, { song: STRIP698(x.song) }));
         /* v69.8 集成迁移：曲库 seed 已重建（带 rowNames / syl / tempos / tieSlur / 长倚音），对拍前去掉全部 v69.8 新字段＝还原成「老谱」 */
         const samples = presets.concat(GC.libSamples().map(x => Object.assign({}, x, { song: STRIP698(x.song) })), GC.stressSamples());
         const run = async (pg, list) => EV(pg, L => L.map(x => { const h = __off(x.song); let xml = null, mid = null;
@@ -379,7 +380,11 @@ const E8STRIP = (h, cur) => { let s = String(h);
           const kinds = [['S', { nVox: 4, lyr: 1 }], ['SG', { lyr: 1 }], ['SJ', { nVox: 4, lyr: 1 }], ['S', { nVox: 2, lyr: 0 }]];
           const mk = (pg) => EV(pg, K => K.map(([k, o]) => { const s = NWB.build(k, Object.assign({ title: '对拍', key: 'C', nMea: 12 }, o));
             delete s.rowNames; delete s.voxClefOct; delete s.voxShort; delete s.voxTransp; return { off: __off(s), j: JSON.stringify(s) }; }), kinds);
+          /* v70.8 有意迁移（规格 §3.1 回滚常量对拍）：对照四部（含简谱行）的页头速度改 SMuFL 拼字（JP15）等 v70.8 刻版更正——被测页 V708 各项全置 0 再比 cd08ca0，
+             那些更正本身由 v708 快照与 tv_v708* 断言管 */
+          await EV(N.pg, () => { if (typeof V708 === 'object') { window.__v708bak = Object.assign({}, V708); for (const k in V708) V708[k] = 0; } });
           const a = await mk(N.pg), r = await mk(R.pg);
+          await EV(N.pg, () => { if (window.__v708bak) { Object.assign(V708, window.__v708bak); delete window.__v708bak; } });
           /* v69.8 集成迁移：新建的纯五线谱（四部合唱 / 旋律＋钢琴 / 二部重奏）页头速度按 E8 挪到首行谱表上方（B 组）——两边剥掉 E8 再比；对照四部（含简谱行）不剥 */
           const eqR = (x, i) => x.j === r[i].j && (x.off === r[i].off || (FEAT698(JSON.parse(x.j)).pure && E8STRIP(x.off, true) === E8STRIP(r[i].off, false)));
           T(a.length === r.length && a.every(eqR), 'R4 新建谱关掉声部名 / 去掉八度谱号后与 ' + REF_COMMIT + ' 逐字节相同（四部合唱 / 旋律＋钢琴 / 对照四部 / 二部重奏；纯五线谱剥掉 E8 后比）',

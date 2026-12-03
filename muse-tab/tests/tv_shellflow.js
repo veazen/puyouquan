@@ -229,6 +229,14 @@ const M = {
     await pg.evaluate(() => { const r = document.getElementById('lp-rown-row'); if (!r) return; const w = r.previousSibling; if (w && w.nodeType === 3 && !w.textContent.trim()) w.remove(); r.remove(); });
     /* v69.9 有意改动 ⑨：#eb-delcol2 的悬停文字两边统一成同一占位再对拍 */
     await pg.evaluate(() => { const d = document.getElementById('eb-delcol2'); if (d) d.title = 'X'; });
+    /* v70.8 有意改动 ⑩（规格 §2.11 JP15）：谱面引擎两个外壳共用，页头速度项「♩=92」改 SMuFL 拼字（<g data-hdtempo>，热区按字形实测宽）——
+       两边都把页头的速度项拿掉再对拍：基线页从页头那行 <text> 里删掉末尾的「　♩=N」（只剩它就整行删），被测页删 [data-hdtempo]；两边都删 tempo 热区。
+       其余谱面照旧逐字节（谱面本身由 tv_trktree T23c 与 v708 快照管、速度项由 tv_v708eng E6 / tv_header T8c 管） */
+    await pg.evaluate(() => { const sc = document.getElementById('score'); if (!sc) return;
+      sc.querySelectorAll('[data-hdtempo]').forEach(e => { if (!e.closest('[data-hdsys]')) e.remove(); });
+      [...sc.children].filter(e => e.tagName.toLowerCase() === 'text' && /(^|　)[♩♪]\.?=\d+$/.test(e.textContent)).forEach(e => {
+        const t = e.textContent.replace(/(^|　)[♩♪]\.?=\d+$/, ''); if (!t) e.remove(); else if (e.children.length === 0) e.textContent = t; });
+      sc.querySelectorAll('rect[data-hd="tempo"]').forEach(e => { if (!e.hasAttribute('data-hdsys')) e.remove(); }); });
     const r = await pg.evaluate(IDS => {
       const R = el => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(v => Math.round(v * 100) / 100).join(','); };
       const o = {};

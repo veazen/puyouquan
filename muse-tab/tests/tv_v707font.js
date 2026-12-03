@@ -1,7 +1,7 @@
 /* v70.7 版面①（确定性）版面组 A：SMuFL 文字类字形 + 谱面文字字体子集内嵌（docs/plan-2026-11-foundation.md §3.5 范围 1、2）
    F1 字形表：SMUFL 补齐 dynamicPiano / Mezzo / Forte / Sforzando / Z / Rinforzando / Niente、tuplet0–9、tupletColon、fingering0–5（带 bb、adv）；
       v68.0 记号面板的 44 个字形轮廓与 docs/design-2026-10f/icons/smufl-add.json 逐字相同（只许补 adv）
-   F2 力度：pp / mf / sfz / fp / ff / rfz / n 画 Bravura dynamic* 字形（<g data-dyn> 里的路径 d 逐个等于 SMUFL 表）、谱面无同名 <text>；
+   F2 力度：pp / mf / sfz / fp / ff / rfz / n 画 Bravura dynamic* 字形（<g data-dyn> 里的路径 d 逐个等于 SMUFL 表；v70.8 起组合力度整词用预组合字形，见 dynNames）、谱面无同名 <text>；
       cresc. / dolce / rit. 仍是文字、字体 'PQ Serif'；谱面不出现 Georgia；五线谱与简谱行都成立
    F3 字体无关（验收「没有 Georgia 的环境下力度字形与其他环境 path 相同」）：把谱面文字字体整个换成等宽体后重排，力度 / 连音数字 / 指法的路径串逐字节不变
    F4 连音数字：五线谱符杠组（N）、连音弧（简谱 / 五线谱）、N:M 都画 tuplet 字形（路径带 data-tupn），谱面无连音数字 <text>
@@ -57,8 +57,10 @@ const ADD = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../docs/desig
   const scan = nota => EV(nt => {
     loadSong(__mk(nt)); blurSel = true; render(); const svg = document.getElementById('score');
     const DN = { p: 'dynamicPiano', m: 'dynamicMezzo', f: 'dynamicForte', s: 'dynamicSforzando', z: 'dynamicZ', r: 'dynamicRinforzando', n: 'dynamicNiente' };
-    const dyn = [...svg.querySelectorAll('g[data-dyn]')].map(g => { const t = g.dataset.dyn, ds = [...g.querySelectorAll('path')].map(p => p.getAttribute('d'));
-      return { t, ok: ds.length === t.length && ds.every((d, i) => d === SMUFL[DN[t[i]]].d) }; });
+    /* v70.8 有意迁移（规格 §2.12 / D-19 DYN_PRE）：常用组合力度整词画一个 SMuFL 预组合字形（pp→dynamicPP、mf→dynamicMF、sfz→dynamicSforzato、fp→dynamicFortePiano、ff→dynamicFF、
+       rfz→dynamicRinforzando2），没命中的仍逐字母（n）——期望字形表取页面的 dynNames（谱面与记号面板同一张表）；V708.dynPre＝0 时它就是逐字母，即 v70.7 原断言 */
+    const dyn = [...svg.querySelectorAll('g[data-dyn]')].map(g => { const t = g.dataset.dyn, ds = [...g.querySelectorAll('path')].map(p => p.getAttribute('d')), nm = typeof dynNames === 'function' ? dynNames(t) : [...t].map(ch => DN[ch]);
+      return { t, ok: ds.length === nm.length && ds.every((d, i) => d === SMUFL[nm[i]].d) && (typeof DYN_PRE !== 'object' || !V708.dynPre || !DYN_PRE[t] || nm.length === 1) }; });
     const txt = [...svg.querySelectorAll('text')];
     const dynTxt = txt.filter(t => /^(pp|mf|sfz|fp|ff|rfz|n)$/.test(t.textContent.trim())).map(t => t.textContent);
     const words = txt.filter(t => /^(cresc\.|dolce|rit\.)$/.test(t.textContent)).map(t => t.textContent + '|' + t.getAttribute('font-family') + '|' + getComputedStyle(t).fontFamily.split(',')[0]);

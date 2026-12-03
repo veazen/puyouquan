@@ -16,6 +16,14 @@
    E  页面脚本错误 0
    修前红：MUSETAB_URL 指向 git show a73fecc:muse-tab/index.html 的副本复跑——见各段头注。
    env：MUSETAB_URL 被测页（缺省 ../index.html）· V705_REF 基线页（缺省 git show c9882a4，v70.4 行为）· ONLY=N,I 只跑部分段 */
+/* v70.8 有意迁移（规格 §2.11 TB11 / §3.2 ④）：两个示例谱的数据有意改了（指弹技法示例：推弦 2 弦 3→5、击弦 3 弦 0→2；两只老虎（双声部）：第二行法文原词），
+   跨版本对拍取的是各页自己的 PRESETS——被测页先把这两份改回 v70.7 原数据（逐键同 v70.7 的 make() 输出）再比，其余照旧逐字节；新数据＝夹具由 tv_v708eng E4 断言 */
+const TB11_UNDO = () => { if (window.__tb11u || typeof PRESETS === 'undefined') return; window.__tb11u = 1;
+  const P2 = PRESETS.find(p => p.make().title === '指弹技法示例'), P3 = PRESETS.find(p => p.make().title === '两只老虎（双声部）');
+  if (P2) { const m2 = P2.make; P2.make = () => { const s = m2(), a = s.measures[1].tabs[0], b = s.measures[2].tabs[0];
+    if (a[3].notes[0].s === 2) { a[3].notes[0] = { s: 1, f: 0, tech: 'b', tk: { mi: 1, ci: 4, si: 1 } }; a[4].notes[0] = { s: 1, f: 0, tech: '' }; b[2].notes[0] = { s: 3, f: 0, tech: '' }; } return s; }; }
+  if (P3) { const m3 = P3.make; P3.make = () => { const s = m3(), L = [['跑', '得', '快', '跑'], ['得', '快', '一', '只'], ['没', '有', '眼'], ['睛', '一', '只']];
+    s.measures.forEach((m, mi) => m.voxes[0].forEach((c, ci) => { if (L[mi] && L[mi][ci] != null) { c.lyrics[1] = L[mi][ci]; delete c.syl; } })); return s; }; } };
 const { chromium } = require('playwright');
 const fs = require('fs'), os = require('os'), path = require('path');
 const { execFileSync } = require('child_process');
@@ -277,6 +285,7 @@ const X_TAB = HEAD(['P1'], `<part id="P1"><measure number="1">${TABATT}${TN(1, 0
       { const ru = refUrl(); if (!ru) T(false, 'X1 基线页取不到');
         else { const R = await open(b, ru), bad = [];
           const ex = p => EV(p, () => PRESETS.map(pr => { const o0 = song; try { return exportMusicXML(pr.make()); } finally { song = o0; } }));
+          await EV(pg, TB11_UNDO);   /* v70.8 TB11：被测页两个示例谱改回 v70.7 原数据再对拍（见 TB11_UNDO） */
           const a = await ex(pg), z = await ex(R.pg); await R.ctx.close();
           if (!Array.isArray(a) || !Array.isArray(z) || a.length !== z.length) bad.push('取导出失败');
           else a.forEach((x, i) => { if (x !== z[i]) bad.push('预设 ' + (i + 1)); });
@@ -360,6 +369,7 @@ const X_TAB = HEAD(['P1'], `<part id="P1"><measure number="1">${TABATT}${TN(1, 0
       { const ru = refUrl(); if (!ru) T(false, 'M5 基线页取不到');
         else { const R = await open(b, ru);
           const ex = p => EV(p, () => PRESETS.map(pr => JSON.stringify([...exportMIDI(pr.make()).bytes])));
+          await EV(pg, TB11_UNDO);   /* v70.8 TB11：同上 */
           const a = await ex(pg), z = await ex(R.pg); await R.ctx.close();
           const bad = Array.isArray(a) && Array.isArray(z) ? a.map((x, i) => x === z[i] ? '' : '预设 ' + (i + 1)).filter(Boolean) : ['取导出失败'];
           T(!bad.length, 'M5 没有层的谱（16 份预设）MIDI 字节与 c9882a4 相同', bad.join(' | ')); } }
