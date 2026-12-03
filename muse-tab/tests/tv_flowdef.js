@@ -484,8 +484,14 @@ function INIT() {
     const base = await (async () => { await scn(pf, k); return redBase(pf); })();
     const [A, B] = await Promise.all([runSteps(pf, k), runSteps(pc, k)]);
     const diff = [];
+    /* v70.8 有意迁移（规格 D-4 / P-5，记谱字段组 T14）：新外壳新形态新建的谱另写 song.accCour:1、旧外壳不写——Alt+Shift+N 新建那一步先断言 flow＝1、旧外壳没有，再去掉这一键比 */
+    const courOf = j => { try { return JSON.parse(j).accCour; } catch (_) { return null; } };
+    const noCour = j => { try { const o = JSON.parse(j); if (o && o.accCour === 1) { delete o.accCour; return JSON.stringify(o); } } catch (_) {} return j; };
     A.forEach((a, i) => { const c = B[i] || {};
-      if (a.j !== c.j) { let x = 0; while (x < a.j.length && a.j[x] === c.j[x]) x++; diff.push(a.n + ' song@' + x + ' flow=' + J(a.j.slice(x, x + 50)) + ' classic=' + J((c.j || '').slice(x, x + 50))); }
+      const nw = a.n === 'Alt+Shift+N';
+      if (nw && !(courOf(a.j) === 1 && courOf(c.j) === undefined)) diff.push(a.n + ' accCour flow=' + courOf(a.j) + ' classic=' + courOf(c.j));
+      const aj = nw ? noCour(a.j) : a.j;
+      if (aj !== c.j) { let x = 0; while (x < aj.length && aj[x] === c.j[x]) x++; diff.push(a.n + ' song@' + x + ' flow=' + J(aj.slice(x, x + 50)) + ' classic=' + J((c.j || '').slice(x, x + 50))); }
       if (a.sel !== c.sel) diff.push(a.n + ' sel ' + a.sel + ' / ' + c.sel);
       if (J(a.probe) !== J(c.probe) || a.nd !== c.nd || a.cur !== c.cur || a.play !== c.play || a.modal !== c.modal || a.pop !== c.pop)
         diff.push(a.n + ' 状态 ' + J({ probe: a.probe, nd: a.nd, cur: a.cur, play: a.play, modal: a.modal, pop: a.pop }) + ' / ' + J({ probe: c.probe, nd: c.nd, cur: c.cur, play: c.play, modal: c.modal, pop: c.pop })); });
