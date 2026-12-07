@@ -6,16 +6,96 @@
    N1  8 个新键＋acc 'n' 经页内 normalizeSongFields / sanitizeUntrusted / migrate 与服务端 scoreDataDanger 往返逐字节（dyn2 '<' '>' 不被剥）；数字串规整
    N2  migrate 结构性孤儿 4 条（无 dyn 的 dyn2、非 h 类的 dyn2To、无 artic 的 artic2 提升、与 volta 不一致的 voltaNo、无 repeatEnd 的 rptN）；
        值域外的值（accShow=3、rptN=20、未知 artic2、30 字 navTxt）原样保留；老谱 migrate 逐字节
-   以后（集成人随各组合入补）：
-   N3  老谱 JSON 逐字节；播放 / MIDI / MusicXML 除 §1.9 三类点名例外外逐字节
-   N4  V708 各常量置 0 对拍冻结的 v707 快照（tests/v707_snap.js；字体豁免；CI 浏览器不同须按 snap_src.js 现场重生）
-   C1  notation-coverage 勾选报告（只收 v70.8 行；fixtures 在 tests/fixtures/notation/） */
-const path = require('path');
+   集成时补（v70.8 集成人）：
+   N3  老谱（v70.7 页面自己的 16 预设＋v70.7 曲库种子 29 首原样＋压力小样 11 份）在被测页与线上 v70.7 页（19d2dd7）各跑一遍：载入 JSON、播放调度逐字节；
+       MusicXML / MIDI 除 §1.9 点名例外外逐字节——包 a 两类：① acc 'n' 导出还原号（P-7，去掉 <accidental>natural</accidental> 后逐字节）② TB4 纯 tk（页内 V708.tieK 置 0 后逐字节）；
+       第三类 FN3 别名和弦随 v70.8b。例外各列名单（ℹ️）
+   N4  被测页 V708 16 个常量全置 0 的副本（源码替换）：① 与 v70.7 页对同一组老谱（同 N3；曲库按 v70.7 的 STRIP698 去字段，同冻结快照的取样）离屏谱面现场逐字节；
+       ② 与冻结的 tests/fixtures/v707_off_snap.json（v698nota 段，v70.7 页本机生成）逐字节——浏览器不同时按 snap_src.js 口径改认现场重生（即 ①）。
+       字体豁免：只比谱面 SVG（PQ 字体子集不进 SVG 标记；导出 PNG 内嵌字体不在此比）
+   C1  notation-coverage 勾选报告（只收 v70.8 包 a 的 10 行，按夹具名找行）：夹具在 tests/fixtures/notation/、该行断言在各自套件里通过（子进程按编号跑）、
+       清单勾选三者一致——夹具与断言都过 ⇒ 清单须 ☑ 支持；清单 ☑ ⇒ 都过。包 b（FN 行）随 v70.8b
+   对拍页：线上 v70.7＝19d2dd7（本机有就直接取；CI 浅克隆按 snap_src.js 的 srcPage 补取这一个提交，不改 deploy.yml） */
+const path = require('path'), fs = require('fs'), os = require('os'), crypto = require('crypto');
+const { execFileSync, spawnSync } = require('child_process');
+const SS = require('../snap_src.js');
+const GC = require('../geom_census.js');
+/* 线上 v70.7：冻结快照 v707_off_snap.json 的来源（页面 blob、生成时的浏览器＝v70.7 集成机本机 Chromium，见 v70.7 的 fixtures/snap_src.json） */
+const V707 = { commit: '19d2dd7022495bb7c554f99be8d35cd386ce3f86', blob: '90cadb4ed648ea67a581a36c06c80e1b8ff8ddf5', browser: 'Google Chrome for Testing 158.0.8127.36' };
+const H1 = s => crypto.createHash('sha1').update(String(s)).digest('hex') + ':' + String(s).length;   /* 同 v707_snap.js / v708_snap.js */
+const loadJ = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (_) { return {}; } };
+const fileOf = u => { const m = /^file:\/\/([^?#]*)/.exec(u); return m ? decodeURIComponent(m[1]) : null; };
+/* v70.7 写 v707_off_snap.json 时 tv_v698nota 用的 STRIP698（只去 v69.8–v70.4 的字段；v70.8 扩的 8 个键与 acc 'n'→'' 不在内）——N4 取样与冻结快照同口径 */
+const STRIP707 = s0 => { const s = JSON.parse(JSON.stringify(s0)); ['voxClefOct', 'voxTransp', 'rowNames', 'voxShort', 'intent'].forEach(k => delete s[k]);
+  (s.measures || []).forEach(m => { delete m.tempos; [m.voxes, m.tabs].forEach(R => (R || []).forEach(cs => (cs || []).forEach(c => { if (!c) return; delete c.syl; delete c.tieSlur; delete c.trem2;
+    ['grace', 'graceA'].forEach(k => { if (c[k] && typeof c[k] === 'object') delete c[k].slash; }); }))); });
+  return s; };
+/* 被测页的 V708 全置 0 副本：源码里 `const V708 = {…};` 恰一处（独占一行），各键值换 0，写进 os.tmpdir() */
+const allOffPage = f => {
+  if (!f) throw new Error('被测页不是 file:// 地址');
+  const src = fs.readFileSync(f, 'utf8'), re = /^const V708 = \{([^}]*)\};$/mg, hit = src.match(re) || [];
+  if (hit.length !== 1) throw new Error('「const V708 = {…};」应恰一处、独占一行，实为 ' + hit.length + ' 处');
+  const line = hit[0], body = line.slice('const V708 = {'.length, -2);
+  const out = src.replace(line, 'const V708 = {' + body.split(',').map(p => p.split(':')[0].trim() + ':0').join(', ') + '};');
+  const t = path.join(os.tmpdir(), 'pyq_v708off_' + crypto.createHash('sha1').update(out).digest('hex').slice(0, 12) + '.html');
+  if (!fs.existsSync(t)) { const x = t + '.' + process.pid; fs.writeFileSync(x, out); fs.renameSync(x, t); }
+  return t;
+};
+/* 页内（N3）：一首老谱的载入 JSON / MusicXML / MIDI / 播放调度；tieOff＝只把 V708.tieK 临时置 0 取 MusicXML / MIDI（TB4 例外核对）。
+   播放调度的记法同 tv_v698play 的 __play（四个发声函数全记录、时间相对起播原点、6 位） */
+const N3_HELP = () => {
+  window.SF_PLAYWAIT = false;
+  try { localStorage.setItem('musetab-humanize', 'off'); } catch (_) {}
+  window.__n3play = from => { const rec = []; const o = { p: window.playInst, c: window.chick, h: window.percHit, m: window.metroClick };
+    const R = x => Math.round(x * 1e6) / 1e6;
+    window.playInst = (k, c, b2, f, w, ring, g, mute, opt) => rec.push(['p', b2, f, w, ring, g, !!mute, opt || null]);
+    window.chick = (c, b2, w, g) => rec.push(['c', b2, 0, w, 0, g, false, null]);
+    window.percHit = (c, b2, w, ty, g) => rec.push(['h', b2, 0, w, 0, g, false, null]);
+    window.metroClick = (c, b2, w, a, s2) => rec.push(['m', b2, 0, w, 0, s2 || 0, !!a, null]);
+    let tr = {}, t0 = 0;
+    try { sel.mi = from || 0; sel.ci = 0; play(); tr = Object.assign({}, audio.tracks); t0 = audio.prog ? audio.prog.t : 0;
+      const S = audio.schedQ; if (S) S.q.slice(S.i).forEach(ev => { const a = ev.a;
+        if (ev.k === 'playInst') rec.push(['p', a[2], a[3], a[4], a[5], a[6], !!a[7], a[8] || null]);
+        else if (ev.k === 'chick') rec.push(['c', a[1], 0, a[2], 0, a[3], false, null]);
+        else if (ev.k === 'percHit') rec.push(['h', a[1], 0, a[2], 0, a[4], false, null]);
+        else rec.push(['m', a[1], 0, a[2], 0, a[4] || 0, !!a[3], null]); }); }
+    finally { stopPlay(); window.playInst = o.p; window.chick = o.c; window.percHit = o.h; window.metroClick = o.m; }
+    const name = b => { for (const k in tr) if (tr[k] === b) return k; return '?'; };
+    const ro = x => { if (x == null) return null; const y = JSON.parse(JSON.stringify(x)); if (y.fx) { if (y.fx.end != null) y.fx.end -= t0; if (y.fx.glide && y.fx.glide.at != null) y.fx.glide.at -= t0; }
+      return JSON.parse(JSON.stringify(y, (k, v) => typeof v === 'number' ? R(v) : v)); };
+    return rec.map(r => ({ k: r[0], trk: r[0] === 'p' ? name(r[1]) : r[0], m: r[2] ? R(69 + 12 * Math.log2(r[2] / 440)) : 0, w: R(r[3] - t0), d: R(r[4]), g: R(r[5]), mu: r[6], opt: ro(r[7]) }))
+      .sort((a, b) => a.w - b.w || a.m - b.m || (a.trk < b.trk ? -1 : a.trk > b.trk ? 1 : 0) || a.d - b.d); };
+  window.__n3 = (s0, tieOff) => {
+    const C = x => JSON.parse(JSON.stringify(x)), hasV = typeof V708 === 'object', bak = hasV ? V708.tieK : null;
+    if (hasV && tieOff) V708.tieK = 0;
+    try {
+      let xml, mid; const o0 = song;
+      try { xml = exportMusicXML(migrate(C(s0))); } catch (e) { xml = 'ERR ' + e.message; } finally { song = o0; }
+      try { mid = Array.from(exportMIDI0(migrate(C(s0))).bytes).join(','); } catch (e) { mid = 'ERR ' + e.message; } finally { song = o0; }
+      if (tieOff) return { xml, mid };
+      const json = JSON.stringify(migrate(C(s0)));
+      window.guardReplace = p => p(); try { hideStartPad(); } catch (_) {}
+      undoStack.length = 0; redoStack.length = 0; loadSong(C(s0));
+      sel = { mi: 0, row: (song.voxVoices || []).length ? 'vox' : 'tab', vi: 0, ci: 0, si: 1 }; clampSel(); selRange = null; noteSel = []; measureSel = null; render();
+      const ld = JSON.stringify(song), pl = JSON.stringify(__n3play(0));
+      let hasN = false, hasTk = false;
+      (s0.measures || []).forEach(m => { (m.voxes || []).forEach(cs => (cs || []).forEach(c => { if (!c) return; if (c.acc === 'n' || (c.adds || []).some(a => a && a.acc === 'n')) hasN = true; }));
+        (m.tabs || []).forEach(cs => (cs || []).forEach(c => { if (c && (c.notes || []).some(n => n && n.tk)) hasTk = true; })); });
+      return { json, ld, xml, mid, play: pl, hasN, hasTk };
+    } finally { if (hasV && tieOff) V708.tieK = bak; }
+  };
+};
+/* 页内（N4）：离屏谱面（paperW 870，crop）——同 tv_v698nota Z1 的 __off（v70.7 写冻结快照时同一写法） */
+const N4_HELP = () => {
+  window.__n4off = s => { const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); document.body.appendChild(svg); let h = null;
+    try { renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(s))), target: svg, paperW: 870, crop: true }); h = svg.innerHTML; } finally { svg.remove(); }
+    return h; };
+};
 module.exports = {
   seg: 'int', owner: '集成人', ids: ['I0', 'N1', 'N2', 'N3', 'N4', 'C1'],
   run: async ctx => {
     const { T, want, open, EV, J } = ctx;
-    if (!['I0', 'N1', 'N2'].some(want)) return;
+    if (['I0', 'N1', 'N2'].some(want)) {
     const P = await open('x=1');
     if (want('I0')) {
       const r = await EV(P.pg, () => {
@@ -54,6 +134,113 @@ module.exports = {
       });
       T(r && r.orphan === '[{"tabs":[],"volta":2,"voxes":[[{"dur":4,"deg":1,"artic":"accent"},{"dur":4,"deg":2,"dyn":"f"},{"dur":4,"deg":3,"dyn":"ff","dyn2":"dolce"}]]},{"tabs":[],"voxes":[[{"dur":1,"deg":1,"artic":"stacc"}]]}]' && r.keep && r.olds,
         'N2 migrate 结构性孤儿 4 条（无 dyn 的 dyn2 删、同类删、d 归首槽且非 h 类不留 To、无 artic 的 artic2 提升、同组删、与 volta 不一致的 voltaNo 删、无 repeatEnd 的 rptN 删）；值域外原样；示例 21 份 migrate 幂等', J(r));
+    }
+    }
+
+    /* ================= N3 / N4：对线上 v70.7（19d2dd7）页面现场比 ================= */
+    if (want('N3') || want('N4')) {
+      let R = null, OLDIN = null, why = '';
+      try {
+        const page = SS.srcPage(V707);   /* 本机有该提交直接取；CI 浅克隆按 snap_src.js 补取（git fetch --depth=1 origin 19d2dd7），不改 deploy.yml */
+        const seed = JSON.parse(execFileSync('git', ['-C', ctx.ROOT, 'show', V707.commit + ':api/seed-library.json'], { maxBuffer: 1 << 28 }).toString());
+        R = await open('x=1', { url: 'file://' + page });
+        const pres = await EV(R.pg, () => PRESETS.map((p, i) => ({ name: '预设' + i + '·' + p.name, song: p.make() })));
+        if (pres.err) throw new Error('v70.7 页取预设失败：' + pres.err);
+        OLDIN = pres.concat(seed.map(x => ({ name: x.title || x.data.title, lib: 1, song: x.data })), GC.stressSamples().map(x => ({ name: x.name, song: x.song })));
+      } catch (e) { why = String(e && e.message || e).slice(0, 400); }
+      if (!OLDIN) { if (want('N3')) T(false, 'N3 取不到 v70.7 页面 / 曲库（' + V707.commit.slice(0, 7) + '）', why); if (want('N4')) T(false, 'N4 取不到 v70.7 页面 / 曲库（' + V707.commit.slice(0, 7) + '）', why); }
+      else {
+        if (want('N3')) {
+          /* 老谱＝v70.7 页面自己的 16 个预设＋v70.7 曲库种子 29 首（原样，不剥字段）＋压力小样 11 份；被测页（常量全开）与 v70.7 页各跑一遍：
+             载入 JSON（migrate 与 loadSong 后的 song）、MusicXML、MIDI、播放调度逐字节；§1.9 点名例外只认两类（包 a）——
+             ① acc 'n' 导出 <accidental>natural</accidental>（P-7）：去掉这一行后逐字节相同；② TB4 纯 tk（V708.tieK）：页内 tieK 置 0 后 MusicXML / MIDI 逐字节相同。各列名单 */
+          const N = await open('x=1');
+          for (const p of [N, R]) await EV(p.pg, N3_HELP);
+          const run = async (pg, x, tieOff) => EV(pg, a => __n3(a.s, a.t), { s: x.song, t: !!tieOff });
+          const bad = [], exN = [], exT = [], nN = { json: 0, xml: 0, mid: 0, play: 0 };
+          for (const x of OLDIN) {
+            const a = await run(N.pg, x), b = await run(R.pg, x);
+            if (a.err || b.err) { bad.push(x.name + ' 出错 ' + (a.err || b.err)); continue; }
+            ['json', 'xml', 'mid', 'play'].forEach(k => { if (a[k] === b[k]) nN[k]++; });
+            if (a.json !== b.json || a.ld !== b.ld) bad.push(x.name + '·JSON');
+            if (a.play !== b.play) bad.push(x.name + '·播放');
+            let xmlOk = a.xml === b.xml, midOk = a.mid === b.mid;
+            const NAT = s => String(s).replace(/\n\s*<accidental>natural<\/accidental>/g, '');
+            if (!xmlOk && a.hasN && NAT(a.xml) === NAT(b.xml)) { xmlOk = true; exN.push(x.name); }
+            if ((!xmlOk || !midOk) && a.hasTk) { const c = await run(N.pg, x, true);
+              if (!xmlOk && (c.xml === b.xml || (a.hasN && NAT(c.xml) === NAT(b.xml)))) { xmlOk = true; if (!exT.includes(x.name)) exT.push(x.name); }
+              if (!midOk && c.mid === b.mid) { midOk = true; if (!exT.includes(x.name)) exT.push(x.name); } }
+            if (!xmlOk) bad.push(x.name + '·MusicXML');
+            if (!midOk) bad.push(x.name + '·MIDI');
+          }
+          ctx.note('N3 例外名单：① acc \'n\' 导出还原号 ' + exN.length + ' 份 ' + J(exN) + '；② TB4 纯 tk ' + exT.length + ' 份 ' + J(exT) + '；逐字节相同计数 ' + J(nN) + '（共 ' + OLDIN.length + ' 份）');
+          T(!bad.length && OLDIN.length === 56, 'N3 老谱 56 份（v70.7 预设 16＋v70.7 曲库 29＋压力 11）在被测页与 v70.7 页：载入 JSON、播放调度逐字节；MusicXML / MIDI 除 §1.9 点名两类（acc \'n\' 还原号 ' + exN.length + ' 份、TB4 纯 tk ' + exT.length + ' 份，各自去掉该项后逐字节）外逐字节', J(bad.slice(0, 8)));
+        }
+        if (want('N4')) {
+          /* 被测页 V708 全置 0 的副本（源码替换）：① 与 v70.7 页对同一组老谱（同 N3）离屏谱面（paperW 870，crop）逐字节——两边同一浏览器现场渲染，本机与 CI 都成立；
+             ② 与冻结的 tests/fixtures/v707_off_snap.json v698nota 段（v70.7 页在本机 Chromium 生成，曲库按 v70.7 的 STRIP698 去字段）逐字节——只在浏览器＝快照生成时的浏览器时比
+             （CI 浏览器不同 → 按 snap_src.js 口径「现场重生」，即 ①）。字体豁免：比的是 SVG 标记，PQ 字体子集（v70.8 补字）不进谱面 SVG，导出 PNG 的内嵌字体不在此比 */
+          let F = null, fe = '';
+          try { F = allOffPage(fileOf(ctx.URL0)); } catch (e) { fe = e.message; }
+          if (!F) T(false, 'N4 建不出 V708 全置 0 的副本', fe);
+          else {
+            const Z = await open('x=1', { url: 'file://' + F });
+            for (const p of [Z, R]) await EV(p.pg, N4_HELP);
+            const ins = OLDIN.map(x => ({ name: x.name, song: x.lib ? STRIP707(x.song) : x.song }));
+            const offZ = await EV(Z.pg, L => L.map(s => __n4off(s)), ins.map(x => x.song)), offR = await EV(R.pg, L => L.map(s => __n4off(s)), ins.map(x => x.song));
+            const zeros = await EV(Z.pg, () => Object.values(V708).every(v => v === 0) && Object.keys(V708).length);
+            const live = [], snap = [];
+            if (offZ.err || offR.err) live.push('出错 ' + (offZ.err || offR.err));
+            else ins.forEach((x, i) => { if (offZ[i] !== offR[i]) live.push(x.name); });
+            T(!live.length && zeros === 16, 'N4① V708 16 个常量全置 0：56 份老谱离屏谱面与 v70.7 页（' + V707.commit.slice(0, 7) + '）现场渲染逐字节（字体豁免：只比谱面 SVG）', J({ zeros, diff: live.slice(0, 8) }));
+            const S7 = loadJ(path.join(ctx.TESTS, 'fixtures', 'v707_off_snap.json')).v698nota, d = SS.decide({ browser: V707.browser, blob: V707.blob, commit: V707.commit }, F);
+            if (d.mode === 'direct') {
+              if (!S7 || !S7.h) snap.push('冻结快照缺 v698nota 段');
+              else if (!offZ.err) ins.forEach((x, i) => { if (S7.h[x.name] !== H1(offZ[i])) snap.push(x.name); });
+              T(!snap.length && S7 && Object.keys(S7.h).length === ins.length, 'N4② V708 全置 0 的 56 份离屏谱面与冻结的 v707_off_snap.json（v698nota 段，' + (S7 && S7.base || '?') + '）逐字节', J(snap.slice(0, 8)));
+            } else ctx.note('N4② ' + d.why + '——冻结快照是另一个浏览器生成的，按 snap_src.js 口径改认现场重生（即 N4①，已比）');
+          }
+        }
+      }
+    }
+
+    /* ================= C1：notation-coverage 勾选报告（只收 v70.8 行） ================= */
+    if (want('C1')) {
+      /* 每行：夹具在 tests/fixtures/notation/、该行断言在各自套件里通过（子进程按断言编号跑）、清单状态——三者一致才绿：
+         断言过且夹具在 ⇒ 清单须为 ☑ 支持；清单为 ☑ ⇒ 夹具在且断言过。包 b（FN 行）只报告不判 */
+      const DOC = path.join(ctx.ROOT, 'docs', 'notation-coverage.md'), lines = fs.readFileSync(DOC, 'utf8').split('\n');
+      const rowOf = fx => { const i = lines.findIndex(l => /^\| [☐☑] \|/.test(l) && l.includes('`' + fx)); return i < 0 ? null : { no: i + 1, mark: lines[i].slice(2, 3), stat: (lines[i].split('|')[3] || '').trim(), ver: (lines[i].split('|')[6] || '').trim(), name: (lines[i].split('|')[2] || '').trim() }; };
+      const ROWS = [
+        { fx: 'jp_acc_carry', files: ['jp_acc_carry.json', 'jp_acc_carry.musicxml'], suite: 'tv_v708mark', ids: ['J1'] },
+        { fx: 'jp_acc_courtesy.musicxml', files: ['jp_acc_courtesy.musicxml'], suite: 'tv_v708mark', ids: ['A3'] },
+        { fx: 'jp_staccato', files: ['jp_staccato.json'], suite: 'tv_v708mark', ids: ['S1'] },
+        { fx: 'jp_volta_multi', files: ['jp_volta_multi.json'], suite: 'tv_v708rpt', ids: ['V2', 'V2b', 'V5'] },
+        { fx: 'st_acc_courtesy.musicxml', files: ['st_acc_courtesy.musicxml'], suite: 'tv_v708mark', ids: ['A3', 'A4'] },
+        { fx: 'st_artic_combo.musicxml', files: ['st_artic_combo.musicxml', 'st_artic_combo.json'], suite: 'tv_v708mark', ids: ['R2', 'R3'] },
+        { fx: 'st_dyn_multi', files: ['st_dyn_multi.musicxml', 'st_dyn_multi.json'], suite: 'tv_v708mark', ids: ['D2', 'D3'] },
+        { fx: 'st_volta_multi.musicxml', files: ['st_volta_multi.musicxml'], suite: 'tv_v708rpt', ids: ['V2', 'V2b', 'V3', 'V5', 'V7'] },
+        { fx: 'tb_fermata', files: ['tb_fermata.json'], suite: 'tv_v708eng', ids: ['E1'] },
+        { fx: 'tb_staff_tuplet', files: ['tb_staff_tuplet.json'], suite: 'tv_v708eng', ids: ['E1'] },
+      ];
+      /* 各套件按断言编号跑一次（ONLY＝编号并集），读 ✅ / ❌ 行：某编号至少一行且全是 ✅ 才算过 */
+      const res = {};
+      for (const su of [...new Set(ROWS.map(r => r.suite))]) {
+        const ids = [...new Set(ROWS.filter(r => r.suite === su).flatMap(r => r.ids))];
+        const r = spawnSync(process.execPath, [path.join(ctx.TESTS, su + '.js')], { cwd: ctx.TESTS, env: Object.assign({}, process.env, { ONLY: ids.join(',') }), encoding: 'utf8', maxBuffer: 64 << 20, timeout: 900000 });
+        const out = String(r.stdout || '') + String(r.stderr || '');
+        ids.forEach(id => { const L = out.split('\n').filter(l => new RegExp('^(✅|❌) ' + id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b').test(l)); res[su + ':' + id] = L.length > 0 && L.every(l => l.startsWith('✅')); });
+      }
+      const rep = [], bad = [];
+      for (const r of ROWS) {
+        const row = rowOf(r.fx), fxOk = r.files.every(f => fs.existsSync(path.join(ctx.FXN, f))), asOk = r.ids.every(id => res[r.suite + ':' + id]);
+        const done = fxOk && asOk;
+        rep.push((row ? row.mark : '?') + ' :' + (row ? row.no : '?') + ' ' + (row ? row.name : r.fx) + ' — 夹具 ' + (fxOk ? '✓' : '✗') + ' · ' + r.suite + ' ' + r.ids.join('/') + ' ' + (asOk ? '✓' : '✗') + ' · 清单「' + (row ? row.stat : '?') + '」' + (row ? row.ver : ''));
+        if (!row) { bad.push(r.fx + ' 清单里找不到'); continue; }
+        if (done && !(row.mark === '☑' && row.stat === '支持')) bad.push(':' + row.no + ' 夹具与断言都过了，清单应改 ☑ 支持');
+        if (row.mark === '☑' && !done) bad.push(':' + row.no + ' 清单是 ☑ 但' + (fxOk ? '' : '夹具缺') + (asOk ? '' : '断言没过'));
+      }
+      console.log('ℹ️ C1 notation-coverage v70.8 行勾选报告：\n   ' + rep.join('\n   '));
+      T(!bad.length, 'C1 notation-coverage v70.8（包 a）10 行：夹具 · 断言 · 清单勾选三者一致（包 b 的 FN 行随 v70.8b）', J(bad));
     }
   }
 };
