@@ -101,6 +101,11 @@ const STRIP698 = s0 => { const s = JSON.parse(JSON.stringify(s0)); ['voxClefOct'
   /* v70.4 有意迁移：曲库重建后阿特拉斯 / 侏儒带双音震音 col.trem2——同样当新字段去掉（去掉后＝v70.3 的 2:1 连音谱，与基线逐字节相同） */
   (s.measures || []).forEach(m => { delete m.tempos; [m.voxes, m.tabs].forEach(R => (R || []).forEach(cs => (cs || []).forEach(c => { if (!c) return; delete c.syl; delete c.tieSlur; delete c.trem2;
     ['grace', 'graceA'].forEach(k => { if (c[k] && typeof c[k] === 'object') delete c[k].slash; }); }))); });
+  /* v70.8 有意迁移（规格 §1.9 / §3.2 ⑩，记谱字段组 T14）：song.accCour、col / adds[i].accShow 当新字段去掉；acc 'n'（v70.8 导入的显式还原，MusicXML 多写 natural）改回 ''——
+     'n' 是值不是键，不改则曲库重导后对 cd08ca0 的 MusicXML 逐字节比必红（审核 compat M1） */
+  delete s.accCour;
+  (s.measures || []).forEach(m => (m.voxes || []).forEach(cs => (cs || []).forEach(c => { if (!c) return; delete c.accShow; if (c.acc === 'n') c.acc = '';
+    (c.adds || []).forEach(a => { if (!a) return; delete a.accShow; if (a.acc === 'n') a.acc = ''; }); })));
   return s; };
 /* 样本特征：pure＝纯五线谱（E8 生效）· stGr＝五线谱行有倚音（T9）· f3＝带跳音 / 重音 / 延长号 / 踏板 / 渐强渐弱（F3 播放 / MIDI 变化）——同 tv_v698play 的分类 */
 const STAFFN = n => n === 'staff' || n === 'bass' || n === 'alto';   /* 同编辑器 isStaffNota */

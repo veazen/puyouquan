@@ -64,7 +64,7 @@ const COMBOS = [
 ];
 const OLD_FIELDS = ['v', 'title', 'singer', 'lyricist', 'composer', 'maker', 'key', 'beats', 'unit', 'tempo', 'capo', 'customChords', 'inst', 'func', 'tabVoices', 'voxVoices',
   'voxNotations', 'lyricLines', 'measures', 'tempoUnit', 'tabStaff', 'gtype', 'tuning', 'voxDual', 'pianoAcc', 'funcNames', 'chordOnly', 'layout', 'voxGroups', 'instKey', 'mixer', 'mode', 'id',
-  'rowNames', 'voxClefOct', 'intent'];
+  'rowNames', 'voxClefOct', 'intent', 'accCour'];   /* v70.8 有意迁移（规格 §4.3 / D-4）：新外壳新形态的 realCreate 另写 accCour:1（N1 逐谱断言＝1；旧外壳 / ?next=0 不写，见 tv_v708mark A1） */
 const STAFF_I = ['violin', 'flute', 'sax', 'trumpet', 'horn', 'trombone', 'cello', 'clarinet', 'bass'];
 const JP_I = ['erhu', 'dizi', 'hulusi', 'suona', 'guzheng', 'pipa', 'yangqin', 'harmonica', 'recorder', 'melodica', 'ocarina', 'xiao'];
 const INAME = { violin: '小提琴', flute: '长笛', sax: '萨克斯', trumpet: '小号', horn: '圆号', trombone: '长号', cello: '大提琴', clarinet: '单簧管', bass: '贝斯',
@@ -336,14 +336,15 @@ function GEO_PAGE() {
             const after = __songInfo(song);
             mir = { ok: after.pz === mirror(before.pz) && J(after.also) === J(before.also.map(mirror).sort()), before: before.pz + '+' + before.also, after: after.pz + '+' + after.also, name: after.name };
           }
-          const x = { q, P: P.stack, kind: P.kind.name, I, rtSame: J(rt) === J(I), lsSame: J(ls) === J(I), extra, docs: docs.length - d0, tip, lbad: lk.bad, mir };
+          const x = { q, P: P.stack, kind: P.kind.name, I, rtSame: J(rt) === J(I), lsSame: J(ls) === J(I), extra, docs: docs.length - d0, tip, lbad: lk.bad, mir, cour: song.accCour };
           if (docs.length > 3) closeDocAt(curDocI);
           return x;
         };
         for (const [q, pk, bk, name, pz, also, intent, ik] of G) {
           const x = await one(q, null);
           const ok = x.P === pk && x.I.k === bk && x.kind === x.I.name && x.I.name === x.I.kind && (name == null || x.I.name === name) && x.I.pz === pz && J(x.I.also) === J(also.slice().sort())
-            && x.I.intent === intent && (ik ? x.I.inst === ik : true) && x.rtSame && x.lsSame && !x.extra.length && x.docs === 1 && x.tip.indexOf(x.I.name) >= 0 && !(x.lbad || []).length && (!x.mir || x.mir.ok);
+            && x.I.intent === intent && (ik ? x.I.inst === ik : true) && x.rtSame && x.lsSame && !x.extra.length && x.docs === 1 && x.tip.indexOf(x.I.name) >= 0 && !(x.lbad || []).length && (!x.mir || x.mir.ok)
+            && x.cour === 1;   /* v70.8 新形态建成谱 accCour＝1 */
           rows.push(x); if (!ok) bad.push(J(x));
         }
         /* 43 个基线组合：新形态下同基线谱行 / 谱名 / docType，intent＝用途（旋律用只在基线能互换的用途上点） */

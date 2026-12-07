@@ -10289,6 +10289,26 @@ function accG(sym, nx, hy, SG, scale){
   const s = scale||1, w = smw(g)*SG*s;
   return smg(g, nx - 0.61*SG - 0.22*SG - w, hy, SG, {scale:s});
 }
+/* v70.8（规格 §2.1.4 / §2.2，记谱字段组 T14 / G6）括号形式的临时记号 (♯)：Bravura accidentalParensLeft / Right（U+E26A / U+E26B，SIL OFL 1.1；
+   轮廓按 muse-tab/tools/gen_glyphs.py 同口径从 Bravura.otf sha256 cdf0f893… 取出，1 = 一个谱线距、y 向下）。版面组 SM_V708 合入后由它提供同名同值的两个字形，
+   这里只补缺（已有就不动），集成时可删这一块。字形与括号之间各留 ACC_PAR 线距；整串右缘仍对齐 accG 的右缘（符头左缘外 0.83 线距）。
+   计划里的临时记号项 {sym, st, paren?}：paren＝1 画括号形式（G6 跨声部提示、accShow:2）；没有 paren 的项宽度 / 画法与 v70.7 逐字节同 */
+{ const P={"accidentalParensLeft":{"d":"M0.564 -0.92V-0.976C0.564 -0.984 0.564 -0.988 0.56 -0.988C0.168 -0.78 0 -0.388 0 0C0 0.4 0.168 0.748 0.552 0.992C0.556 0.992 0.564 0.988 0.564 0.984V0.924C0.564 0.916 0.56 0.912 0.556 0.908C0.328 0.704 0.24 0.444 0.24 0C0.24 -0.44 0.332 -0.696 0.556 -0.9C0.56 -0.904 0.564 -0.908 0.564 -0.92Z","bb":[0,-0.988,0.564,0.992],"adv":0.564},
+    "accidentalParensRight":{"d":"M0 -0.92C0 -0.908 0.004 -0.904 0.008 -0.9C0.232 -0.696 0.324 -0.44 0.324 0C0.324 0.444 0.236 0.704 0.008 0.908C0.004 0.912 0 0.916 0 0.924V0.984C0 0.988 0.008 0.992 0.012 0.992C0.396 0.748 0.564 0.4 0.564 0C0.564 -0.388 0.396 -0.78 0.004 -0.988C0 -0.988 0 -0.984 0 -0.976Z","bb":[0,-0.988,0.564,0.992],"adv":0.564}};
+  for(const k in P) if(!SMUFL[k]) SMUFL[k]=P[k]; }
+const ACC_PAR = 0.1;
+/* 一个计划项的字形总宽（线距）：括号形式＝左括号＋空＋字形＋空＋右括号 */
+function accGw(a){ const w=smw(ACC_G[a.sym]); return a.paren? w + smw('accidentalParensLeft') + smw('accidentalParensRight') + 2*ACC_PAR : w; }
+/* 竖向墨迹 [上, 下]（线距，相对音位）：括号形式取字形与括号的并 */
+function accGbb(a){ const b=SMUFL[ACC_G[a.sym]].bb; if(!a.paren) return [b[1], b[3]];
+  const p=SMUFL.accidentalParensLeft.bb; return [Math.min(b[1], p[1]), Math.max(b[3], p[3])]; }
+/* 画一个计划项（nx＝音符中心 + a.dx，与 accG 同口径）：没有括号＝accG 原样 */
+function accGP(a, nx, hy, SG){
+  if(!a.paren) return accG(a.sym, nx, hy, SG);
+  const g=ACC_G[a.sym]; if(!g) return '';
+  const xr=nx - 0.61*SG - 0.22*SG, wR=smw('accidentalParensRight')*SG, wA=smw(g)*SG, wL=smw('accidentalParensLeft')*SG, pad=ACC_PAR*SG;
+  return smg('accidentalParensLeft', xr-wR-pad-wA-pad-wL, hy, SG) + smg(g, xr-wR-pad-wA, hy, SG) + smg('accidentalParensRight', xr-wR, hy, SG);
+}
 /* v43.1 震音 tremolo：n 条粗斜杠（/）从 (cx,cy) 起沿 dir 方向堆叠（dir=-1 向上 / +1 向下）；
    1/2/3 杠 = 八分/十六分/三十二分轮奏（出版惯例） */
 /* v50.0 出版级连音线/圆滑线（产品指示：括弧形——两端细尖、中部有厚度）：
@@ -10434,8 +10454,64 @@ function accCarry(accSt, Li, targetAlt, keyAlt){
 /* v70.8 第 0 步接口桩（规格 §2.1.1、§5.2 热点「进位」；记谱字段组 T14 实现，版面组 jpAccPlan 只读 o.prev）：
    上一小节（mi−1）同谱表的末态变音表 {ap: alt}——键＝绝对音高 accPitchKey（字母序号＋7×八度，不随谱号变；不是谱位 Li / st），
    值＝该音高在 mi−1 末尾的实际变音（半音数），只收「该小节写出的、≠该小节调号值」的，含从 mi−2 连进 mi−1 的续音；宿主与层共用（层对取物理谱表），按 RMEMO 缓存。
-   第 0 步返回空表＝任何音都不印提示记号（＝v70.7）。调用方只读、不改返回值（实现后可能是缓存里的同一个对象）。 */
-function accPrevAlt(mi, vi){ return {}; }
+   第 0 步返回空表＝任何音都不印提示记号（＝v70.7）。调用方只读、不改返回值（实现后可能是缓存里的同一个对象）。
+   v70.8 记谱字段组 T14 实现（规格 §2.1.1，审核 notation M2 / M3）：
+   · 物理谱表：同谱表叠放的层对（vlCtx 认的，宿主 h＋层 h+1）两个声部按起拍合成一条（同起拍宿主先），否则就是本声部；
+   · 末态＝按时间顺序逐音（主音与和音，含本小节首列从 mi−2 连进来的续音——续音的值也是本小节的值）把 ap 的变音写成最后一次的值，
+     只留「≠该小节画出的调号值」的（该小节里写了 ♯ 又写回 ♮ 的不留）；值＝相对字母本位的半音数（同 accCarry 的 targetAlt）；
+   · 小节号 ≤0、小节不存在 → 空表。render 内按 RMEMO 缓存（键带声部对），render 外现算。 */
+function accPitchKey(n, K){ return K.step0 + ((n.deg|0)-1) + (n.oct||0)*7; }   /* 绝对音高键＝字母序号＋7×八度（记谱音；与谱号、8va 无关） */
+function accSymOf(alt){ return alt===1?'♯': alt===-1?'♭': alt===0?'♮': alt===2?'×': alt===-2?'♭♭' : ''; }
+function accNrm(a){ return (a && a!=='n')? a : ''; }   /* 'n'（导入 / 简谱手输的显式还原）与 '' 同音高：判续音时当同一个音 */
+function accTieCont(src, n2){ return (src||[]).some(x=> x && x.tie && x.deg===n2.deg && (x.oct||0)===(n2.oct||0) && accNrm(x.acc)===accNrm(n2.acc)); }
+function accPrevAlt(mi, vi){
+  if(!(mi>0) || !song || !song.measures || !song.measures[mi-1] || !song.measures[mi]) return {};
+  const X=vlCtx(), pr=!!(X && X.mate(vi)>=0), h=pr? X.hostOf(vi) : vi, k='acpv'+mi+':'+h+(pr? 'p' : '');
+  if(RMEMO){ const c=RMEMO.get(k); if(c && c.s===song) return c.v; }
+  const v=accEndAlt(mi-1, pr? [h, h+1] : [vi]);
+  if(RMEMO) RMEMO.set(k, {s:song, v});
+  return v;
+}
+function accEndAlt(m, vv){
+  const M=song.measures[m]; if(!M) return {};
+  const K=staffKeyInfoV(m, vv[0]), u=meaMeter(m).unit, ev=[], st={};
+  vv.forEach((v, w)=>{ let t=0; (((M.voxes||[])[v])||[]).forEach((c, i)=>{ if(c && c.deg) ev.push([t, w, i, c]); t+=beatsOf(c, u); }); });
+  ev.sort((x, y)=> (Math.abs(x[0]-y[0])>1e-6? x[0]-y[0] : 0) || x[1]-y[1] || x[2]-y[2]);
+  ev.forEach(e=>{ const c=e[3]; [c].concat((c.adds||[]).filter(a=>a && a.deg)).forEach(n=>{
+    const ln=((K.Li+n.deg-1)%7+7)%7; st[accPitchKey(n, K)] = ((K.tAlt||K.alt)[ln]||0)+accSemi(n.acc); }); });
+  const out={};
+  Object.keys(st).forEach(ap=>{ const ln=((+ap%7)+7)%7; if(st[ap]!==(K.alt[ln]||0)) out[ap]=st[ap]; });
+  return out;
+}
+/* v70.8 一个谱表（单声部或层对）一个小节的临时记号状态：accCarry 的进位表 accSt 之外，
+   pv＝R1 的 prev 表（song.accCour===1 才有：accPrevAlt 的副本，本小节续音的值再写进来）· seen＝本小节已出现过的 ap（R1 只管每个 ap 的第一个非续音）·
+   by / at＝进位表里每个谱位当前值是哪个声部、哪一拍写下的（G6）· shown＝每个声部已印过括号提示的谱位→值（每声部一次） */
+function accPlanSt(mi, vi, K){
+  const pv = song.accCour===1? Object.assign({}, accPrevAlt(mi, vi)) : null;
+  return {accSt:{}, K, pv, seen:{}, by:{}, at:{}, shown:[{}, {}]};
+}
+/* 一个音的临时记号（单声部与层对共用，规格 §2.1.1 R1 / accShow、§2.2 G6）：n2＝{deg, acc, oct, st, as 该音的 accShow}；w＝声部（单声部 0，层对 0 宿主 / 1 层）；
+   t＝起拍（只有层对比先后）；cont＝跨小节连音线的续音（不印、不占首音，值记入 pv）；icont＝本小节内连音线的续音（照常进位，只是不认 accShow）。
+   返回 {sym, st, paren?} 或 null。顺序：① accCarry 照旧进位（老谱逐字节同）② R1：ap 的第一个非续音、本谱位本小节未触及、pv 有值且≠本音目标变音 → 印目标变音
+   ③ G6：进位表里本谱位的值＝本音目标、由另一个声部严格更早写下、本声部还没印过这个值 → 括号提示（V708.g6；同起拍不算）④ accShow 1＝一定印、2＝一定印括号形式（印了就记入进位表） */
+function accNoteSym(S, n2, w, t, cont, icont){
+  const K=S.K, ln=((K.Li+n2.deg-1)%7+7)%7, keyAlt=K.alt[ln]||0, tAlt=((K.tAlt||K.alt)[ln]||0)+accSemi(n2.acc);
+  if(cont){ if(S.pv) S.pv[accPitchKey(n2, K)]=tAlt; return null; }
+  const had=S.accSt[n2.st];
+  let sym=accCarry(S.accSt, n2.st, tAlt, keyAlt), paren=0;
+  if(sym){ S.by[n2.st]=w; S.at[n2.st]=t; }
+  if(S.pv){ const ap=accPitchKey(n2, K);
+    if(!S.seen[ap]){ S.seen[ap]=1;
+      if(!sym && had===undefined && S.pv[ap]!==undefined && S.pv[ap]!==tAlt){ sym=accSymOf(tAlt); S.accSt[n2.st]=tAlt; S.by[n2.st]=w; S.at[n2.st]=t; } } }
+  if(!sym && V708.g6 && had===tAlt && S.by[n2.st]!==undefined && S.by[n2.st]!==w && t>S.at[n2.st]+1e-6 && S.shown[w][n2.st]!==tAlt){
+    sym=accSymOf(tAlt); paren=1; S.shown[w][n2.st]=tAlt; }
+  const as=icont? 0 : n2.as;
+  if(as===1 || as===2){
+    if(!sym || paren){ S.by[n2.st]=w; S.at[n2.st]=t; }
+    sym=accSymOf(tAlt) || sym; paren= as===2? 1 : 0; S.accSt[n2.st]=tAlt; }
+  if(!sym) return null;
+  return paren? {sym, st:n2.st, paren:1} : {sym, st:n2.st};
+}
 /* v69.7（复核 E4）五线谱符干长度（线距，自离符干端最近的符头量起）——声部单符干 / 声部符杠组 / 联排五线谱单符干 / 联排符杠组四处同一个函数
    （此前四处各写一份：单符干 2.9（四分、二分）/ 3.2（八分、十六分）/ 3.8（三十二分），符杠组下限 2.9）：
    标准 3.5 线距（Gould《Behind Bars》/ LilyPond）；三十二分 4.25、六十四分 5（符尾多一面就加长）；
@@ -10481,14 +10557,14 @@ function staffColPlan(mi, vi, o){
   let clef = staffClefStart(mi, vi);
   const mids = (o && o.clefs)? o.clefs.map(cf=>(CLEF_BOT[cf]||37)+4+(cf!==nota? C8 : 0)) : cols.map(c=>{ if(c.clef && CLEF_BOT[c.clef]) clef=c.clef; return (CLEF_BOT[clef]||37)+4+(clef!==nota? C8 : 0); });
   const botOf = ci=> mids[Math.max(0, Math.min(ci, mids.length-1))]-4;
-  const nsOf = col=>{ const arr=[{deg:col.deg, acc:col.acc||'', oct:col.oct||0, st:staffStep(col,K), fing:col.fing}];
-    (col.adds||[]).forEach(a=>{ if(a&&a.deg) arr.push({deg:a.deg, acc:a.acc||'', oct:a.oct||0, st:K.step0+(a.deg-1)+(a.oct||0)*7+ottStep(col), fing:a.fing}); });
+  const nsOf = col=>{ const arr=[Object.assign({deg:col.deg, acc:col.acc||'', oct:col.oct||0, st:staffStep(col,K), fing:col.fing}, col.accShow? {as:col.accShow} : {})];   /* v70.8 as＝accShow（没有就不带键） */
+    (col.adds||[]).forEach(a=>{ if(a&&a.deg) arr.push(Object.assign({deg:a.deg, acc:a.acc||'', oct:a.oct||0, st:K.step0+(a.deg-1)+(a.oct||0)*7+ottStep(col), fing:a.fing}, a.accShow? {as:a.accShow} : {})); });
     return arr.sort((x,y)=>x.st-y.st); };
   const vG = beamGroups(cols, (o && o.hid)? (c=>!vlHid(c)) : null, meaMeter(mi).unit);
   const T2 = trem2Roles(cols);   /* v70.4 双音震音一对：符干方向按两列一起定（同符杠组），列距给震音杠留位（见下方 L / R） */
   const prev = mi>0? (()=>{ const pc=song.measures[mi-1].voxes[vi]||[]; return pc[pc.length-1]; })() : null;
   const tinSrc = (prev && prev.deg)? [prev].concat((prev.adds||[]).filter(a=>a && a.deg)) : [];
-  const accSt = {};
+  const AS = (o && o.acc)? null : accPlanSt(mi, vi, K);   /* v70.8 进位表＋R1 / accShow 状态（层对由 vlPairPlan0 预算，见 accNoteSym） */
   return cols.map((col, ci)=>{
     if(o && o.hid && vlHid(col)) return {L:0, R:0, accs:[], accL:0, hide:1};   /* v70.6 叠放行的隐形休止：不画、不占墨迹（列宽 durW 照算） */
     if(!col.deg){
@@ -10513,23 +10589,23 @@ function staffColPlan(mi, vi, o){
     const anyL = disp.some(d=>d<0), anyR = disp.some(d=>d>0);
     const hnm = col.dur===1?'noteheadWhole': col.dur===2?'noteheadHalf':'noteheadBlack';
     const hW = smw(hnm)*SG, DX = hW - (col.dur>=2? 0.25 : 0);
-    const raw = (o && o.acc)? (o.acc[ci]||[]).map(x=>({sym:x.sym, st:x.st})) : [];   /* v70.6 规则 7：叠放的层对按谱表进位（vlPairPlan 预算） */
-    if(!(o && o.acc)) ns.forEach(n2=>{
-      const ln=(K.Li+n2.deg-1)%7, keyAlt=K.alt[ln]||0;
-      if(ci===0 && tinSrc.some(x=> x.tie && x.deg===n2.deg && (x.oct||0)===n2.oct && (x.acc||'')===n2.acc)) return;   /* 延音进来的音 */
-      const sym = accCarry(accSt, n2.st, ((K.tAlt||K.alt)[ln]||0)+accSemi(n2.acc), keyAlt);   /* v64.9 目标＝实际升降（tonic），基准＝画出的调号 */
-      if(sym) raw.push({sym, st:n2.st});
-    });
+    const raw = (o && o.acc)? (o.acc[ci]||[]).map(x=>x.paren? {sym:x.sym, st:x.st, paren:1} : {sym:x.sym, st:x.st}) : [];   /* v70.6 规则 7：叠放的层对按谱表进位（vlPairPlan 预算）；v70.8 带括号形式 */
+    if(!(o && o.acc)){ const pc = ci>0? cols[ci-1] : null, icS = (pc && pc.deg)? [pc].concat((pc.adds||[]).filter(a=>a && a.deg)) : [];
+      ns.forEach(n2=>{
+        /* 延音进来的音（本小节首列、上一小节末列带 tie 的同音）：不写、不记入进位（v70.8 'n' 与 '' 当同一个音）；v64.9 目标＝实际升降（tonic），基准＝画出的调号——见 accNoteSym */
+        const r = accNoteSym(AS, n2, 0, ci, ci===0 && accTieCont(tinSrc, n2), ci>0 && accTieCont(icS, n2));
+        if(r) raw.push(r);
+      }); }
     const ax0 = anyL? DX : 0, colsA = [], colX = [0], colW = [];
     const accs = raw.sort((a,b2)=>b2.st-a.st).map(a=>{
       let c=0; while(colsA[c] && colsA[c].some(st=>Math.abs(st-a.st)<6)) c++;
       (colsA[c]=colsA[c]||[]).push(a.st);
-      colW[c] = Math.max(colW[c]||0, smw(ACC_G[a.sym])*SG);
+      colW[c] = Math.max(colW[c]||0, accGw(a)*SG);   /* v70.8 括号形式按总宽（无括号＝原字形宽） */
       return Object.assign(a, {c});
     });
     for(let c=1; c<colsA.length; c++) colX[c] = c===1? Math.max(SG*1.3, colW[0]+0.3*SG) : colX[c-1] + Math.max(SG*1.3, colW[c-1]+0.3*SG);
     let accL = 0;
-    accs.forEach(a=>{ a.dx = -ax0 - colX[a.c]; accL = Math.max(accL, -a.dx + 0.83*SG + smw(ACC_G[a.sym])*SG); });
+    accs.forEach(a=>{ a.dx = -ax0 - colX[a.c]; accL = Math.max(accL, -a.dx + 0.83*SG + accGw(a)*SG); });
     const bot = botOf(ci), ledg = stHi>=bot+10 || stLo<=bot-2, lw = col.dur===1? 9.2 : 6.6;
     let L = Math.max(hW/2 + (anyL? DX : 0), col.dur>=2 && !up? 4.75 : 0, accL, ledg? lw+(anyL? DX : 0) : 0);
     let R = Math.max(hW/2 + (anyR? DX : 0), col.dur>=2 && up? 4.75 : 0, ledg? lw+(anyR? DX : 0) : 0);
@@ -16521,8 +16597,8 @@ function renderCore(){
           if(!tPlan || !tPlan.accs || !tPlan.accs.length) return {x2, y2:ty};
           let xL = Infinity, yOut = ty;
           tPlan.accs.forEach(a=>{
-            const g = ACC_G[a.sym], bb = SMUFL[g].bb, hy = stepY(a.st), w = smw(g)*SG;
-            const top = hy+bb[1]*SG-1, bot = hy+bb[3]*SG+1;
+            const bv = accGbb(a), hy = stepY(a.st), w = accGw(a)*SG;   /* v70.8 括号形式按总宽 / 竖向并集 */
+            const top = hy+bv[0]*SG-1, bot = hy+bv[1]*SG+1;
             if(ty < top || ty > bot) return;
             const xl = nxT + a.dx - 0.83*SG - w;
             if(x2 < xl-0.5) return;
@@ -16750,7 +16826,7 @@ function renderCore(){
             GTv&&GTv('head', lm.mi, ci);
             GQ=p.length;
             /* v64.2 B4a ⑥ 本小节首列延音进来的音不写变音记号（v69.7 和弦逐音判定，见 staffColPlan） */
-            PL.accs.forEach(a=>{ p.push(accG(a.sym, nx + a.dx, stepY(a.st), SG)); stAccDrawn=true; });
+            PL.accs.forEach(a=>{ p.push(accGP(a, nx + a.dx, stepY(a.st), SG)); stAccDrawn=true; });   /* v70.8 括号形式（G6 / accShow:2）经 accGP，其余＝accG 原样 */
             GTv&&GTv('acc', lm.mi, ci);
             /* v43.1 震音杠：符干中段（有符干）或符头上方（全音符）画 1-3 条斜杠 */
             GQ=p.length;
@@ -17291,8 +17367,8 @@ function renderCore(){
               /* v69.7 连成一条的长弧（a3…b3 连续 tie）跨过中间列：中间列画出的临时记号罩在弧下 / 弧上时把弧拱高到让开（弧内缘＝外缘控制点回收 2.28，见 tieSVG）——
                  只看临时记号（普查 acc×tie）；穿过中间音的符干 / 符头留给独立圆滑线字段（C17） */
               if(AP && b3>a3 && x2s-x1a>1) for(let k=a3+1; k<=b3; k++) (AP[k] && AP[k].accs || []).forEach(a=>{
-                const g = ACC_G[a.sym], bb = SMUFL[g].bb, hy = stepY(a.st), xr = mx+lay.xs[k]+a.dx-0.83*SG, xl = xr-smw(g)*SG;
-                const gap = below? (hy+bb[3]*SG+1) - ty : ty - (hy+bb[1]*SG-1);
+                const bv = accGbb(a), hy = stepY(a.st), xr = mx+lay.xs[k]+a.dx-0.83*SG, xl = xr-accGw(a)*SG;   /* v70.8 括号形式 */
+                const gap = below? (hy+bv[1]*SG+1) - ty : ty - (hy+bv[0]*SG-1);
                 if(gap <= 0) return;
                 [xl, xr].forEach(x=>{ const t = (x-x1a)/(x2s-x1a); if(t<=0.02 || t>=0.98) return;
                   bow = Math.max(bow, Math.min(40, 2.28 + gap/(2*t*(1-t)))); });
@@ -17448,7 +17524,7 @@ function renderCore(){
                     setClefCtx(k3);
                     const hy = stepY(P.ns[P.ns.length-1].st);
                     let t = hy - SG*0.5 - 0.5;
-                    P.accs.forEach(a=>{ t = Math.min(t, stepY(a.st) + SMUFL[ACC_G[a.sym]].bb[1]*SG); });
+                    P.accs.forEach(a=>{ t = Math.min(t, stepY(a.st) + accGbb(a)[0]*SG); });
                     if(c3.artic && !P.up) t = Math.min(t, hy - SG*1.25 - 3);
                     if(c3.orn) t = Math.min(t, Math.min(staffT-9, stepY(staffStep(c3,K))-14) - 4);
                     const gk = vGroups.find(g2=>g2.idx.length>1 && g2.idx.includes(k3)), bg = gk && beamGeo(gk);
@@ -18907,7 +18983,7 @@ function setDeg(d, vis){
   let dup=0;
   mutate(()=>{ const c=curCol(), was=c.deg; const o=(!was && d)? staffEntryOct(d) : null;
     if(!was && d) entryDurApply('vox', sel.vi, sel.mi, sel.ci);   /* v69.8 D 录入时值沿用：往空格落音 */
-    c.deg=d;
+    c.deg=d; delete c.accShow;   /* v70.8 改单音音高＝提示记号对新音高不再成立（规格 §1.3） */
     if(!d){ c.acc=''; c.oct=0; if(vis) hidDrop(c); return; }
     if(o!=null) c.oct=o;
     if(was || isStaffNota((song.voxNotations||[])[sel.vi])) c.acc='';
@@ -20620,20 +20696,19 @@ function vlPairPlan0(mi, h){
   const oA=vlOnsets(cA, u), oB=vlOnsets(cB, u);
   const visA=cA.some(c=>!vlHid(c)), visB=cB.some(c=>!vlHid(c)), two=visA && visB;
   /* 规则 7：两个声部按起拍顺序共用一张进位表（同起拍宿主先写）；延音进来的音（本小节首列、上一小节同声部末列带 tie 的同音）不写、不记 */
-  const K=staffKeyInfoV(mi, h), accA=cA.map(()=>[]), accB=cB.map(()=>[]), accSt={};
+  const K=staffKeyInfoV(mi, h), accA=cA.map(()=>[]), accB=cB.map(()=>[]), AS=accPlanSt(mi, h, K);   /* v70.8 一张进位表＋R1 / G6 / accShow 状态（accNoteSym） */
   const tinOf = vv=>{ const pc=mi>0? (((song.measures[mi-1]||{}).voxes||[])[vv]||[]) : [], pv=pc[pc.length-1]; return (pv && pv.deg)? [pv].concat((pv.adds||[]).filter(a=>a && a.deg)) : []; };
   const tin=[tinOf(h), tinOf(l)], ev=[];
   cA.forEach((c, i)=>{ if(c.deg) ev.push([oA[i], 0, i]); }); cB.forEach((c, i)=>{ if(c.deg) ev.push([oB[i], 1, i]); });
   ev.sort((x, y)=> (Math.abs(x[0]-y[0])>1e-6? x[0]-y[0] : 0) || x[1]-y[1] || x[2]-y[2]);
-  ev.forEach(([, w, i])=>{
+  ev.forEach(([t0, w, i])=>{
     const col=(w? cB : cA)[i], out=(w? accB : accA)[i];
-    const ns=[{deg:col.deg, acc:col.acc||'', oct:col.oct||0, st:staffStep(col, K)}];
-    (col.adds||[]).forEach(a=>{ if(a && a.deg) ns.push({deg:a.deg, acc:a.acc||'', oct:a.oct||0, st:K.step0+(a.deg-1)+(a.oct||0)*7+ottStep(col)}); });
+    const ns=[Object.assign({deg:col.deg, acc:col.acc||'', oct:col.oct||0, st:staffStep(col, K)}, col.accShow? {as:col.accShow} : {})];
+    (col.adds||[]).forEach(a=>{ if(a && a.deg) ns.push(Object.assign({deg:a.deg, acc:a.acc||'', oct:a.oct||0, st:K.step0+(a.deg-1)+(a.oct||0)*7+ottStep(col)}, a.accShow? {as:a.accShow} : {})); });
+    const pc=i>0? (w? cB : cA)[i-1] : null, icS=(pc && pc.deg)? [pc].concat((pc.adds||[]).filter(a=>a && a.deg)) : [];
     ns.sort((x, y)=>x.st-y.st).forEach(n2=>{
-      const ln=(K.Li+n2.deg-1)%7, keyAlt=K.alt[ln]||0;
-      if(i===0 && tin[w].some(x=> x.tie && x.deg===n2.deg && (x.oct||0)===n2.oct && (x.acc||'')===n2.acc)) return;
-      const sym=accCarry(accSt, n2.st, ((K.tAlt||K.alt)[ln]||0)+accSemi(n2.acc), keyAlt);
-      if(sym) out.push({sym, st:n2.st});
+      const r=accNoteSym(AS, n2, w, t0, i===0 && accTieCont(tin[w], n2), i>0 && accTieCont(icS, n2));   /* v70.8 G6：另一声部严格更早写下的同号 → 括号提示（每声部一次） */
+      if(r) out.push(r);
     });
   });
   const a=staffColPlan(mi, h, {up: two? true : null, acc:accA, hid:1});
@@ -20656,14 +20731,15 @@ function vlPairPlan0(mi, h){
     if(ra.length && (rb.length || sh)){
       const ax0=pb.anyL? pb.DX : 0, colsA=[], colX=[0], colW=[];
       const shR = s=> s==='×'? 2 : s==='♯'? 1 : 0;   /* 增一度：同一谱位的两个变音记号，♯ 的那个放外侧 */
-      const U=ra.map(x=>({sym:x.sym, st:x.st, v:0})).concat(rb.map(x=>({sym:x.sym, st:x.st, v:1}))).sort((x, y)=>(y.st-x.st) || (shR(x.sym)-shR(y.sym)));
+      const pz=x=> x.paren? {paren:1} : {};   /* v70.8 括号形式随项走（宽度按 accGw） */
+      const U=ra.map(x=>Object.assign({sym:x.sym, st:x.st, v:0}, pz(x))).concat(rb.map(x=>Object.assign({sym:x.sym, st:x.st, v:1}, pz(x)))).sort((x, y)=>(y.st-x.st) || (shR(x.sym)-shR(y.sym)));
       U.forEach(x=>{ let c=0; while(colsA[c] && colsA[c].some(st=>Math.abs(st-x.st)<6)) c++;
-        (colsA[c]=colsA[c]||[]).push(x.st); colW[c]=Math.max(colW[c]||0, smw(ACC_G[x.sym])*SG); x.c=c; });
+        (colsA[c]=colsA[c]||[]).push(x.st); colW[c]=Math.max(colW[c]||0, accGw(x)*SG); x.c=c; });
       for(let c=1; c<colsA.length; c++) colX[c] = c===1? Math.max(SG*1.3, colW[0]+0.3*SG) : colX[c-1] + Math.max(SG*1.3, colW[c-1]+0.3*SG);
       let accL=0;
-      U.forEach(x=>{ x.dx=-ax0-colX[x.c]; accL=Math.max(accL, -x.dx+0.83*SG+smw(ACC_G[x.sym])*SG); });
-      pa.accs=U.filter(x=>!x.v).map(x=>({sym:x.sym, st:x.st, c:x.c, dx:x.dx-sh}));
-      pb.accs=U.filter(x=>x.v).map(x=>({sym:x.sym, st:x.st, c:x.c, dx:x.dx}));
+      U.forEach(x=>{ x.dx=-ax0-colX[x.c]; accL=Math.max(accL, -x.dx+0.83*SG+accGw(x)*SG); });
+      pa.accs=U.filter(x=>!x.v).map(x=>Object.assign({sym:x.sym, st:x.st}, pz(x), {c:x.c, dx:x.dx-sh}));
+      pb.accs=U.filter(x=>x.v).map(x=>Object.assign({sym:x.sym, st:x.st}, pz(x), {c:x.c, dx:x.dx}));
       pa.accL=pb.accL=accL; pa.L=Math.max(pa.L, accL); pb.L=Math.max(pb.L, accL);
     }
     if(sh && cb.dotted){ pb.dotX=sh+(pa.anyR? pa.DX : 0); pb.R=Math.max(pb.R, 8+pb.dotX+1.6+(dotLevel(cb)-1)*4.6); }
@@ -23412,7 +23488,7 @@ document.getElementById('score').addEventListener('pointerdown', e=>{
         if(c1 && c1.deg===deg2 && (c1.oct||0)===oct2) return;   /* ② 同一个音：不动（保留升降、和音） */
         mutate(()=>{ const c2=song.measures[mi].voxes[vi][ci];
           if(!c2.deg) entryDurApply('vox', vi, mi, ci);   /* v69.8 D 录入时值沿用：鼠标点音进空格 */
-          c2.deg=deg2; c2.oct=oct2; c2.acc=''; });
+          c2.deg=deg2; c2.oct=oct2; c2.acc=''; delete c2.accShow; });   /* v70.8 改单音音高删提示记号 */
         const c3=song.measures[mi].voxes[vi][ci];
         toast('音高 → '+c3.deg+(c3.oct>0?'（高'+c3.oct+'八度）':c3.oct<0?'（低'+(-c3.oct)+'八度）':''));
       };
@@ -24462,10 +24538,10 @@ function showAddsMenu(mi, ci, vi, cx, cy){
     if(!ad && !aa && !ap && !am && !ab && !ar) return;
     mutate(()=>{
       col.adds = (col.adds||[]).filter(a=>a&&a.deg);
-      if(ad){ const [ai,d]=ad.dataset.ad.split(':').map(Number); col.adds[ai].deg=d; }
-      if(aa){ const seg=aa.dataset.aa.split(':'); if(col.adds[+seg[0]]) col.adds[+seg[0]].acc=seg[1]||''; }
-      if(ap){ const ai=+ap.dataset.ap; col.adds[ai].oct=Math.min(3,(col.adds[ai].oct||0)+1); }
-      if(am){ const ai=+am.dataset.am; col.adds[ai].oct=Math.max(-3,(col.adds[ai].oct||0)-1); }
+      if(ad){ const [ai,d]=ad.dataset.ad.split(':').map(Number); col.adds[ai].deg=d; delete col.adds[ai].accShow; }   /* v70.8 改单音音高删提示记号（和音同） */
+      if(aa){ const seg=aa.dataset.aa.split(':'); if(col.adds[+seg[0]]){ col.adds[+seg[0]].acc=seg[1]||''; delete col.adds[+seg[0]].accShow; } }
+      if(ap){ const ai=+ap.dataset.ap; col.adds[ai].oct=Math.min(3,(col.adds[ai].oct||0)+1); delete col.adds[ai].accShow; }
+      if(am){ const ai=+am.dataset.am; col.adds[ai].oct=Math.max(-3,(col.adds[ai].oct||0)-1); delete col.adds[ai].accShow; }
       if(ab && col.adds.length<3){
         const top = col.adds.length? col.adds[col.adds.length-1] : {deg:col.deg, oct:col.oct||0};
         let d=(top.deg||1)+2, o=top.oct||0; if(d>7){ d-=7; o=Math.min(3,o+1); }
@@ -25005,6 +25081,7 @@ window.addEventListener('pointerup', ()=>{ dragSel=null; });
 /* ================= 其余工具动作 ================= */
 /* v42.9 变化音循环输入：♯ 键 无→升→重升(×)→无；♭ 键 无→降→重降(♭♭)→无；♮ 键切换还原号 */
 function toggleAcc(a){ if(sel.row!=='vox')return; try{habit('acc:'+a);}catch(_){} mutate(()=>{ const c=modCol(); if(!c) return;   /* v48.0 自动前进后回落到刚落的音 */
+  delete c.accShow;   /* v70.8 改单音音高删提示记号（规格 §1.3） */
   if(a==='#')      c.acc = c.acc==='#'? 'x' : c.acc==='x'? '' : '#';
   else if(a==='b') c.acc = c.acc==='b'? 'bb': c.acc==='bb'?'' : 'b';
   else             c.acc = c.acc===a? '' : a;
@@ -25021,6 +25098,7 @@ function stAltCtx(){
 }
 function stAccWrite(x, target){
   const d=target-x.keyAlt;
+  delete x.c.accShow;   /* v70.8 改单音音高删提示记号（规格 §1.3） */
   x.c.acc = ({'0':'', '1':'#', '2':'x', '-1':'b', '-2':'bb'})[String(d)] || '';
 }
 function accBump(dir){
@@ -25044,6 +25122,22 @@ function accNat(){
   });
   pingMod();   /* v60.29 输入回响 */
 }
+/* v70.8 T14（规格 §1.2 / §1.3 / §2.1.3，记谱字段组）新外壳「更多 ▾」两项的动作（入口只在新形态，旧外壳 / ?next=0 没有）：
+   accShowCycle＝选中音（主音）的提示记号三态 无→1 印→2 印括号→无（col.accShow，只写非缺省值）；
+   accCourToggle＝整曲「自动提示」开关（song.accCour：开＝1、关＝删键；R1：上一小节同音高变过音、本小节第一次出现时印提示）。都一步撤销 */
+function accShowCycle(){
+  if(sel.row!=='vox') return;
+  const c0=curCol(); if(!c0 || !c0.deg) return toastSay('提示记号要加在有音高的音上', {t:'先选中音', k:'limit'});
+  let v=0;
+  mutate(()=>{ const c=curCol(); if(!c || !c.deg) return; const n=c.accShow===1? 2 : c.accShow===2? 0 : 1; if(n) c.accShow=n; else delete c.accShow; v=n; });
+  toastSay(v===1? '提示记号：印出' : v===2? '提示记号：印括号' : '提示记号：不印', {t: v===1? '提示 · 印出' : v===2? '提示 · 括号' : '提示 · 不印', k:'state'});
+}
+function accCourToggle(){
+  if(!song) return;
+  const on=song.accCour!==1;
+  mutate(()=>{ if(on) song.accCour=1; else delete song.accCour; });
+  toastSay(on? '自动提示记号：开（上一小节变过音的音，本小节第一次出现时印提示）' : '自动提示记号：关', {t: on? '自动提示 · 开' : '自动提示 · 关', k:'state'});
+}
 /* v43.1 震音循环：无→1→2→3→无（1/2/3 杠=八分/十六分/三十二分轮奏）；仅对有音高的音符 */
 function toggleTrem(){ if(sel.row!=='vox') return toast('震音用于旋律声部音符');
   mutate(()=>{ const c=curCol(); if(!c||!c.deg) return;
@@ -25054,7 +25148,7 @@ function toggleTrem(){ if(sel.row!=='vox') return toast('震音用于旋律声�
 function toggleGliss(){ if(sel.row!=='vox') return toast('滑音用于旋律声部音符');
   mutate(()=>{ const c=curCol(); if(!c||!c.deg) return; if(c.gliss) delete c.gliss; else c.gliss=true; });
   const c=curCol(); toast(c&&c.gliss? '已加滑音（直线滑到下一个音）' : '已取消滑音'); }
-function bumpOct(d){ if(sel.row!=='vox')return; try{habit('oct:'+(d>0?'+':'-'));}catch(_){} mutate(()=>{ const c=modCol(); if(!c) return;   /* v48.0 同上 */ c.oct=Math.max(-3,Math.min(3,(c.oct||0)+d)); }); pingMod(); }
+function bumpOct(d){ if(sel.row!=='vox')return; try{habit('oct:'+(d>0?'+':'-'));}catch(_){} mutate(()=>{ const c=modCol(); if(!c) return;   /* v48.0 同上 */ c.oct=Math.max(-3,Math.min(3,(c.oct||0)+d)); delete c.accShow; }); pingMod(); }   /* v70.8 改单音音高删提示记号 */
 /* v60.91 记号面板 升/降八度（批量）：有选中（Ctrl 多选或区域选区）→ 只动选中列；无选中 → 本声部全曲。
    列整体移位：主音 + 和音 adds + 倚音 grace 的 oct 同步 ±1；
    与单音 bumpOct 的钳制不同，批量做整体越界预检——任一音已在 ±3（三个八度点）上限即整体拒绝，
@@ -31853,12 +31947,17 @@ FLOW.r2 = (function(){
     /* v68.7 S1（README P2 / ④#11）：菜单项只留名称 ≤6 + 快捷键（key）+ 灰色当前值（sc），副标题 d 全删；置灰原因 ≤16 字、不指路。
        「和音（加音程）」带括号，改名「和音…」（旧名「加音程」留在命令面板别名里） */
     const VOX_WHY='先选中旋律轨的音';
+    /* v70.8 T14 提示性临时记号（规格 §2.1.3；只在新形态 F.nxOn，?next=0 不出）：「提示记号」选中音三态（灰字＝当前值）、「自动提示」整曲开关 */
+    let asV=0, asN=false; try{ const c=!tab && sel.row==='vox' && curCol(); asN=!!(c && c.deg); asV=asN? c.accShow : 0; }catch(_){}
+    const acO=!!(song && song.accCour===1);
     h.push(F.mi({old:'#b-redo', label:'重做', key:'Ctrl+Y', ic:'act-redo'}),
       /* v68.7 收尾 TCH-7：名称自己说清对象（副标题删了以后「拆分 / 合并」看不出拆的是什么，「清单音」读成「清单·音」） */
       F.mi({old:'#eb-split', label:'拆分音符', ic:'ed-split'}),
       F.mi({old:'#eb-merge', label:'合并音符', ic:'ed-merge'}),
       F.mi({old:'#eb-clear', label:'清除此音', key:'Backspace', ic:'ed-clear'}),
       F.mi({a:'r2:addnote', label:'和音…', dis:tab, why:tab? VOX_WHY : '', ic:'<svg width="14" height="17" viewBox="0 0 14 17" aria-hidden="true"><ellipse cx="7" cy="4.6" rx="4.2" ry="3.1" fill="currentColor"/><ellipse cx="7" cy="12.4" rx="4.2" ry="3.1" fill="currentColor"/></svg>'}),
+      F.nxOn()? F.mi({a:'r2:accshow', label:'提示记号', dis:!asN, why:tab? VOX_WHY : !asN? '先选中音' : '', sc:asV===1? '印' : asV===2? '括号' : '', ic:smIcoSVG('accidentalNatural', 15)}) : '',
+      F.nxOn()? F.mi({a:'r2:acccour', label:'自动提示', checked:acO, sc:acO? '开' : ''}) : '',
       F.hr(),
       /* 「作用于」头只管下面两项整体移八度（N 连音 / 组合节奏 / 节奏型库作用于光标处，分在下一组）。
          v68.7 收尾 TCH-6：六线谱轨上这两项都用不了（锁 + 原因），不出「作用于 · 吉他1全曲」头（说能作用于、项又说不能，前后矛盾） */
@@ -31947,6 +32046,8 @@ FLOW.r2 = (function(){
         case 'r2:tupn': return showTupletMenu(r.left, r.bottom+4);   /* 与 [data-tupcustom]（ebHandler）同一调用 */
         case 'r2:combo': return showComboMenu(r.left, r.bottom);     /* 与 #eb-more 同一调用 */
         case 'r2:rhylib': return openRhyLib();                       /* 与 #eb-lib / #b-rhylib 同一调用 */
+        case 'r2:accshow': return accShowCycle();                    /* v70.8 T14 选中音的提示记号三态 */
+        case 'r2:acccour': return accCourToggle();                   /* v70.8 T14 整曲自动提示 */
       }
       console.warn('flow：未处理的动作 '+a);
     }
@@ -43304,6 +43405,7 @@ function realCreate(P, tpNote, ev){
   delete o.tuningKey; delete o.pen;
   const ns=NWB.build(P.stack, o);
   if(PQ_KIND.INTENTS.indexOf(P.scene)>=0) ns.intent=P.scene;   /* v70.0 P2a song.intent（规格 §3.2）：全部建谱路径都汇到这一处、两种外壳都写；NWB.build 本身保持纯结构 */
+  if(nwP2A()) ns.accCour=1;   /* v70.8 T14（规格 §1.2 / D-4、P-5）：只有新外壳新形态的新建写 accCour:1（提示性临时记号 R1）；旧外壳 / ?next=0 / 手机、预设、示例、转换、导入、NWB.build 直调都不写 */
   try{ pyqEvent('create_song', NWB.STACKS[P.stack].type); }catch(_){}   /* 原 create_song 口径不变（createSong 类型） */
   if(ev) try{ pyqEvent('create_stack', [P.scene||'', P.stack, ev.via||'', ev.from||'', ev.first? 1 : 0].join(':')); }catch(_){}
   const d0=curDocI;   /* v68.7 S1：新窗口里出结果——提示条「撤销」关掉它回到这个窗口（toastSay act:'close'） */
@@ -45162,6 +45264,16 @@ function exportMusicXML(s){
     const alter = ((K.tAlt||K.alt)[li]||0) + accSemi(acc);   // v42.9 含重升(+2)/重降(−2)；v64.9 实际升降按 tonic（标注式转调下调号未换，仍要写对音高）
     return `<pitch><step>${L[li]}</step>${alter? `<alter>${alter}</alter>`:''}<octave>${Math.floor(st/7)-1}</octave></pitch>`;
   };
+  /* v70.8 T14（规格 §2.1.6 / D-6、P-7，记谱字段组）：<accidental>——accShow 的音写 cautionary="yes"（2 再加 parentheses="yes"），acc:'n' 写不带属性的；
+     符号按实际音高（同 pitchXML 的 alter：-2…2 → flat-flat / flat / natural / sharp / double-sharp）；连音线续音（tie stop）不写。其余音照旧不写（逐字节同 v70.7）。
+     位置：<dot> 之后、<time-modification> 之前（XSD 顺序） */
+  const ACC_XML = {'-2':'flat-flat', '-1':'flat', 0:'natural', 1:'sharp', 2:'double-sharp'};
+  const accXML = (n, stop)=>{
+    const as=(n.accShow===1 || n.accShow===2)? n.accShow : 0;
+    if(stop || (!as && n.acc!=='n')) return '';
+    const st=K.step0-(K.c8||0)+(n.deg-1)+(n.oct||0)*7, li=((st%7)+7)%7, nm=ACC_XML[((K.tAlt||K.alt)[li]||0)+accSemi(n.acc)];
+    return nm? `<accidental${as? ' cautionary="yes"' : ''}${as===2? ' parentheses="yes"' : ''}>${nm}</accidental>` : '';
+  };
   const clefXML = nt => nt==='bass'? '<clef><sign>F</sign><line>4</line></clef>'
                     : nt==='alto'? '<clef><sign>C</sign><line>3</line></clef>'
                     : '<clef><sign>G</sign><line>2</line></clef>';
@@ -45526,14 +45638,14 @@ function exportMusicXML(s){
         if(LXP) for(let li=0; li<MAX_LYR; li++){ const t2=(col.lyrics||[])[li];   /* v69.8 A 音节 begin / middle / end、拖腔 extend start / stop */
           if(t2 && String(t2).trim()) lyr += `<lyric number="${li+1}"><syllabic>${LXP.sy(mi, ci, li)}</syllabic><text>${xesc(t2)}</text>${LXP.ex(mi, ci, li)? '<extend type="start"/>' : ''}</lyric>`;
           else if(LXP.stop(mi, ci, li)) lyr += `<lyric number="${li+1}"><extend type="stop"/></lyric>`; }
-        body += graceXML+`<note>${pitchXML(col.deg,col.acc,col.oct)}<duration>${dur}</duration>${ties}${vTag}${typ}${dot}${tmod}${staffTag}${notat}${lyr}</note>`; durSum+=dur;
+        body += graceXML+`<note>${pitchXML(col.deg,col.acc,col.oct)}<duration>${dur}</duration>${ties}${vTag}${typ}${dot}${accXML(col, tieStop)}${tmod}${staffTag}${notat}${lyr}</note>`; durSum+=dur;
         (col.adds||[]).forEach(a=>{ if(!a||!a.deg) return;
           /* v69.3 和音逐音连音线：本音 a.tie → start；上一列同音高的附加音带 tie（或上一列主音 col.tie 且同音高）→ stop。没有 a.tie 的旧谱逐字节不变 */
           const aK = (a.deg|0)+'|'+(a.acc||'')+'|'+(a.oct|0), aStop = addTieIn.has(aK), aStart = !!a.tie;
           const aT = `${aStop?'<tie type="stop"/>':''}${aStart?'<tie type="start"/>':''}`;
           const aN = `${aStop?'<tied type="stop"/>':''}${aStart?'<tied type="start"/>':''}`+(a.fing? `<technical><fingering>${xesc(a.fing)}</fingering></technical>` : '');
           const af = aN? `<notations>${aN}</notations>` : '';
-          body += `<note><chord/>${pitchXML(a.deg,a.acc,a.oct)}<duration>${dur}</duration>${aT}${vTag}${typ}${dot}${tmod}${staffTag}${af}</note>`;
+          body += `<note><chord/>${pitchXML(a.deg,a.acc,a.oct)}<duration>${dur}</duration>${aT}${vTag}${typ}${dot}${accXML(a, aStop)}${tmod}${staffTag}${af}</note>`;
         });
         addTieIn = new Set((col.adds||[]).filter(a=>a&&a.deg&&a.tie).map(a=>(a.deg|0)+'|'+(a.acc||'')+'|'+(a.oct|0)));
         body += wStopXML;
@@ -46716,13 +46828,21 @@ function importMusicXML(xmlStr){
     if(tab? (v==='normal' || /x/i.test(v)) : v==='normal'){ if(nh.getAttribute('filled')==='no') skO('notehead'); return; }
     skO(v==='x'? 'notehead-x' : v==='diamond'? 'notehead-diamond' : v==='slash'? 'notehead-slash' : 'notehead'); };
   const ledAcc = el=>{ const a=q(el,'accidental'); if(a && ['cautionary','editorial','parentheses','bracket'].some(k=>a.getAttribute(k)==='yes')) skO('accidental'); };
+  /* v70.8 T14＋JP1 导入半（规格 §2.1.2，记谱字段组）：旋律行主音 / 和音的源谱 <accidental> 记进导入局部的 WeakMap（键＝列 / 和音对象，值 {t 符号文字, p 括号 / 方括号, c cautionary / editorial}）——
+     不挂临时字段（导入中途抛错或提前返回时不会漏进存盘数据），导入结束随之释放。整首拼完后 accShowFix 据它写 acc:'n' 与 accShow；
+     这两类音不再经 ledAcc 计数（收下了）；倚音、休止、六线谱行照旧计 */
+  const accSrc = new WeakMap();
+  const accInfo = el=>{ const a=q(el,'accidental'); if(!a || a.getAttribute('print-object')==='no') return null;
+    const yes=k=>a.getAttribute(k)==='yes';
+    return {t:(a.textContent||'').trim(), p:(yes('parentheses') || yes('bracket'))? 1 : 0, c:(yes('cautionary') || yes('editorial'))? 1 : 0}; };
+  const accSwap = (x, y)=>{ const i1=accSrc.get(x), i2=accSrc.get(y); if(i2) accSrc.set(x, i2); else accSrc.delete(x); if(i1) accSrc.set(y, i1); else accSrc.delete(y); };
   /* 和音附加音上的记号：本列主音 <note> 上已有同名记号＝重复写法（MusicXML 常见），不算丢 */
   const ledDup = (mainEl, path)=>!!(mainEl && mainEl.querySelector(':scope > notations > '+path));
   let ledArpCol=null;   // 琶音按列计（主音或任一附加音带 <arpeggiate> / <non-arpeggiate>，一列计 1）
   const ARTIC_PRI=['staccatissimo','staccato','tenuto','accent','strong-accent'], ORN_PRI=['trill-mark','inverted-mordent','mordent','turn'];
   /* 旋律行的音：kind＝'main'（有音高的主音）/ 'rest' / 'chord'（和音附加音，mainEl＝本列主音）/ 'grace'；col＝落到的列（琶音按列计） */
   const ledVox = (el, kind, mainEl, col)=>{
-    ledKids(el, MXL_LED.vox.note); ledHead(el, false); ledAcc(el);
+    ledKids(el, MXL_LED.vox.note); ledHead(el, false); if(kind!=='main' && kind!=='chord') ledAcc(el);   /* v70.8 主音 / 和音的 <accidental> 由 accShowFix 收下 */
     /* 歌词只从有音高的主音读：休止、和音附加音、倚音上带字的 <lyric> 计数 */
     if(kind!=='main') [...el.querySelectorAll(':scope > lyric')].forEach(ly=>{ if([...ly.querySelectorAll(':scope > text')].some(t=>t.textContent.trim())) skO('lyric'); });
     const nt=q(el,'notations'); if(!nt) return;
@@ -47558,8 +47678,10 @@ function importMusicXML(xmlStr){
           if([...el.querySelectorAll(':scope > tie, :scope > notations > tied')].some(t2=>t2.getAttribute('type')==='start')) noteObj.tie=true;
           /* v69.3 连音线换角色：上一列主音（真连音线）连到本列和弦里的同音高附加音、而本列主音是别的音 → 本列主音与该附加音对调（音高 / 指法换，歌词留在列上），
              让连音链落在主音上（谱面弧线、播放延音、导出 tie 都按主音链走）；本列原主音自己的连音起点随音走到附加音 */
+          { const ai=accInfo(el); if(ai) accSrc.set(noteObj, ai); }   /* v70.8 源谱临时记号（随音高走：下面对调时一起换） */
           if(prevColRef && prevColRef.deg && tieX.has(prevColRef) && pSame(prevColRef, noteObj) && !pSame(last, noteObj) && last===lastColRef
              && [...el.querySelectorAll(':scope > tie, :scope > notations > tied')].some(t2=>t2.getAttribute('type')==='stop')){
+            accSwap(last, noteObj);
             const mainReal = tieX.has(last), mainSlur = !!last.tie && !mainReal, addStart = !!noteObj.tie;
             const sw = {deg:last.deg, acc:last.acc, oct:last.oct, fing:last.fing};
             last.deg=noteObj.deg; last.acc=noteObj.acc; last.oct=noteObj.oct; if(noteObj.fing) last.fing=noteObj.fing; else delete last.fing;
@@ -47603,12 +47725,14 @@ function importMusicXML(xmlStr){
            && [...el.querySelectorAll(':scope > tie, :scope > notations > tied')].some(t2=>t2.getAttribute('type')==='stop')){
           const pa=(lastColRef.adds||[]).find(a=>a && a.tie && pSame(a, col));
           if(pa){ const sw={deg:lastColRef.deg, acc:lastColRef.acc, oct:lastColRef.oct, fing:lastColRef.fing}, prevSlur=!!lastColRef.tie;
+            accSwap(lastColRef, pa);   /* v70.8 源谱临时记号随音高对调 */
             lastColRef.deg=pa.deg; lastColRef.acc=pa.acc; lastColRef.oct=pa.oct; if(pa.fing) lastColRef.fing=pa.fing; else delete lastColRef.fing;
             pa.deg=sw.deg; pa.acc=sw.acc; pa.oct=sw.oct; if(sw.fing) pa.fing=sw.fing; else delete pa.fing; delete pa.tie;
             if(prevSlur) delete pa.tie;   /* 上一列原是圆滑线（非真连音）：列级 tie 仍在，换上来的主音即连音起点 */
             lastColRef.tie=true; tieX.add(lastColRef); }
         }
         gapFill(tFill, tStart); tFill=tcur;   /* v70.3 B1；v70.5 B 组 空拍补 hid */
+        { const ai=accInfo(el); if(ai) accSrc.set(col, ai); }   /* v70.8 源谱临时记号（accShowFix） */
         noteIn(readSigns(col), tStart); lastEnd = tcur; ledVox(el, 'main', null, col); ledMainEl=el;   /* v70.3 B1 台账 */
       });
       if(!VK.pair && cols.length && tcur-tFill>=div/16-1e-6) skO('空拍');   /* v70.3 B1 第一声部没写满（末尾 forward）；v70.5 B 组 生效层对的小节末由下方按谱表补齐 */
@@ -47873,6 +47997,76 @@ function importMusicXML(xmlStr){
     if(ownSw){ const mf=root.querySelector('identification > miscellaneous > miscellaneous-field[name="pyq-rownames"]'); if(mf && (mf.textContent||'').trim()==='1') out.rowNames=1; }
     else if(!sps.some(sp=>sp && sp.querySelector(':scope > part-name[print-object="no"]')) && rowNamesOn(PQ_KIND.collapseLayers(Object.assign({}, out, {rowNames:1})))) out.rowNames=1;   /* v70.5 B 组 按物理谱表判（单件乐器带层不开声部名） */
     if(pvn) pvn.forEach((x, i)=>{ if(isLay(i) && Array.isArray(x) && typeof x[1]==='string' && x[1].trim()){ out.voxShort=out.voxShort||voxParts.map(()=>null); out.voxShort[i]=x[1].slice(0, 40); } }); }
+  /* v70.8 T14＋JP1 导入半（规格 §2.1.2 / D-5，记谱字段组）：整首拼完（含层归属、migrate）后据 accSrc 写——
+     ① acc:'n'：源谱显式 natural 落在调内音（spellOf 差值 0，acc 为 ''）；连音线续音（上一列同音高、带 tie）随起点写 'n'（各处判续音逐字比 acc），续音本身不按源谱改；
+     ② accShow（1＝印、2＝印括号）：五线谱声部用同一引擎（staffColPlan / 层对 vlPairPlan0，accCour 关；层对按同谱表叠放算，与外壳无关）重算，按「记号＋是否带括号」比——
+        源谱印了、引擎没印或只差括号的写（源带括号＝2）；源谱标了 cautionary / editorial 的一律写；自家导出（ownSw：只给 accShow 写 cautionary，'n' 写不带属性的 natural）只认 cautionary，
+        往返逐项相等；简谱声部（自家导出的 jp 组）只认 cautionary / 括号；续音不写（引擎在续音上不印）。返回 {n 'n' 处数, show accShow 处数} */
+  const accShowFix = sg=>{
+    const R={n:0, show:0}, cont=new WeakSet(), nv=(sg.voxVoices||[]).length;
+    const nts = c=> (c && c.deg)? [c].concat((c.adds||[]).filter(a=>a && a.deg)) : [];
+    for(let vi=0; vi<nv; vi++){ let prev=[];
+      (sg.measures||[]).forEach(m=>(((m.voxes||[])[vi])||[]).forEach(c=>{ const cur=nts(c);
+        cur.forEach(n=>{ const f=prev.find(x=> x.tie && x.deg===n.deg && (x.oct||0)===(n.oct||0) && accNrm(x.acc)===accNrm(n.acc));
+          if(f){ cont.add(n); if(f.acc==='n' && !n.acc) n.acc='n'; return; }
+          const i=accSrc.get(n); if(i && i.t==='natural' && !n.acc){ n.acc='n'; R.n++; } });
+        prev=cur; }));
+    }
+    const L=PQ_KIND.voxLayerOk(sg), d=Array.isArray(sg.voxDual)? sg.voxDual : null;
+    const layOf = i=> !!(L && L[i]===1 && !(d && (d[i-1] || d[i])));
+    const put = (n, i)=>{ n.accShow = i.p? 2 : 1; R.show++; };
+    /* 第 vi 行按行判记谱法（行空间：层与宿主同记谱法才叠放，D-2）；staff＝五线谱行，pair＝下一行是它的层（两行合成一张谱表一起算） */
+    const rowOf = vi=>{ const staff=isStaffNota((sg.voxNotations||[])[vi]); return {staff, pair:staff && layOf(vi+1)}; };
+    /* 一张谱表一个小节里记了源谱临时记号的音（层随宿主）：dbg＝调试核对时也收续音（只计数） */
+    const todoOf = (vi, pair, m, dbg, D)=>{ const todo=[];
+      (pair? [vi, vi+1] : [vi]).forEach((v, w)=>(((m.voxes||[])[v])||[]).forEach((c, ci)=>nts(c).forEach((n, k)=>{ const i=accSrc.get(n); if(!i) return;
+        if(dbg){ D.src++; if(cont.has(n)){ D.cont++; return; } } else if(cont.has(n)) return;
+        todo.push({w, ci, n, k, i, c, v}); })));
+      return todo; };
+    const planOf = (vi, mi, pair)=>{ const P=pair? vlPairPlan0(mi, vi) : staffColPlan(mi, vi); return P? (pair? [P.a, P.b] : [P]) : null; };
+    /* 引擎在这个音上印的（计划项 {sym, st, paren?}｜undefined）；与宿主共用的符头＝宿主印的 */
+    const shownOf = (x, PL, K)=>{
+      const st=x.k===0? staffStep(x.c, K) : K.step0+(x.n.deg-1)+(x.n.oct||0)*7+ottStep(x.c), pl=PL[x.w][x.ci];
+      let e=pl && (pl.accs||[]).find(a=>a.st===st);
+      if(!e && x.w===1 && pl && pl.share!=null && pl.ns && pl.ns[pl.share] && pl.ns[pl.share].st===st && pl.pr!=null){ const ph=PL[0][pl.pr]; e=ph && (ph.accs||[]).find(a=>a.st===st); }
+      return e; };
+    const t0=song, r0=RMEMO; song=sg; RMEMO=null;
+    try{
+      for(let vi=0; vi<nv; vi++){
+        if(layOf(vi)) continue;   /* 层随宿主一起算 */
+        const {staff, pair}=rowOf(vi);
+        (sg.measures||[]).forEach((m, mi)=>{
+          const todo=todoOf(vi, pair, m);
+          if(!todo.length) return;
+          if(!staff || ownSw){ todo.forEach(x=>{ if(x.i.c || (!staff && x.i.p)) put(x.n, x.i); }); return; }
+          const PL=planOf(vi, mi, pair), K=staffKeyInfoV(mi, vi);
+          todo.forEach(x=>{
+            if(x.i.c || !PL){ put(x.n, x.i); return; }
+            const e=shownOf(x, PL, K);
+            if(!e || (e.paren? 1 : 0)!==x.i.p) put(x.n, x.i);
+          });
+        });
+      }
+      /* 测试钩子（tests/tv_mxlsrc，window.__pyqAccDbg）：写完 accShow 后按引擎再核一遍——src＝收下的源谱临时记号（含续音）、cont＝其中的续音、
+         bad＝不是续音、引擎（accShow 生效）却没印或括号不符的音（简谱声部：提醒类要有 accShow；自家导出的不带属性 natural 落在 'n' 上算保留）。缺省不跑 */
+      if(window.__pyqAccDbg){ const D={src:0, cont:0, bad:[]};
+        for(let vi=0; vi<nv; vi++){
+          if(layOf(vi)) continue;
+          const {staff, pair}=rowOf(vi);
+          (sg.measures||[]).forEach((m, mi)=>{
+            const todo=todoOf(vi, pair, m, 1, D); if(!todo.length) return;
+            const PL=staff? planOf(vi, mi, pair) : null, K=staffKeyInfoV(mi, vi);
+            todo.forEach(x=>{ let ok;
+              if(!staff) ok=!!x.n.accShow || !(x.i.c || x.i.p);
+              else { const e=PL && shownOf(x, PL, K); ok=(!!e && (e.paren? 1 : 0)===x.i.p) || (ownSw && x.i.t==='natural' && !x.i.c && x.n.acc==='n'); }
+              if(!ok) D.bad.push(x.v+':'+(mi+1)+'.'+(x.ci+1)+(x.k? '+'+(x.k-1) : '')); });
+          });
+        }
+        R.dbg=D; }
+    } finally { song=t0; RMEMO=r0; }
+    return R;
+  };
+  const songM = migrate(out), accKept = accShowFix(songM);
   const software = (txt(root,'identification > encoding > software')||'').trim().slice(0,80);
   const tempoDefaulted = !doc.querySelector('metronome per-minute') && !tempoEl;
   /* v69.4 A11 / A4 导入报告：换实音的提示 + 有损映射计数（「从已有音乐」依据与导入提示条都读 r.warn） */
@@ -47882,7 +48076,8 @@ function importMusicXML(xmlStr){
     if(lossy.tfwd) ls.push('六线谱 forward 空拍 '+lossy.tfwd+' 处补成休止');   /* v70.4 */
     if(lossy.xstaff) ls.push('跨谱表的音 '+lossy.xstaff+' 个画在本声部谱表');   /* v70.5 B 组（R12） */
     if(ls.length) wl.push('近似导入：'+ls.join('、')); }
-  return Object.assign({song: migrate(out), skip, keyDefaulted, software, tempoDefaulted, meterDefaulted, meterFrom, lossy}, wl.length? {warn:wl.join('；')} : {});
+  return Object.assign({song: songM, skip, keyDefaulted, software, tempoDefaulted, meterDefaulted, meterFrom, lossy}, (accKept.n || accKept.show)? {accKept:{n:accKept.n, show:accKept.show}} : {}, accKept.dbg? {accDbg:accKept.dbg} : {},
+    wl.length? {warn:wl.join('；')} : {});   /* v70.8 accKept＝{n 'n' 处数, show accShow 处数}（有才带）；accDbg 只在测试钩子 window.__pyqAccDbg 下带 */
 }
 /* ===== MIDI 导入（P0-C）=====
    ① parseSMF：纯前端 SMF(format 0/1) 解析（运行状态/变长量/meta 速度·拍号·调号·轨名）；

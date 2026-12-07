@@ -84,7 +84,9 @@ Object.keys(PROBE).forEach(k => SRC.push({ name: 'probe ' + k, x: PROBE[k], prob
 
 /* ---------- 页面内的独立统计 ---------- */
 function censusFn(x) {
-  const im = importMusicXML(x); if (!im || im.error) return { err: (im && im.error) || '导入失败' };
+  /* v70.8 window.__pyqAccDbg：导入器按引擎再核一遍收下的源谱临时记号（im.accDbg，见下「保留·accidental」） */
+  let im; window.__pyqAccDbg = 1; try { im = importMusicXML(x); } finally { delete window.__pyqAccDbg; }
+  if (!im || im.error) return { err: (im && im.error) || '导入失败' };
   const d = new DOMParser().parseFromString(x, 'application/xml'), root = d.querySelector('score-partwise');
   const q = (el, s) => el.querySelector(':scope > ' + s), tx = (el, s) => { const n = el && q(el, s); return n ? n.textContent.trim() : null; };
   const half = c => { const t = c.getAttribute('type'); return t === 'stop' || t === 'continue' || t === 'discontinue'; };
@@ -106,7 +108,7 @@ function censusFn(x) {
   const KIND = ['major', 'minor', 'dominant', 'major-seventh', 'minor-seventh', 'dominant-ninth', 'suspended-fourth', 'suspended-second', 'diminished', 'diminished-seventh', 'half-diminished', 'augmented', 'augmented-seventh',
     'major-sixth', 'minor-sixth', 'major-ninth', 'minor-ninth', 'dominant-11th', 'minor-11th', 'dominant-13th', 'major-13th', 'minor-13th', 'power', 'major-minor', 'none', 'other'];
   const TYI = { whole: 1, half: 2, quarter: 4, eighth: 8, '16th': 16, '32nd': 32, '64th': 64 };
-  const P = { ferm: 0, breath: 0, trem: 0, trem2: 0, grace: 0, lyr: 0, fing: 0, afing: 0, gliss: 0, artic: {}, orn: {}, dash: 0 };
+  const P = { ferm: 0, breath: 0, trem: 0, trem2: 0, grace: 0, lyr: 0, fing: 0, afing: 0, gliss: 0, artic: {}, orn: {}, dash: 0, acc: 0 };
   let expNotes = 0, expVoices = 0, expLyr = 0;
   /* 拆谱表后的「虚拟声部」：每个 part × staff；六线谱＝该谱表首个谱号 TAB 或带 staff-tuning */
   const vparts = [];
@@ -130,7 +132,12 @@ function censusFn(x) {
     const NL = tab ? TNL : VN;
     [...el.children].forEach(c => { const tg = c.tagName, cls = 'note>' + tg + (tab ? '[六线谱]' : '');
       if (NL.indexOf(tg) < 0) { if (!half(c)) k(cls, 'rep', tg); return; }
-      if (tg === 'accidental') { if (['cautionary', 'editorial', 'parentheses', 'bracket'].some(a => c.getAttribute(a) === 'yes')) k(cls + '[提醒]', 'rep', 'accidental'); else k(cls, 'derive'); return; }
+      if (tg === 'accidental') { const caut = ['cautionary', 'editorial', 'parentheses', 'bracket'].some(a => c.getAttribute(a) === 'yes');
+        /* v70.8 有意迁移（规格 §2.1.2 / §4.3 tv_mxlsrc :133）：旋律行主音 / 和音的临时记号由「引擎重算」（提醒类「进报告」）改「保留」——导入写 acc:'n' / accShow，
+           核对「源谱印的 ⊆ 引擎印的 ∪ accShow」（P.acc＝独立数出的个数，与导入器收下的 im.accDbg.src 相等，且 im.accDbg.bad 为空，见下「保留·accidental」）；
+           print-object="no" 的不算印；倚音 / 休止 / 六线谱行照旧 */
+        if (!tab && (kind === 'main' || kind === 'chord')) { if (c.getAttribute('print-object') === 'no') { k(cls + '[不印]', 'derive'); return; } P.acc++; k(cls + (caut ? '[提醒]' : ''), 'keep'); return; }
+        if (caut) k(cls + '[提醒]', 'rep', 'accidental'); else k(cls, 'derive'); return; }
       if (tg === 'notehead') { const v = c.textContent.trim(), xh = tab && /x/i.test(v), ok = (v === 'normal' || xh) && c.getAttribute('parentheses') !== 'yes' && c.getAttribute('filled') !== 'no';
         /* v70.4 验收修③ 分名：括号符头 notehead-paren 优先；异形符头按值 notehead-x（旋律行）/ -diamond / -slash；其余（空心等）notehead */
         const nhK = c.getAttribute('parentheses') === 'yes' ? 'notehead-paren' : (v === 'normal' || xh) ? 'notehead' : ({ x: 'notehead-x', diamond: 'notehead-diamond', slash: 'notehead-slash' })[v] || 'notehead';
@@ -335,6 +342,9 @@ function censusFn(x) {
   [...new Set([...Object.keys(P.artic), ...Object.keys(got.artic)])].forEach(kk => cmp('保留·artic ' + kk, P.artic[kk] || 0, got.artic[kk] || 0));
   [...new Set([...Object.keys(P.orn), ...Object.keys(got.orn)])].forEach(kk => cmp('保留·orn ' + kk, P.orn[kk] || 0, got.orn[kk] || 0));
   if (P.dash < got.dash) cmp('保留·dashes', P.dash, got.dash);
+  /* v70.8 保留·accidental：导入器收下的源谱临时记号个数＝独立统计；不是续音的都由引擎（accShow 生效）印出、括号相符（im.accDbg.bad 逐音点名） */
+  { const D = im.accDbg || { src: 0, cont: 0, bad: [] }; got.acc = D.src; cmp('保留·accidental', P.acc, D.src);
+    if (D.bad.length) { silent += D.bad.length; why.push('临时记号没印 ' + D.bad.length + '（' + D.bad.slice(0, 4).join(' ') + '）'); } }
   return { C, EXP, OB, silent, over, why, skip: im.skip, txt: typeof skipText === 'function' ? skipText(im.skip) : '', P, got,
     cols: S.measures.map(m => [(m.voxes || []).map(r => (r || []).length), (m.tabs || []).map(r => (r || []).length)]),
     beats: S.measures.map(m => (m.tabs || []).concat(m.voxes || []).map(r => (r || []).reduce((a, c) => a + beatsOf(c, m.unit || S.unit), 0))),

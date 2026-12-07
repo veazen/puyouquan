@@ -28,7 +28,7 @@
       G3c 增一度错开、两个变音记号都在、♯ 在外侧
       G4  声部 2 线上音的附点 cy−符头 cy＝+3.75±0.5；有错开时两声部附点 x 对齐（|Δ|<0.5）在最右符头右侧
       G5  弧向：宿主连音线弧向上、层向下；连音数字在符干端外侧（宿主在符杠上方、层在符杠下方）
-      G6  临时记号按谱表进位：宿主 ♯F 后同小节层 F 印 ♮；层先 ♯F、宿主后 ♯F 不重标（方案验收原文；Gould 提示 ♯ 由审核② 核定）
+      G6  临时记号按谱表进位：宿主 ♯F 后同小节层 F 印 ♮；层先 ♯F、宿主后 ♯F 印括号提示 (♯)（v70.8 D-7 有意迁移，此前不重标）
       G7  合唱：层词排在宿主各段之后（单段第 2 行、两段第 3 行；同词只印一行）；声部名合并「女高 / 女低」
       G7b（v70.6 审核修 1）层名是默认「宿主名·2」（导入 F06）时只印宿主名「Women」、简称同理；女高 / 女低照旧合并（ed9f09a 上红）
       G12 叠放的五线谱行上 hid 列没有 rest 元素（FX.rests m2、F04 层的整小节 hid）
@@ -138,7 +138,7 @@ const GEO_DEF = () => { window.__geo = s => {
     items.push(o); });
   const sb = {}; svg.querySelectorAll('rect[data-row="vox"][data-staffb]').forEach(q => { const k = q.getAttribute('data-vi') + ':' + q.getAttribute('data-mi'); if (sb[k] == null) sb[k] = +q.getAttribute('data-staffb'); });
   const out = { items, sb, braces: svg.querySelectorAll('[data-g="brace"]').length, brackets: svg.querySelectorAll('[data-grp="bracket"]').length,
-    rown: [...svg.querySelectorAll('[data-rown]')].map(e => e.textContent), nat: SMUFL.accidentalNatural.d, sharp: SMUFL.accidentalSharp.d,
+    rown: [...svg.querySelectorAll('[data-rown]')].map(e => e.textContent), nat: SMUFL.accidentalNatural.d, sharp: SMUFL.accidentalSharp.d, parL: (SMUFL.accidentalParensLeft || {}).d || '', parR: (SMUFL.accidentalParensRight || {}).d || '',
     hw: { black: smw('noteheadBlack') * 7.5, half: smw('noteheadHalf') * 7.5, whole: smw('noteheadWhole') * 7.5 }, h: vb.height };
   host.remove(); return out; }; };
 /* 页内：六种环境的成品（#score、页数、SYS_GEO、打印切片、离屏 SVG）；mode＝'viewer' 观看页 / 'stand' 谱架 / 缺省编辑器。只用 v70.5 也有的函数（基线页同一套） */
@@ -398,11 +398,13 @@ const BASE_SONGS = async pg => { const im = await EV(pg, xs => xs.map(x => JSON.
         const tips = vi => [2, 3, 4].map(ci => of(Ar, 'stem', vi, 0, ci).find(o => o.ln)).filter(Boolean).map(o => o.ln[3]);
         const okT = !!tH && !!tL && tH.qy < tH.y1 && tL.qy > tL.y1, okN = tupY(0) < Math.min(...tips(0)) && tupY(1) - 6.5 > Math.max(...tips(1));
         T(okT && okN, 'G5 弧向：宿主连音线弧向上（弧顶 y 小于端点）、层向下；连音数字在符干端外侧（宿主在符杠上方、层在符杠下方）', J({ tH, tL, tup: [tupY(0), tupY(1)], tips: [tips(0), tips(1)] })); }
-      /* G6 临时记号按谱表进位 */
+      /* G6 临时记号按谱表进位。v70.8 有意迁移（规格 §2.2 / D-7，审核② 核定 Gould 提示）：层先 ♯F5、宿主后（起拍更晚）的 ♯F5 由「不重标」改印括号提示 (♯)
+         （Bravura accidentalParensLeft / Right 包住，左括号 · ♯ · 右括号从左到右；回滚常量 V708.g6，tv_v708mark G1 另核） */
       { const Ac = await geo(P.pg, EFX.accs), acc = (vi, mi, ci) => of(Ac, 'acc', vi, mi, ci).filter(o => o.d);
-        T(acc(0, 0, 0).some(o => o.d === Ac.sharp) && acc(1, 0, 1).some(o => o.d === Ac.nat) && acc(1, 1, 0).some(o => o.d === Ac.sharp) && acc(0, 1, 2).length === 0,
-          'G6 临时记号按谱表进位：宿主 ♯F5 后同小节层 F5 印 ♮；层先 ♯F5、宿主后 ♯F5 不重标（方案验收原文；Gould 提示性 ♯ 待审核② 核定）',
-          J({ m0h: acc(0, 0, 0).length, m0l: acc(1, 0, 1).map(o => o.d === Ac.nat), m1l: acc(1, 1, 0).length, m1h: acc(0, 1, 2).length })); }
+        const h12 = acc(0, 1, 2), ord = h12.slice().sort((a, b) => a.box[0] - b.box[0]).map(o => o.d === Ac.parL ? '(' : o.d === Ac.parR ? ')' : o.d === Ac.sharp ? '♯' : '?').join('');
+        T(acc(0, 0, 0).some(o => o.d === Ac.sharp) && acc(1, 0, 1).some(o => o.d === Ac.nat) && acc(1, 1, 0).some(o => o.d === Ac.sharp) && !!Ac.parL && ord === '(♯)',
+          'G6 临时记号按谱表进位：宿主 ♯F5 后同小节层 F5 印 ♮；层先 ♯F5、宿主后 ♯F5 印括号提示 (♯)（v70.8 D-7；此前不重标）',
+          J({ m0h: acc(0, 0, 0).length, m0l: acc(1, 0, 1).map(o => o.d === Ac.nat), m1l: acc(1, 1, 0).length, m1h: ord })); }
       /* G7 合唱 */
       { const C1 = await geo(P.pg, EFX.choir), C2 = await geo(P.pg, EFX.choir2), C3 = await geo(P.pg, EFX.choirSame);
         const ly = (G, vi, t) => G.items.filter(o => o.g === 'lyr' && o.vi === vi && o.t === t).map(o => o.y);

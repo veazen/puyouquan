@@ -7,9 +7,9 @@
     "B": "type==='brace'",
     "L": "voxVoices||[]).length"
   },
-  "N": 70,
+  "N": 71,
   "B": 30,
-  "L": 62,
+  "L": 63,
   "shared": {
     "N": 0,
     "B": 8,
@@ -48,6 +48,11 @@
         "fn": "vlLayClef",
         "anchor": "const X=vlCtx(); if(!X || !X.lay(vi) || !isStaffNota((song.voxNotations||[])[vi])) return null;",
         "why": "v70.6 集成：叠放的层行按宿主换谱号让位——先判这一行（层）是不是五线谱（按行判，层与宿主同记谱法才叠放，D-2），行空间；不是「一行＝一张谱表」"
+      },
+      {
+        "fn": "importMusicXML accShowFix rowOf",
+        "anchor": "const rowOf = vi=>{ const staff=isStaffNota((sg.voxNotations||[])[vi]); return {staff, pair:staff && layOf(vi+1)}; };",
+        "why": "v70.8 记谱字段组 T14 导入半：按行判记谱法（五线谱行跑引擎比源谱临时记号）；层由 PQ_KIND.voxLayerOk 认出后随宿主合成一张谱表一起算（pair），行空间，不是「一行＝一张谱表」"
       }
     ],
     "L": [
@@ -90,6 +95,11 @@
         "fn": "pgSqzSlack",
         "anchor": "const out = new Map(), nV = (song.voxVoices||[]).length; if(!nV) return out;",
         "why": "v70.7 B 组 PG_SQZ 行间留白：nV 是行数，用来定位最下面一条五线谱行；叠放的层由 vlCtx().lay 判定后归宿主——行空间，不是「一行＝一张谱表」"
+      },
+      {
+        "fn": "importMusicXML accShowFix",
+        "anchor": "const R={n:0, show:0}, cont=new WeakSet(), nv=(sg.voxVoices||[]).length;",
+        "why": "v70.8 记谱字段组 T14 导入半：逐行（行空间，含层行）扫源谱临时记号与连音线续音，层行在循环里归宿主（layOf）；不是「一行＝一张谱表」"
       }
     ]
   }
