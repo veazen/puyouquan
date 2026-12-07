@@ -32,27 +32,50 @@ curl -s -X POST -H 'Content-Type: application/json' -H 'Origin: https://evil.exa
 
 ### 1.2 手工：apex（puyouquan.com）整站 301 到 www
 
+> **线上已于 2026-12-07 完成**（下面的块就是线上那份；冒烟 `deploy/smoke.sh` 每次发版都会核对，仓库模板 `deploy/nginx-puyouquan.conf` 也已同步）。换服务器或证书重签后照此复做。
+
 `/etc/nginx/conf.d/pu8.conf` 由 certbot 管理，流水线不覆盖，需手工改一次：
 
 1. 备份：`cp -a /etc/nginx/conf.d/pu8.conf /root/pu8.conf.bak-$(date +%F)`
-2. 在 443 段里，把 `server_name puyouquan.com www.puyouquan.com _;` 的 server 块中的 `puyouquan.com` 去掉（保留 `www.puyouquan.com` 与 `_`），再新增一个只管 apex 的 server 块（证书路径照抄原块里 certbot 写的两行）：
+2. 在 443 段里，把 `server_name puyouquan.com www.puyouquan.com _;` 的 server 块中的 `puyouquan.com` 去掉（保留 `www.puyouquan.com` 与 `_`），再紧接着新增一个只管 apex 的 server 块（证书四行照抄原块里 certbot 写的）：
 
    ```nginx
    server {
-       listen 443 ssl;
-       listen [::]:443 ssl;
+       include snippets/pyq-api.conf;
        server_name puyouquan.com;
-       ssl_certificate     /etc/letsencrypt/live/<原块里的目录>/fullchain.pem;   # 照抄原块
-       ssl_certificate_key /etc/letsencrypt/live/<原块里的目录>/privkey.pem;     # 照抄原块
+       location /.well-known/acme-challenge/ {
+           root /var/www/puyouquan/site;   # 证书续期验证不跳转
+       }
+       location / {
+           return 301 https://www.puyouquan.com$request_uri;
+       }
+       access_log /var/log/nginx/pu8.access.log;
+       error_log  /var/log/nginx/pu8.error.log;
+       listen [::]:443 ssl;
+       listen 443 ssl;
+       ssl_certificate /etc/letsencrypt/live/puyouquan.com/fullchain.pem;       # 照抄原块
+       ssl_certificate_key /etc/letsencrypt/live/puyouquan.com/privkey.pem;     # 照抄原块
        include /etc/letsencrypt/options-ssl-nginx.conf;                          # 原块有就照抄
-       location /.well-known/acme-challenge/ { root /var/www/puyouquan/site; }   # 证书续期验证不跳转
-       location / { return 301 https://www.puyouquan.com$request_uri; }
+       ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;                            # 原块有就照抄
    }
    ```
 
+   两处容易漏、`nginx -t` 又查不出来的：
+   - **第一行 `include snippets/pyq-api.conf;` 不能少。**接口反代、后台收口和全站安全头（含 HSTS）都在这个片段里。漏了它，跳转照常，但 apex 上的 `/api/` 也会被 301 到 www：旧客户端和已经发出去的链接里的写请求会坏，跳转响应也不带 HSTS。
+   - **新块的 `listen [::]:443 ssl;` 不要带 `ipv6only=on`。**同一地址端口上这个参数只能写一次，原 www 块已经写了；重复写 `nginx -t` 会报 duplicate listen options。
+
    80 端口那段若是 certbot 生成的 `if ($host = puyouquan.com) { return 301 https://$host$request_uri; }`，保持不动（它先跳到 https 的 apex，再由上面这块跳到 www）。
 3. `nginx -t`，通过后 `systemctl reload nginx`。
-4. 核对：`curl -sI https://puyouquan.com/kecheng.html | head -3` 期望 `301` 且 `location: https://www.puyouquan.com/kecheng.html`；`certbot renew --dry-run` 通过。
+4. 核对（任意机器）：
+
+   ```bash
+   curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' 'https://puyouquan.com/kecheng.html?a=1'  # 期望 301 https://www.puyouquan.com/kecheng.html?a=1
+   curl -s https://puyouquan.com/api/health                                                       # 期望直接返回 {"ok":true…}，不跳转
+   curl -s -o /dev/null -w '%{http_code}\n' https://puyouquan.com/api/admin/overview              # 期望 404
+   curl -sI https://puyouquan.com/ | grep -i -E 'strict-transport|x-frame-options'                 # 跳转响应也带这两个头
+   curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' http://puyouquan.com/x                # 期望 301 https://puyouquan.com/x（再由上面那块跳 www）
+   sudo certbot renew --dry-run                                                                   # 期望 all simulated renewals succeeded
+   ```
 5. 出问题立即还原：`cp -a /root/pu8.conf.bak-<日期> /etc/nginx/conf.d/pu8.conf && nginx -t && systemctl reload nginx`。
 
 默认站 `_`（备案前 IP 直访）保持原样。

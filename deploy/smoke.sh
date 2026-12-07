@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 部署冒烟验收（HTTPS）：按三个虚拟主机断言页面可达且含标记内容，并校验 http→https 跳转。
+# 部署冒烟验收（HTTPS）：按三个虚拟主机断言页面可达且含标记内容，裸域断言 301 到 www，并校验 http→https 跳转。
 # 用法：bash deploy/smoke.sh <host或IP>
 # 用 curl --connect-to 把各子域名的连接指向 <host或IP>：不依赖 DNS，SNI 与证书按域名正确校验。
 set -euo pipefail
@@ -21,10 +21,24 @@ redir(){ # redir 虚拟主机：断言 80 端口跳转到 https
     *) echo "❌ $vhost http 未跳转 https（返回 $code）"; fail=1;;
   esac
 }
-chk puyouquan.com       /           "谱友圈"                "官网首页（主域名）"
-chk puyouquan.com       /           "粤ICP备2026100396号"   "官网备案号"
-chk puyouquan.com       /help.html  "使用手册\|快速上手"    "使用手册"
+# ── 裸域 puyouquan.com：整站 301 到 www（2026-12-07 起；pu8.conf 归 certbot 管、流水线不覆盖，改法见 docs/runbook-admin-p0.md §1.2）──
+# 不跟随跳转——要验的就是这一跳本身：路径与查询串原样带到 www；/api/ 不跳（旧客户端、已散发链接里的接口照常直连，跳了写请求会坏）。
+# 此前这里用 chk（-L 跟随）抓裸域正文，跳转后靠 DNS 落到 www 照样全绿，验不出裸域本身是否正确。
+apex301(){ # apex301 路径：断言 https://puyouquan.com<路径> 返回 301 且 Location 恰为 www 同路径
+  local path=$1 out code loc
+  out=$(curl -s -o /dev/null --max-time 20 -w '%{http_code} %{redirect_url}' --connect-to "puyouquan.com:443:$H:443" "https://puyouquan.com$path" 2>/dev/null || true)
+  code=${out%% *}; loc=${out#"$code"}; loc=${loc# }
+  if [ "$code" = 301 ] && [ "$loc" = "https://www.puyouquan.com$path" ]; then echo "✅ 裸域 $path → www（301）"
+  else echo "❌ 裸域 $path 未按约定 301 到 www（返回 ${code:-无响应} ${loc:-无 Location}）"; fail=1; fi
+}
+apex301 /
+apex301 '/help.html?from=smoke&x=1'
+ABODY=$(curl -sS --max-time 20 --connect-to "puyouquan.com:443:$H:443" "https://puyouquan.com/api/health" 2>/dev/null || true)
+if grep -q '"ok":true' <<< "$ABODY"; then echo "✅ 裸域接口不跳转（/api/health 直接 200）"
+else echo "❌ 裸域 /api/health 没有直接返回（被跳到 www 或不可达）"; fail=1; fi
 chk www.puyouquan.com   /           "谱友圈"                "官网首页（www）"
+chk www.puyouquan.com   /           "粤ICP备2026100396号"   "官网备案号"
+chk www.puyouquan.com   /help.html  "使用手册\|快速上手"    "使用手册"
 # ── zhipu 编辑器大页：单次抓取、多项断言 ──
 # 页面已 2.3MB，境外 runner 到服务器带宽 ~100KB/s，整页一次要 ~20s——此前三处各自
 # 全量重拉（可达/备案号/版本），第二次起贴着 20s 超时线反复边缘失败（run #112 两跑同点红）。
@@ -43,7 +57,7 @@ chk puku.puyouquan.com  /           "谱库"                  "谱库首页（pu
 # v58.5 观看页驻 puku 域：kanpu.html=编辑器单文件副本（publish.sh 3b 落位）。
 # 2.4MB 大文件不整页抓（境外 runner 20s 拉不完，zhipu 主页早有此教训）——HEAD 断言 200 且 ≥1MB。
 KLEN=$(curl -sI --max-time 15 --connect-to "puku.puyouquan.com:443:$H:443" "https://puku.puyouquan.com/kanpu.html" 2>/dev/null \
-      | tr -d '\r' | awk 'tolower($1)=="content-length:"{print $2}')
+      | tr -d '\r' | awk 'tolower($1)=="content-length:"{print $2}' || true)   # 连不上时置空照常往下验，不让 set -e 截断后续检查
 if [ "${KLEN:-0}" -ge 1000000 ] 2>/dev/null; then echo "✅ puku 观看页 kanpu.html（$((KLEN/1024))KB）"
 else echo "❌ puku 观看页 kanpu.html 缺失或残缺（content-length=${KLEN:-无}）"; fail=1; fi
 # 微信小程序业务域名校验文件（三域根均须可访问）：web-view 白名单靠它维持，
@@ -85,7 +99,7 @@ sf_chk(){ # sf_chk 库名 文件名
   local lib=$1 f=$2 len
   len=$(curl -sI --max-time 15 --connect-to "zhipu.puyouquan.com:443:$H:443" \
         "https://zhipu.puyouquan.com/sounds/$lib/${f}-mp3.js" 2>/dev/null \
-        | tr -d '\r' | awk 'tolower($1)=="content-length:"{print $2}')
+        | tr -d '\r' | awk 'tolower($1)=="content-length:"{print $2}' || true)
   if [ "${len:-0}" -ge 300000 ] 2>/dev/null; then echo "✅ 音色 $lib/$f（$((len/1024))KB）"
   else echo "❌ 音色 $lib/$f 缺失或残缺（content-length=${len:-无}）"; fail=1; fi
 }
@@ -94,18 +108,23 @@ for L in MusyngKite FluidR3_GM; do
 done
 
 redir puyouquan.com
+redir www.puyouquan.com
 redir zhipu.puyouquan.com
 redir puku.puyouquan.com
 # 安全响应头（v62.6 A1d 起硬校验）：zhipu 的 / 会内部跳到 location = /index.html，那里自带 Cache-Control 的 add_header，
 # 曾因 nginx「location 有 add_header 就不继承上层」而丢掉全部安全头；部署步骤已给它补 include，这里逐站钉住
-hdr(){ # hdr 虚拟主机 路径
+# 2026-12-07 起另钉 HSTS（期 0 起全站 max-age=15552000），并查裸域的 301 响应本身：裸域 server 块须 include snippets/pyq-api.conf
+# （安全头、/api/ 反代、后台收口都在里面），漏了它跳转照常、却没有 HSTS，接口也会被一并跳走。
+hdr(){ # hdr 虚拟主机 路径（不跟随跳转，看的是该地址自己的响应头）
   local vhost=$1 path=$2 h
   h=$(curl -sI --max-time 15 --connect-to "$vhost:443:$H:443" "https://$vhost$path" 2>/dev/null || true)
-  if grep -qi '^x-frame-options: *sameorigin' <<< "$h" && grep -qi '^x-content-type-options: *nosniff' <<< "$h"; then
-    echo "✅ $vhost$path 带安全响应头（X-Frame-Options / nosniff）"
-  else echo "❌ $vhost$path 缺安全响应头（X-Frame-Options 或 nosniff）"; fail=1; fi
+  if grep -qi '^x-frame-options: *sameorigin' <<< "$h" && grep -qi '^x-content-type-options: *nosniff' <<< "$h" \
+     && grep -qi '^strict-transport-security: *max-age=[1-9]' <<< "$h"; then
+    echo "✅ $vhost$path 带安全响应头（X-Frame-Options / nosniff / HSTS）"
+  else echo "❌ $vhost$path 缺安全响应头（X-Frame-Options、nosniff 或 HSTS）"; fail=1; fi
 }
 hdr zhipu.puyouquan.com /
 hdr www.puyouquan.com /
 hdr puku.puyouquan.com /kanpu.html
+hdr puyouquan.com /
 exit $fail
