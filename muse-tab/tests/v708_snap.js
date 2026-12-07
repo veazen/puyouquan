@@ -66,11 +66,14 @@ const save = (k, h) => {
 /* 放行：只在 same（同页异浏览器）时 */
 const exc = (sec, key) => DEC[sec] && DEC[sec].mode === 'same' && SS.excuseBy(NAME + ' ' + sec, key, DEC[sec].why);
 /* 通用：与旧提交基线现场比，不同时再认快照（--write-snap708 时记下当前值）。cur / base 为字符串（已是摘要也可）；flush() 在套件末尾写盘 */
-const PEND = {};
-const eqOrSnap = (sec, key, cur, base) => { if (cur === base) return true;
+const PEND = {}, TOUCH = new Set();
+const eqOrSnap = (sec, key, cur, base) => { TOUCH.add(sec); if (cur === base) return true;
   if (WRITE) { (PEND[sec] = PEND[sec] || {})[key] = H1(cur); return true; }
   const S = section(sec); return !!(S && S.h && (S.h[key] === H1(cur) || (S.h[key] != null && exc(sec, key)))); };
-const flush = () => { for (const k of Object.keys(PEND)) { save(k, Object.assign({}, OUT ? {} : ((loadAll()[k] || {}).h || {}), PEND[k])); delete PEND[k]; } };
+/* 现场重生子进程（OUT）：本段比过、每项都与旧提交基线相同时也写一份空表——父进程据此认「全同」，比较照常从严（与旧基线不同即红）。
+   此前什么都不写，父进程判「子进程没写出」：CI 字体下 tv_v705layer 的 12 项全与 c9882a4 相同（run 47775634931；本机 CI 字体＋PYQ_SNAP_BROWSER 复现）。本机 --write-snap708 不受影响 */
+const flush = () => { if (OUT) for (const k of TOUCH) if (!PEND[k]) PEND[k] = {};
+  for (const k of Object.keys(PEND)) { save(k, Object.assign({}, OUT ? {} : ((loadAll()[k] || {}).h || {}), PEND[k])); delete PEND[k]; } };
 /* 直接比 section(k).h 的套件用：snapEq(段, 键, 当前摘要, 快照摘要) */
 const snapEq = (sec, key, h, snapH) => h === snapH || (snapH != null && exc(sec, key));
 /* 「直接比原值、不经 snapEq」的套件（tv_v697col B4 / tv_pgbrk）放行用：same 时不同处也按同页认（逐项列出） */
