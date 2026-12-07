@@ -9,6 +9,8 @@
    D7  旧外壳（?shell=classic）与 ?next=0（审核修 accept F3）：异类覆盖 dyn 后 dynNorm、与 dyn2 同类时替换 dyn2（审核修 C1-M1）；没有 dyn2 的列与 v70.7 写法逐字节相同
    D8  审核修 engrave F1：第三方写法「f＋espressivo」「mp＋dolce」「mf＋rit.」紧跟下一拍力度（fixtures/v708/dyn_expr_next.musicxml，四分与八分）——五线谱与简谱行都
        没有力度行同行横向相叠（geom_census C26 / 简谱 J 段同口径 0 处）；越过的第二个文字改画到谱表上方（data-dyn2up，在谱表顶线以上），后面没有力度的照接排
+   D8b 审核修第 2 轮 F1R：下一拍不是力度字（fixtures/v708/dyn_expr_next_h.musicxml，八分，870 / 600 两种版宽）——文字渐变 cresc. / dim.（五线谱与简谱都改画上方）、
+       简谱行的范围 / 单音发夹（楔形起点算左缘）、同音还有第三个词进标注（简谱行与标注并成「dolce legato」一条，五线谱同族 anno 逐个让）：力度行文字 × 文字 / 发夹 / 标注 0 处
    L1  宿主第 1 拍 f、层第 2 拍 p：f 在上、p 在下；同起拍同值省略层的；宿主改力度、层沿用仍分置（fixtures/v708/dyn_l1.json）；V708.l1 置 0 回到规则 9
    接口：dynsOf(col, at)（力度先；dyn2To 用时校验）、dynPut(col, v, {to})、dynNorm / dynCat、dynGlyphSVG（字形归版面组 DYN_PRE）、vlDynSplit(宿主行)。 */
 const fs = require('fs'), path = require('path');
@@ -36,10 +38,10 @@ function midiNotes(bytes) {
   return out;
 }
 module.exports = {
-  seg: 'mark_dyn', owner: '记谱字段组', ids: ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'L1'], midiNotes,
+  seg: 'mark_dyn', owner: '记谱字段组', ids: ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D8b', 'L1'], midiNotes,
   run: async ctx => {
     const { T, want, open, EV, J, FXN, FX708 } = ctx;
-    if (!['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D8', 'L1'].some(want) && !want('D7')) return;
+    if (!['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D8', 'D8b', 'L1'].some(want) && !want('D7')) return;
     const rd = f => fs.readFileSync(f, 'utf8');
     const P = await open('x=1');
     /* 页内小工具：载入一份谱（新外壳）、离屏渲染、导入摘要 */
@@ -140,27 +142,51 @@ module.exports = {
       T(ok(rs[0], false) && ok(rs[1], true),
         'D7 旧外壳与 ?next=0：没有 dyn2 的列 dynApplyTo 写法与 v70.7 逐字节相同；异类照旧覆盖 dyn，与 dyn2 同类时替换 dyn2（A 案：f＋< 上点 p 只换 f、发夹与终点留着），覆盖后 dynNorm', J(rs));
     }
+    /* D8 / D8b 公用口径（审核修第 2 轮 F1R 放宽）：力度行文字（力度字 / 表情词 / 速度术语 / cresc. 文字）与力度行文字、发夹、标注两两相叠都算（五线谱 C26 / C07、简谱 J 段） */
+    const u8 = c => String(c).replace(/^[JT]\//, '').replace(/\/v$/, '');
+    const DT8 = c => ['dyn', 'expr', 'tempo', 'dtext'].includes(u8(c)), DX8 = c => DT8(c) || ['hairpin', 'anno'].includes(u8(c));
+    const over = R => Object.entries(R.cats).filter(([k]) => { const [a, b] = k.split('×'); return (DT8(a) && DX8(b)) || (DX8(a) && DT8(b)); }).map(([k, o]) => k + ' ' + o.n + '：' + o.ex.slice(0, 2).join(' ／ '));
+    const upOf = ss => EV(P.pg, ([L, w]) => L.map(x => { const sv = __off8(x, w), d = document.createElement('div'); d.innerHTML = '<svg>' + sv + '</svg>';
+      const ts = [...d.querySelectorAll('text[data-dyn2up]')].map(t => t.textContent + '@' + (+t.getAttribute('y')).toFixed(0));
+      const sb = [...d.querySelectorAll('rect[data-row="vox"][data-staffb]')].map(r => +r.getAttribute('data-staffb'));
+      return { ts, sb }; }), ss);
     if (want('D8')) {
       const GC = require(path.join(ctx.TESTS, 'geom_census.js'));
       const x = rd(path.join(FX708, 'dyn_expr_next.musicxml'));
       const s = await EV(P.pg, x => importMusicXML(x).song, x);
       const jp = JSON.parse(J(s)); delete jp.voxNotations;
-      const DL = c => ['dyn', 'expr', 'tempo', 'dtext'].includes(String(c).replace(/^[JT]\//, '').replace(/\/v$/, ''));
-      const over = R => Object.entries(R.cats).filter(([k]) => { const [a, b] = k.split('×'); return DL(a) && DL(b); }).map(([k, o]) => k + ' ' + o.n + '：' + o.ex.slice(0, 2).join(' ／ '));
       const R = await GC.census(P.pg, [{ name: 'D8·五线谱', song: s }], { pageW: 870, presets: false });
       const RJ = await GC.census(P.pg, [{ name: 'D8·简谱', song: jp }], { pageW: 870, presets: false, jp: true });
       const G = GC.groupCounts(R);
       /* 改画到上方的是哪几个、是否在谱表顶线以上（staff：data-staffb 是底线，顶线＝底线 −4 线距）；简谱行在数字上方 */
-      const up = await EV(P.pg, ([s, jp]) => [s, jp].map(x => { const sv = __off8(x), d = document.createElement('div'); d.innerHTML = '<svg>' + sv + '</svg>';
-        const ts = [...d.querySelectorAll('text[data-dyn2up]')].map(t => t.textContent + '@' + (+t.getAttribute('y')).toFixed(0));
-        const sb = [...d.querySelectorAll('rect[data-row="vox"][data-staffb]')].map(r => +r.getAttribute('data-staffb'));
-        return { ts, sb }; }), [s, jp]);
+      const up = await upOf([[s, jp], 870]);
       const st = up && up[0], jv = up && up[1];
       const stOk = st && J(st.ts.map(t => t.split('@')[0])) === J(['espressivo', 'dolce', 'espress.', 'dolce', 'rit.']) && st.sb.length && st.ts.every(t => +t.split('@')[1] < Math.min(...st.sb) - 4 * 7);
       const jpOk = jv && jv.ts.length >= 3 && jv.ts.every(t => /espress|dolce|rit/.test(t));
       T(!over(R).length && G.C26.n === 0 && !over(RJ).length && stOk && jpOk,
         'D8 力度行同行不横向相叠（五线谱 C26 与简谱行同口径 0 处）：「f＋espressivo / mp＋dolce / mf＋rit.」后一拍有力度时文字改画到谱表上方，后面没有力度的（m3 p＋dolce）照接排',
         J({ st: over(R), jp: over(RJ), C26: G.C26.n, up }));
+    }
+    if (want('D8b')) {
+      const GC = require(path.join(ctx.TESTS, 'geom_census.js'));
+      const x = rd(path.join(FX708, 'dyn_expr_next_h.musicxml'));
+      const s = await EV(P.pg, x => importMusicXML(x).song, x);
+      const jp = JSON.parse(J(s)); delete jp.voxNotations;
+      const res = [];
+      for (const W of [870, 600]) {
+        const R = await GC.census(P.pg, [{ name: 'D8b·五线谱·' + W, song: s }], { pageW: W, presets: false });
+        const RJ = await GC.census(P.pg, [{ name: 'D8b·简谱·' + W, song: jp }], { pageW: W, presets: false, jp: true });
+        const up = await upOf([[s, jp], W]);
+        res.push({ W, st: over(R), C26: GC.groupCounts(R).C26.n, jp: over(RJ), up });
+      }
+      /* 870：简谱 m1–m6 的第二个词都上移（m4 与标注并成一条），m7 后面没有记号照接排；五线谱 m1（cresc.）/ m3（dim.）/ m4（下一拍 f）上移且在谱表顶线以上、
+         m2 / m5 / m6 下一拍是发夹的照接排（avPlace 把发夹收在字后面）。600：只断言不相叠（换行位置随版宽） */
+      const a = res[0], stT = a.up && a.up[0], jpT = a.up && a.up[1];
+      const stOk = stT && J(stT.ts.map(t => t.split('@')[0])) === J(['espressivo', 'dolce', 'dolce']) && stT.sb.length && stT.ts.every(t => +t.split('@')[1] < Math.min(...stT.sb) - 4 * 7);
+      const jpOk = jpT && J(jpT.ts.map(t => t.split('@')[0])) === J(['espressivo', 'dolce', 'dolce', 'dolce legato', 'espress.', 'dolce']);
+      T(res.every(r => !r.st.length && r.C26 === 0 && !r.jp.length) && stOk && jpOk,
+        'D8b 下一拍是文字渐变 / 发夹 / 同音第三个词进标注：力度行文字 × 文字 / 发夹 / 标注 0 处（870、600，五线谱与简谱）；cresc. / dim. 前的第二个词改画上方，简谱行发夹起点算左缘、上移的词与同列标注并成一条，后面没有记号的照接排',
+        J(res));
     }
     if (want('L1')) {
       const pk = JSON.parse(rd(path.join(FX708, 'dyn_l1.json')));

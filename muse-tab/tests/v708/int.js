@@ -43,11 +43,16 @@ const allOffPage = f => {
   return t;
 };
 /* 页内（N3）：一首老谱的载入 JSON / MusicXML / MIDI / 播放调度；tieOff＝只把 V708.tieK 临时置 0 取 MusicXML / MIDI（TB4 例外核对）。
-   播放调度的记法同 tv_v698play 的 __play（四个发声函数全记录、时间相对起播原点、6 位） */
+   播放调度的记法同 tv_v698play 的 __play（四个发声函数全记录、时间相对起播原点、6 位）。
+   审核修第 2 轮 N3FLAKY：起播原点固定——原点 t＝ctx.currentTime＋0.15 每次不同，(t＋off)−t 的浮点误差（≈ulp(t)）会把恰在 6 位小数舍入边界上的值
+   （曲库阿特拉斯 30 个 0.0890625 一类的时值）舍到相邻两边：两页的 AudioContext 时刻不同就偶发不等（CPU 忙、页面跑得慢时更容易）。
+   调度期间临时把 ensureLiveCtx 换成同一个未开始渲染的 OfflineAudioContext（currentTime 恒 0；同 tv_chordfix 的替身写法），两页原点都是 0.15，
+   浮点误差逐位相同；离线上下文一次排完（不分窗，schedQ 为空）。读完还原 */
 const N3_HELP = () => {
   window.SF_PLAYWAIT = false;
   try { localStorage.setItem('musetab-humanize', 'off'); } catch (_) {}
-  window.__n3play = from => { const rec = []; const o = { p: window.playInst, c: window.chick, h: window.percHit, m: window.metroClick };
+  window.__n3play = from => { const rec = []; const o = { p: window.playInst, c: window.chick, h: window.percHit, m: window.metroClick, e: window.ensureLiveCtx };
+    try { const OFF = window.__n3ctx || (window.__n3ctx = new OfflineAudioContext(2, 128, 44100)); window.ensureLiveCtx = () => OFF; } catch (_) {}
     const R = x => Math.round(x * 1e6) / 1e6;
     window.playInst = (k, c, b2, f, w, ring, g, mute, opt) => rec.push(['p', b2, f, w, ring, g, !!mute, opt || null]);
     window.chick = (c, b2, w, g) => rec.push(['c', b2, 0, w, 0, g, false, null]);
@@ -60,7 +65,7 @@ const N3_HELP = () => {
         else if (ev.k === 'chick') rec.push(['c', a[1], 0, a[2], 0, a[3], false, null]);
         else if (ev.k === 'percHit') rec.push(['h', a[1], 0, a[2], 0, a[4], false, null]);
         else rec.push(['m', a[1], 0, a[2], 0, a[4] || 0, !!a[3], null]); }); }
-    finally { stopPlay(); window.playInst = o.p; window.chick = o.c; window.percHit = o.h; window.metroClick = o.m; }
+    finally { stopPlay(); window.playInst = o.p; window.chick = o.c; window.percHit = o.h; window.metroClick = o.m; window.ensureLiveCtx = o.e; }
     const name = b => { for (const k in tr) if (tr[k] === b) return k; return '?'; };
     const ro = x => { if (x == null) return null; const y = JSON.parse(JSON.stringify(x)); if (y.fx) { if (y.fx.end != null) y.fx.end -= t0; if (y.fx.glide && y.fx.glide.at != null) y.fx.glide.at -= t0; }
       return JSON.parse(JSON.stringify(y, (k, v) => typeof v === 'number' ? R(v) : v)); };
@@ -201,7 +206,10 @@ module.exports = {
             if (a.err || b.err) { bad.push(x.name + ' 出错 ' + (a.err || b.err)); continue; }
             ['json', 'xml', 'mid', 'play'].forEach(k => { if (a[k] === b[k]) nN[k]++; });
             if (a.json !== b.json || a.ld !== b.ld) bad.push(x.name + '·JSON');
-            if (a.play !== b.play) bad.push(x.name + '·播放');
+            if (a.play !== b.play) {   /* 审核修第 2 轮 N3FLAKY：红了列出前两条不同的事件（下标、被测页、v70.7 页），便于判断是不是舍入边界一类的偶发 */
+              let A = [], Bq = []; try { A = JSON.parse(a.play); Bq = JSON.parse(b.play); } catch (_) {}
+              const df = []; for (let i = 0; i < Math.max(A.length, Bq.length) && df.length < 2; i++) if (J(A[i]) !== J(Bq[i])) df.push([i, A[i] || null, Bq[i] || null]);
+              bad.push(x.name + '·播放（事件 ' + A.length + ' / ' + Bq.length + '）' + J(df)); }
             let xmlOk = a.xml === b.xml, midOk = a.mid === b.mid;
             const NAT = s => String(s).replace(/<accidental>[a-z-]+<\/accidental>/g, '');   /* 审核修 C1-m2：导出是单行、'n' 按实际音高写 sharp / flat / natural——去掉不带属性的 <accidental> */
             if (!xmlOk && a.hasN && NAT(a.xml) === NAT(b.xml)) { xmlOk = true; exN.push(x.name); }

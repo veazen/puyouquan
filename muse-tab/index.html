@@ -10012,15 +10012,20 @@ function artStackSVG(c, nx, yIn, below, SG){
   s += smg(go, nx-smw(go)*SG/2, below? farY-bo[1]*SG : farY-bo[3]*SG, SG);
   return tag(s);
 }
-/* 审核修 engrave F1：同一行（声部行 vi、同一系统 sIdx）本列之后第一个力度行文字（该列先画的那个：力度字 / 表情词 / 速度术语）的墨迹左缘——量法同 drawDyn
-   （字以该列音符 x 居中、基线 y；pos＝renderCore 预算的 voxPos）；发夹 / 渐变不算（avPlace 会把它收在文字后面）；本系统里没有＝Infinity。只读 */
-function dynNextL(vi, mi, ci, sIdx, pos, y){
+/* 审核修 engrave F1：同一行（声部行 vi、同一系统 sIdx）本列之后第一个力度行记号（该列先画的那个）的左缘——量法同 drawDyn（pos＝renderCore 预算的 voxPos）：
+   字（力度字 / 表情词 / 速度术语，**连同文字渐变 cresc. / dim. / decresc.**——审核修第 2 轮 F1R：avPlace 只把发夹 / 虚线收在字后面、不挪字）以该列音符 x 居中、基线 y，取墨迹左缘；
+   发夹 '<' '>'：hpL 假（走 avPlace 的行，会把它收在文字后面）跳过、接着往后找；hpL 真（简谱行 / 对照行的力度不走 avPlace）取楔形起点——范围发夹 x−2、单音发夹 x−w2（同 drawDyn）。
+   本系统里没有＝Infinity。只读 */
+function dynNextL(vi, mi, ci, sIdx, pos, y, hpL){
   const M=song.measures||[];
   for(let m2=mi, c2=ci+1, n=0; m2<M.length && n<512; n++){
     const cs=((M[m2]||{}).voxes||[])[vi]||[];
     if(c2>=cs.length){ m2++; c2=0; continue; }
     const q=pos[vi+':'+m2+':'+c2]; if(!q || q.sys!==sIdx) return Infinity;
-    const v=dynMain(cs[c2]); if(v && dynCat(v)!=='h') return dynInk(v, q.x, y).b[0];
+    const L=dynsOf(cs[c2]), v=L.length? L[0].v : '';
+    if(v && v!=='<' && v!=='>') return dynInk(v, q.x, y).b[0];
+    if(v && hpL){ const to=L[0].to, ec=to && ((M[to.mi]||{}).voxes||[])[vi];
+      return (to && pos[vi+':'+to.mi+':'+to.ci] && ec && ec[to.ci])? q.x-2 : q.x-Math.min(16, (q.w||0)*0.42); }
     c2++;
   }
   return Infinity;
@@ -10697,6 +10702,7 @@ function accNoteSym(S, n2, w, t, cont, icont){
 /* 审核修 accept F2（规格 §2.1.6 补）：引擎在五线谱上额外印的提示性临时记号——R1（song.accCour 的上一小节提示）与 G6（另一声部已印后的括号提示）——
    数据里没有 accShow 的那些，导出要写 <accidental cautionary="yes">（括号形式再加 parentheses="yes"），否则第三方软件看不到、自家再导入也丢（导入只认源谱写了的）。
    同一引擎算两遍（staffColPlan / 层对 vlPairPlan0，同 accShowFix 的取法）：照谱算一遍；去掉 accCour、关掉 V708.g6 再算一遍——前者印了而后者没印（或前者多了括号）的就是。
+   简谱行（审核修第 2 轮 F2JP）走简谱引擎 jpAccPlanAt 的 R1（见 jpOf）。
    返回 WeakMap(音对象 → 1 带括号 / 0 不带)。没有 accCour、也没有生效层对的谱不算（老谱零开销、导出逐字节同 v70.7）。调用方（exportMusicXML）已把全局 song 指到 s；
    两遍都关 RMEMO（免得读到另一遍的缓存），算完还原 song / RMEMO / V708.g6 */
 function accCourOf(s){
@@ -10707,9 +10713,18 @@ function accCourOf(s){
   if(s.accCour!==1 && !g6) return out;
   const t0=song, r0=RMEMO, gs=V708.g6, s0=Object.assign({}, s); delete s0.accCour;
   const planOf = (vi, mi, pair)=>{ const P=pair? vlPairPlan0(mi, vi) : staffColPlan(mi, vi); return P? (pair? [P.a, P.b] : [P]) : null; };
+  /* 审核修第 2 轮 F2JP：简谱行（新外壳新建的简谱谱同样 accCour=1）按简谱引擎印的同一份 R1——jpAccPlanAt 开 / 关 R1 各算一遍，多出来的 ♮ 就是（简谱行没有 G6、R1 不带括号）；
+     导出按实际音高写 cautionary（G 调 F♯ 简谱印 ♮7、导出 sharp），自家再导入存成 accShow，切回简谱照印。V708.jpAcc＝0（简谱照数据印）时不算 */
+  const jpOf = vi=>{ (s.measures||[]).forEach((m, mi)=>{
+    if(!m) return;
+    RMEMO=null; song=s; const A=jpAccPlanAt(mi, vi, true), B=jpAccPlanAt(mi, vi, false), cols=((m.voxes||[])[vi])||[];
+    (A||[]).forEach((r, ci)=>{ const c=cols[ci]; if(!c) return;
+      (r||[]).forEach(e=>{ if(((B||[])[ci]||[]).some(f=>f.who===e.who)) return;
+        const n = e.who==='main'? c : (c.adds||[])[e.who];
+        if(n && n.deg && !(n.accShow===1 || n.accShow===2)) out.set(n, e.paren? 1 : 0); }); }); }); };
   try{
     for(let vi=0; vi<nv; vi++){
-      if(layOf(vi) || !isStaffNota((s.voxNotations||[])[vi])) continue;
+      if(layOf(vi) || !isStaffNota((s.voxNotations||[])[vi])){ if(!layOf(vi) && s.accCour===1) jpOf(vi); continue; }
       const pair=layOf(vi+1);
       if(!pair && s.accCour!==1) continue;   /* 单声部谱表没有 G6，只有 R1 */
       (s.measures||[]).forEach((m, mi)=>{
@@ -10955,32 +10970,47 @@ function jpPrevOf(mi, vi){
     if(Number.isFinite(d) && rel) out[(((d%7)+7)%7+1)+':'+Math.floor(d/7)] = rel; }
   return out;
 }
-/* 简谱声部（含五线谱声部的简谱对照行）第 mi 小节的进位计划：render 内按 RMEMO 记一次（measureLayout 与 renderCore 共用一份）；V708.jpAcc＝0 返回 null */
-function jpAccPlanAt(mi, vi){
+/* 简谱声部（含五线谱声部的简谱对照行）第 mi 小节的进位计划：render 内按 RMEMO 记一次（measureLayout 与 renderCore 共用一份）；V708.jpAcc＝0 返回 null。
+   cour（审核修第 2 轮 F2JP，导出算引擎提示用）：给了就按它开 / 关 R1、不读不写 RMEMO；缺省＝song.accCour（画谱照旧） */
+function jpAccPlanAt(mi, vi, cour){
   if(!V708.jpAcc || !song.measures[mi]) return null;
-  const mk = 'jpAP'+mi+':'+vi, h = RMEMO && RMEMO.get(mk); if(h && h.s===song) return h.v;
+  const mk = 'jpAP'+mi+':'+vi, h = cour==null && RMEMO && RMEMO.get(mk); if(h && h.s===song) return h.v;
   const cols = song.measures[mi].voxes[vi]||[], pcs = mi>0? (song.measures[mi-1].voxes[vi]||[]) : [], pc = pcs[pcs.length-1];
-  const tinSrc = (pc && pc.deg)? [pc].concat((pc.adds||[]).filter(a=>a && a.deg)) : [], cour = song.accCour===1;
-  const v = jpAccPlan(cols, {tin: n=> tinSrc.some(x=> x.tie && x.deg===n.deg && (x.oct||0)===(n.oct||0) && (x.acc||'')===(n.acc||'')), cour, prev: cour? jpPrevOf(mi, vi) : null});
-  if(RMEMO) RMEMO.set(mk, {s:song, v});
+  const tinSrc = (pc && pc.deg)? [pc].concat((pc.adds||[]).filter(a=>a && a.deg)) : [], cr = cour==null? song.accCour===1 : !!cour;
+  const v = jpAccPlan(cols, {tin: n=> tinSrc.some(x=> x.tie && x.deg===n.deg && (x.oct||0)===(n.oct||0) && (x.acc||'')===(n.acc||'')), cour:cr, prev: cr? jpPrevOf(mi, vi) : null});
+  if(RMEMO && cour==null) RMEMO.set(mk, {s:song, v});
   return v;
 }
 /* 计划里某一音（'main'｜附加音下标）那一项；计划为 null（V708.jpAcc＝0）时返回 undefined＝调用方走 v70.7 照数据印 */
 function jpAccPick(pl, ci, who){ if(!pl) return undefined; return (pl[ci]||[]).find(e=>e.who===who) || null; }
 /* 一个简谱变化音记号（与 jpHeadSVG / 和音原写法逐字节同一 <text>）；paren＝两侧加 SMuFL 临时记号括号 accidentalParensLeft / Right（U+E26A / E26B，同五线谱括号字形）。
    x＝记号中心、y＝基线、fs＝字号；括号按记号字面框竖向居中，外留 0.6px */
-function jpAccSymSVG(p, x, y, fs, sym, paren){
+function jpAccSymSVG(p, x, y, fs, sym, paren, rb){
   const pr = !!paren && !!SMUFL.accidentalParensLeft, k = fs*0.36;
-  /* 审核修 engrave F2 / accept F5：带括号时整组左移（0.6＋右括号宽），右括号右缘落在不带括号时记号的右缘——此前以记号为中心向两边展开，右括号伸进后面的数字约 2.3px */
-  if(pr) x = +(x-0.6-(SMUFL.accidentalParensRight.bb[2]-SMUFL.accidentalParensRight.bb[0])*k).toFixed(1);
+  /* 审核修 engrave F2 / accept F5：带括号时整组左移（0.6＋右括号宽），右括号右缘落在不带括号时记号的右缘——此前以记号为中心向两边展开，右括号伸进后面的数字约 2.3px。
+     审核修第 2 轮 F5NIT：rb＝后面数字的墨迹左缘 −1.2（jpDigInkL，调用处给）——右括号右缘还越过它（字墨向左伸的 4 此前只剩约 0.3px）就整组再左移到它；没越过的与此前逐字节同 */
+  if(pr){ const R0 = SMUFL.accidentalParensRight.bb, w0 = (R0[2]-R0[0])*k;
+    x = +(x-0.6-w0).toFixed(1);
+    if(rb!=null){ const ov = x+fs*(sym.length>1? 0.5 : 0.29)+0.6+w0-rb; if(ov>0) x = Math.floor((x-ov)*10+1e-6)/10; } }
   p.push(`<text x="${x}" y="${y}" font-size="${fs}" text-anchor="middle" fill="var(--ink)">${sym}</text>`);
   if(!pr) return;
   const hw = fs*(sym.length>1? 0.5 : 0.29), L = SMUFL.accidentalParensLeft.bb, R = SMUFL.accidentalParensRight.bb, yc = +(y-fs*0.33).toFixed(1);
   p.push(smg('accidentalParensLeft', +(x-hw-0.6-L[2]*k).toFixed(1), yc, k), smg('accidentalParensRight', +(x+hw+0.6-R[0]*k).toFixed(1), yc, k));
 }
+/* 审核修第 2 轮 F5NIT：简谱数字（var(--font-ui)，x＝中心、fs 字号、wt 字重）的墨迹左缘——canvas 按渲染字体、按实际字号量字墨（浏览器把字墨框向外取整到整像素，
+   与 A2j 的量法同一口径；按 100px 量再缩放会把 4 的左伸少算约 0.7px）。不是固定半宽：4 的字墨比别的数字向左多伸约 1px。缓存随 AV_TM（字体晚到时一起作废） */
+function jpDigInkL(t, x, fs, wt){
+  const fam = HD_FAM || (HD_FAM = hdFamNow()), T = AV_TM || (AV_TM = {}), k = 'jpdl|'+(wt||'400')+'|'+fs+'|'+fam+'|'+t;
+  let l = T[k];
+  if(l==null){ l = fs*0.32;
+    try{ const c = AV_CV || (AV_CV = document.createElement('canvas').getContext('2d')); c.font = (wt||'400')+' '+fs+'px '+fam; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+      const q = c.measureText(String(t)); if(q && q.width>0 && isFinite(q.actualBoundingBoxLeft)) l = q.actualBoundingBoxLeft; }catch(_){}
+    T[k] = l; }
+  return +x - l;
+}
 function jpHeadSVG(p, nx, y, deg, acc, pl){        // 变化音 + 数字（顺序同简谱声部：先变化音后数字）
   if(pl!==undefined){   /* v70.8 JP1：按 jpAccPlan 那一项印（null＝不印）；记号与位置同原写法 */
-    if(pl && pl.sym) jpAccSymSVG(p, nx-(pl.sym.length>1?13:9.9), y-2.5, pl.sym.length>1?12.3:14.5, pl.sym, pl.paren);
+    if(pl && pl.sym) jpAccSymSVG(p, nx-(pl.sym.length>1?13:9.9), y-2.5, pl.sym.length>1?12.3:14.5, pl.sym, pl.paren, pl.paren? jpDigInkL(deg, nx, 17, '500')-1.2 : null);
   }else if(acc){
     const asym = acc==='#'?'♯':acc==='b'?'♭':acc==='x'?'×':acc==='bb'?'♭♭':'♮';
     const adbl = asym.length>1;
@@ -15143,7 +15173,7 @@ function renderCore(){
         lay.xs.forEach((x, ci)=>{ tabPos[vi+':'+lm.mi+':'+ci] = {x:MARGIN+STAFF_HEAD_W+lm.x+x, sys:si2}; });
       });
       lm.L.voxes.forEach((lay, vi)=>{
-        lay.xs.forEach((x, ci)=>{ voxPos[vi+':'+lm.mi+':'+ci] = {x:MARGIN+STAFF_HEAD_W+lm.x+x, sys:si2}; });
+        lay.xs.forEach((x, ci)=>{ voxPos[vi+':'+lm.mi+':'+ci] = {x:MARGIN+STAFF_HEAD_W+lm.x+x, sys:si2, w:(lay.ws||[])[ci]||0}; });   /* w＝列宽（审核修 F1R：dynNextL 量单音发夹起点，同 drawDyn 的 cw） */
       });
     });
   });
@@ -17020,7 +17050,7 @@ function renderCore(){
                 const ay = yCur - (loN? 2.5+loN*3.8 : 0);   // 先给本音低八度点让位
                 p.push(`<text x="${nx}" y="${ay.toFixed(1)}" font-size="15" font-family="var(--font-ui)" text-anchor="middle" fill="var(--ink)">${a2.deg}</text>`);
                 const peA = jpAccPick(JAP, ci, ai);   /* v70.8 JP1：和音按同一张进位表（补 ♮ / accShow）；计划为 undefined＝照数据印 */
-                if(peA!==undefined){ if(peA) jpAccSymSVG(p, nx-(peA.sym.length>1?11.5:9.5), (ay-1.5).toFixed(1), peA.sym.length>1?10.5:12, peA.sym, peA.paren); }
+                if(peA!==undefined){ if(peA) jpAccSymSVG(p, nx-(peA.sym.length>1?11.5:9.5), (ay-1.5).toFixed(1), peA.sym.length>1?10.5:12, peA.sym, peA.paren, peA.paren? jpDigInkL(a2.deg, nx, 15, '400')-1.2 : null); }
                 else if(a2.acc){
                   const as2 = a2.acc==='#'?'♯':a2.acc==='b'?'♭':a2.acc==='x'?'×':a2.acc==='bb'?'♭♭':'♮';
                   p.push(`<text x="${nx-(as2.length>1?11.5:9.5)}" y="${(ay-1.5).toFixed(1)}" font-size="${as2.length>1?10.5:12}" text-anchor="middle" fill="var(--ink)">${as2}</text>`);
@@ -17215,6 +17245,7 @@ function renderCore(){
           GTv&&GTv('grace', lm.mi, ci);
           /* v58.0 标注（col.anno）：行上方居中斜体文字（固定/自由标注共用），纸底描边防压邻元素 */
           GQ=p.length;
+          const anJ = (col.anno && !RW)? GQ : -1;   /* 审核修第 2 轮 F1R：不走避让的行（简谱）这条标注在 p 里的下标——力度段上移的第二个记号并进它（见 upT） */
           if(col.anno){
             const anY = partAnnoY(col, vi, isStaff? staffT-16 : voxY-30, isStaff? staffT-16 : voxY-25-(col.oct>0? Math.min(3,col.oct)*4.2 : 0)-jpAddsH(col));
             const drawAnno = E=>E.put(sIdx, `<text x="${nx}" y="${(anY+E.dy(sIdx)).toFixed(1)}" font-size="10.5" font-style="italic" font-weight="600" text-anchor="middle" paint-order="stroke" stroke="var(--paper)" stroke-width="2.6" stroke-linejoin="round" fill="var(--ink)">${esc(col.anno)}</text>`);
@@ -17378,8 +17409,9 @@ function renderCore(){
             if(ei+1<dOrd.length) xNx = +((dI? dI.b[2] : tx)+0.3*SG).toFixed(1);
             /* 审核修 engrave F1：第二个记号是表情 / 速度文字（x / t 类）时，接排的墨迹右缘＋0.3 线距越过同一行下一列力度行文字的左缘（dynNextL）→ 改画到谱表上方
                标注的位置（v70.7 导入把这类文字放 anno，同族 anno 逐个让），不与下一列的力度相叠（第三方常见写法「p dolce」「f espress.」接着下一拍就有力度）。
-               不越过的照接排——曲库与快照样本 0 处越过，逐字节不变；列宽按内容撑开（measureLayout）留 v70.9 版面② */
-            const upT = ei>0 && !hp && !span && !!dI && /^[xt]$/.test(dynCat(dv)) && dI.b[2]+0.3*SG > dynNextL(vi, lm.mi, ci, sIdx, voxPos, dyY);
+               不越过的照接排——曲库与快照样本 0 处越过，逐字节不变；列宽按内容撑开（measureLayout）留 v70.9 版面②。
+               审核修第 2 轮 F1R：下一列先画的是文字渐变 cresc. / dim. 同样按字的墨迹左缘算；力度不走 avPlace 的行（简谱行、对照谱的简谱行）发夹不会被收短，楔形起点也算左缘（dynNextL 的 hpL） */
+            const upT = ei>0 && !hp && !span && !!dI && /^[xt]$/.test(dynCat(dv)) && dI.b[2]+0.3*SG > dynNextL(vi, lm.mi, ci, sIdx, voxPos, dyY, !(RW && (voc || !dual)));
             /* v69.7 刻版避让：E.dy(行)＝整谱画完后定的让位量（缺省 0：与原写法逐字节相同） */
             const drawDyn = E=>{
               const dyY1 = dyY+E.dy(sIdx);
@@ -17414,11 +17446,14 @@ function renderCore(){
               }
             };
             const dkT = hp? 'hairpin' : (dv==='cresc.'||dv==='dim.')? 'dtext' : /^(rit|accel|a tempo|rubato)/.test(dv)? 'tempo' : DYN_GAIN[dv]!=null? 'dyn' : 'expr';
-            if(upT){   /* 审核修 engrave F1：画到标注位置（以本列音符居中、字形同力度行文字），同族 anno 避让 */
+            if(upT){   /* 审核修 engrave F1：画到标注位置（以本列音符居中、字形同力度行文字），五线谱行（含对照谱，审核修第 2 轮 F1R）同族 anno 避让 */
+              /* 审核修第 2 轮 F1R：简谱行不走避让，标注与上移的字画在同一位置会叠印——同列有标注时并进那一条（字在前，同 v70.7 导入合成的「dolce legato」） */
+              if(anJ>=0){ const aT='>'+esc(col.anno)+'</text>';
+                if(String(p[anJ]).indexOf(aT)>=0){ p[anJ] = String(p[anJ]).replace('<text ', '<text data-dyn2up="1" ').replace(aT, ()=>'>'+esc(dv)+' '+esc(col.anno)+'</text>'); return; } }
               const anY2 = partAnnoY(col, vi, isStaff? staffT-16 : voxY-30, isStaff? staffT-16 : voxY-25-(col.oct>0? Math.min(3,col.oct)*4.2 : 0)-jpAddsH(col));
               const drawUp = E=>E.put(sIdx, dynGlyphSVG(dv, nx, +(anY2+E.dy(sIdx)).toFixed(1)).s.replace('<text ', '<text data-dyn2up="1" '));
               GQ=p.length;
-              if(RW && (voc || !dual)) avDefer(AV, p, {fam:'anno', vi, tag:[dkT, lm.mi, ci], draw:drawUp});
+              if(RW) avDefer(AV, p, {fam:'anno', vi, tag:[dkT, lm.mi, ci], draw:drawUp});
               else drawUp({put:(_, s2)=>p.push(s2), dy:()=>0});
               GTv&&GTv(dkT, lm.mi, ci);
               return;

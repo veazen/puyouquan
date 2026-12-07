@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- v70.8 审核修第 2 轮 F1R（tv_v708mark D8b）：第三方（MuseScore 写法）同一音上「力度＋表情文字」，下一拍不是力度字，而是
+     文字渐变 cresc. / dim.（带虚线）、发夹（范围 / 单音），或同一音上还有第三个词（进标注）。2/4 八分音符压力样本：
+     m1 f＋espressivo → 下一拍 cresc.…；m2 p＋dolce → 下一拍渐强发夹（到第 3 拍）；m3 mf＋dolce → 下一拍 dim.…；
+     m4 p＋dolce＋legato（legato 进标注）→ 下一拍 f；m5 f＋espress. → 下一拍渐强发夹（到第 3 拍）；m6 mp＋dolce → 下一拍单音渐强；
+     m7 p＋dolce（后面没有记号，照接排）。v70.8 导入后文字进 dyn2，接排在力度右侧：越过下一拍文字渐变 / 简谱行发夹起点的改画到上方，
+     简谱行上移的词与同列标注并成一条（v70.7 导入就是一条「dolce legato」）。 -->
+<score-partwise version="4.0">
+  <identification><encoding><software>MuseScore 4.2</software></encoding></identification>
+  <part-list><score-part id="P1"><part-name>Violin</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes><divisions>2</divisions><key><fifths>0</fifths></key><time><beats>2</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>
+      <direction placement="below"><direction-type><dynamics><f/></dynamics></direction-type></direction>
+      <direction placement="below"><direction-type><words font-style="italic">espressivo</words></direction-type></direction>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note>
+      <direction placement="below"><direction-type><words font-style="italic">cresc.</words></direction-type><direction-type><dashes type="start" number="1"/></direction-type></direction>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note>
+      <note><pitch><step>B</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><type>eighth</type></note>
+      <direction placement="below"><direction-type><dashes type="stop" number="1"/></direction-type></direction>
+    </measure>
+    <measure number="2">
+      <direction placement="below"><direction-type><dynamics><p/></dynamics></direction-type></direction>
+      <direction placement="below"><direction-type><words font-style="italic">dolce</words></direction-type></direction>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>1</duration><type>eighth</type></note>
+      <direction placement="below"><direction-type><wedge type="crescendo"/></direction-type></direction>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><type>eighth</type></note>
+      <note><pitch><step>B</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note>
+      <direction placement="below"><direction-type><wedge type="stop"/></direction-type></direction>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note>
+    </measure>
+    <measure number="3">
+      <direction placement="below"><direction-type><dynamics><mf/></dynamics></direction-type></direction>
+      <direction placement="below"><direction-type><words font-style="italic">dolce</words></direction-type></direction>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note>
+      <direction placement="below"><direction-type><words font-style="italic">dim.</words></direction-type><direction-type><dashes type="start" number="1"/></direction-type></direction>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note>
+      <note><pitch><step>B</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><type>eighth</type></note>
+      <direction placement="below"><direction-type><dashes type="stop" number="1"/></direction-type></direction>
+    </measure>
+    <measure number="4">
+      <direction placement="below"><direction-type><dynamics><p/></dynamics></direction-type></direction>
+      <direction placement="below"><direction-type><words font-style="italic">dolce</words></direction-type></direction>
+      <direction placement="below"><direction-type><words font-style="italic">legato</words></direction-type></direction>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><type>eighth</type></note>
+      <direction placement="below"><direction-type><dynamics><f/></dynamics></direction-type></direction>
+      <note><pitch><step>B</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note>
+    </measure>
+    <measure number="5">
+      <direction placement="below"><direction-type><dynamics><f/></dynamics></direction-type></direction>
+      <direction placement="below"><direction-type><words font-style="italic">espress.</words></direction-type></direction>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note>
+      <direction placement="below"><direction-type><wedge type="crescendo"/></direction-type></direction>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note>
+      <note><pitch><step>B</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note>
+      <direction placement="below"><direction-type><wedge type="stop"/></direction-type></direction>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><type>eighth</type></note>
+    </measure>
+    <measure number="6">
+      <direction placement="below"><direction-type><dynamics><mp/></dynamics></direction-type></direction>
+      <direction placement="below"><direction-type><words font-style="italic">dolce</words></direction-type></direction>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note>
+      <direction placement="below"><direction-type><wedge type="crescendo"/></direction-type></direction>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note>
+      <direction placement="below"><direction-type><wedge type="stop"/></direction-type></direction>
+      <note><pitch><step>B</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><type>eighth</type></note>
+    </measure>
+    <measure number="7">
+      <direction placement="below"><direction-type><dynamics><p/></dynamics></direction-type></direction>
+      <direction placement="below"><direction-type><words font-style="italic">dolce</words></direction-type></direction>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>4</duration><type>half</type></note>
+      <barline location="right"><bar-style>light-heavy</bar-style></barline>
+    </measure>
+  </part>
+</score-partwise>

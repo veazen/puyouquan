@@ -56,8 +56,8 @@
       },
       {
         "fn": "accCourOf",
-        "anchor": "if(layOf(vi) || !isStaffNota((s.voxNotations||[])[vi])) continue;",
-        "why": "v70.8 审核修 accept F2：导出时找引擎印的 R1 / G6 提示——按行判记谱法（五线谱行才跑引擎）；层由 PQ_KIND.voxLayerOk 认出后随宿主合成一张谱表一起算（pair），行空间，不是「一行＝一张谱表」"
+        "anchor": "if(layOf(vi) || !isStaffNota((s.voxNotations||[])[vi])){ if(!layOf(vi) && s.accCour===1) jpOf(vi); continue; }",
+        "why": "v70.8 审核修 accept F2：导出时找引擎印的 R1 / G6 提示——按行判记谱法（五线谱行跑五线谱引擎；审核修第 2 轮 F2JP：简谱行在同一行判定里转去简谱引擎 jpAccPlanAt 的 R1，行数不变）；层由 PQ_KIND.voxLayerOk 认出后随宿主合成一张谱表一起算（pair），行空间，不是「一行＝一张谱表」"
       }
     ],
     "L": [

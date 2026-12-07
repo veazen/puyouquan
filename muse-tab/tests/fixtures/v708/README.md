@@ -2,7 +2,7 @@
 
 v70.8 第 0 步建立（`docs/spec-2026-12-v708.md` §5.3 第 5 项）。放**不对应 `docs/notation-coverage.md` 某一行**、只给 v70.8 新套件（§4.1 `tv_v708mark` / `tv_v708rpt` / `tv_v708int`）用的小样；对应覆盖行的夹具在 `../notation/`。
 
-- 全部由 `../notation/gen.js` 生成（`--check` 只比对），不手改。
+- 全部由 `../notation/gen.js` 生成（`--check` 只比对），不手改；**例外**：审核修补的两份第三方写法样本 `dyn_expr_next.musicxml`（第 1 轮）、`dyn_expr_next_h.musicxml`（第 2 轮）是手写的 MuseScore 写法，不经 gen.js（`--check` 不管它们）。
 - `.json` 是「用例包」：`{fixture, spec, cases:[{id, desc, song, expect…}]}`，`song` 是一首完整的 v:3 谱（与 `../notation/` 同口径：`deg / acc / oct` 相对调主音）。`expect` 里的 `mi / ci / vi` 都从 0 起，`add` 是 `adds` 下标。
 - 每个 `song` 在 v70.7（`323b1c8`）上 `loadSong(migrate(…))`＋`render()` 无页面错误、`beatErrors()` 为空；v70.7 忽略 v70.8 新字段，所以下面写的「v70.7」就是修前红的样子。
 
@@ -16,6 +16,8 @@ v70.8 第 0 步建立（`docs/spec-2026-12-v708.md` §5.3 第 5 项）。放**�
 | `orphans.json` | N1、N2 | N1（新键往返）、N2（migrate 孤儿） | N1：8 个新键都写合法值，经 normalizeSongFields / sanitizeUntrusted / scoreDataDanger 往返不变（`dyn2:'<'` 不被剥）；N2：`expect` 每项 `{at:[mi,vi,ci] 或 [mi], add?, after:{键:值，null＝键不在}, why}` |
 | `rpt_paths.json` | Va–Ve | V3b、V4b、V6 | `order`＝期望播放小节序（0 起） |
 | `jp_acc_tie.json` | JT1、JT2 | J1 的开放点 | 见下 |
+| `dyn_expr_next.musicxml`（手写） | — | tv_v708mark D8（审核修 engrave F1） | 同一音「力度＋表情 / 速度文字」（f＋espressivo、mp＋dolce、mf＋rit.…），下一拍紧跟另一个力度：越过的第二个文字改画到谱表上方，后面没有力度的照接排 |
+| `dyn_expr_next_h.musicxml`（手写） | — | tv_v708mark D8b（审核修第 2 轮 F1R） | 同上，下一拍不是力度字：m1 cresc.…、m3 dim.…（文字渐变）、m2 / m5 范围渐强、m6 单音渐强（简谱行楔形起点算左缘）、m4 p＋dolce＋legato（legato 进标注：简谱行并成「dolce legato」一条）、m7 后面没有记号照接排；v70.7 页导入后这些词都进标注、0 处叠印 |
 
 ## acc_r1.json（A2，`song.accCour:1`）
 
