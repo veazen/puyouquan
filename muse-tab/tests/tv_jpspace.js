@@ -217,7 +217,8 @@ const F = 'file://' + path.resolve(__dirname, '../index.html');
       loadSong(s); blurSel=true; render();
       /* transform 用字符串切分取 translate 的 y——模板字符串会把正则里的 \\( 吃成 (，
          正则在这里必失配（CLAUDE.md 记过的坑） */
-      const orn=[...document.querySelectorAll('#score path[transform]')].map(x=>{
+      /* v70.8 有意迁移（规格 §2.11 JP15，V708.hdrQ）：页头速度「♩=N」的 ♩ 改 SMuFL 拼字（g[data-hdtempo] 里，排在最前）——取波音字形时跳过 */
+      const orn=[...document.querySelectorAll('#score path[transform]')].filter(x=>!x.closest('g[data-hdtempo]')).map(x=>{
         const tf=x.getAttribute('transform')||'';
         const i=tf.indexOf('translate('); if(i<0) return null;
         const inner=tf.slice(i+10, tf.indexOf(')', i));

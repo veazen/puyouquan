@@ -38,7 +38,8 @@ const F = 'file://' + path.resolve(__dirname, '../index.html');
       .map(x=>+(+x.getAttribute('x1')).toFixed(1)).sort((a,c)=>a-c);
     window.__beams=()=>[...__svg().querySelectorAll('rect')].filter(x=>+x.getAttribute('height')===1.9).length;
     /* 休止字形＝ smg 落地的带 transform 的 path */
-    window.__restGlyphs=()=>__svg().querySelectorAll('path[transform]').length;
+    /* v70.8 有意迁移（规格 §2.11 JP15 / D-21，V708.hdrQ）：页头速度「♩=N」的 ♩ 改 SMuFL 拼字（g[data-hdtempo] 里）——不算休止字形 */
+    window.__restGlyphs=()=>[...__svg().querySelectorAll('path[transform]')].filter(x=>!x.closest('g[data-hdtempo]')).length;
     window.__mkGuitar=(nMea,beats,unit)=>{
       loadSong(createSong('guitar',{beats:beats||4,unit:unit||4,key:'C',nMea:nMea||1,nTab:1,nVox:0,lyr:0}));
       blurSel=true; render(); return song;

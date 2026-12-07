@@ -918,10 +918,11 @@ T('v70.8 新字段经三种清洗逐字节不变（dyn2 的 < > 不被剥）、�
     assert.strictEqual(dz(f), null, nm + ' 应照收（不按值域拒收）');
 });
 T('v70.8 migrate 孤儿规则（§1.10 / D-29，node 抽取 v708Orphans / dynNorm / articNorm / dynCat）：只删结构性孤儿；值域外原样；老谱零改动', () => {
-  const h = HTML(), a = h.indexOf('\nfunction dynCat('), b = h.indexOf('\n/* v70.8 第 0 步接口桩（规格 §1.5', a);
+  /* v70.8 集成：记谱字段组 A2 把 dynsOf 的第 0 步接口桩就地补全（注释改为「v70.8 T7 / N5（规格 §1.5 …）」、签名加 at、用时校验走 dynToOk）——段尾锚点与 dynsOf 的抽取随之改 */
+  const h = HTML(), a = h.indexOf('\nfunction dynCat('), b = h.indexOf('\n/* v70.8 T7 / N5（规格 §1.5', a);
   assert.ok(a > 0 && b > a, '读不到 helper 段');
   const dg = /const DYN_GAIN=\{[\s\S]*?\};/.exec(h); assert.ok(dg, '读不到 DYN_GAIN');
-  const ctx = vm5.createContext({}); vm5.runInContext(dg[0] + h.slice(a, b) + '\n' + /function dynsOf\(col\)\{[^\n]*\}/.exec(h)[0] + '\nthis.H={dynCat, dynNorm, articNorm, v708Orphans, dynsOf};', ctx); const H = ctx.H;
+  const ctx = vm5.createContext({}); vm5.runInContext(dg[0] + h.slice(a, b) + '\n' + /function dynsOf\(col, at\)\{[\s\S]*?\n\}/.exec(h)[0] + '\n' + /function dynToOk\(to, at\)\{[\s\S]*?\n\}/.exec(h)[0] + '\nthis.H={dynCat, dynNorm, articNorm, v708Orphans, dynsOf};', ctx); const H = ctx.H;
   assert.strictEqual(['f', 'sfz', 'fp', 'rf', 'n', '<', '>', 'cresc.', 'dim.', 'decresc.', 'rit.', 'rall.', 'accel.', 'a tempo', 'rubato', 'dolce', 'toString', '', undefined, 5].map(H.dynCat).join(','), 'd,d,d,d,d,h,h,h,h,h,t,t,t,t,t,x,x,,,x');
   const C = o => H.dynNorm(JSON.parse(J5(o)));
   /* 规则 1：无 dyn / 空 dyn2 / 同类 → 删 dyn2 与 dyn2To；dyn2To 跟着非 h 类 → 删；d 归首槽（To 随值移动） */

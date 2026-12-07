@@ -100,8 +100,13 @@ const F = process.env.MUSETAB_URL || 'file://' + require('path').resolve(__dirna
     const cnt=(h.match(/data-lyrsel/g)||[]).length;
     return { cnt, d0:+(chX('长')-n0.x).toFixed(1), d1:+(chX('问')-n1.x).toFixed(1),
       sysDiff: n1.y-n0.y }; })()`);
-  T(r.cnt === 4 && r.d0 === 14 && r.d1 === 14 && r.sysDiff > 50,
-    'T8 段序号在起始字左侧(跨系统各标一次)', JSON.stringify(r));
+  /* v70.8 有意迁移（规格 §2.11 JP8 / §4.3，版面组，V708.jpVerse）：简谱声部段号同五线谱（v69.7）写「1.」、按首字实测宽右对齐、首字左缘外留 4px——
+     锚点从「首字中心 −14、居中」改为「右缘＝首字中心 − 首字半宽 − 4、text-anchor end」（「长」「问」16 号 → 12）；跨系统各标一次照旧 */
+  const r8 = await pg.evaluate(() => { const t = [...document.querySelectorAll('#score text[data-lyrsel]')];
+    return { anchors: [...new Set(t.map(x => x.getAttribute('text-anchor')))].join(), txt: t.map(x => x.textContent).join(','),
+      e0: +(lyrSplit('长').bw / 2 + 4).toFixed(1), e1: +(lyrSplit('问').bw / 2 + 4).toFixed(1) }; });
+  T(r.cnt === 4 && r.d0 === r8.e0 && r.d1 === r8.e1 && r8.anchors === 'end' && r8.txt === '1.,2.' && r.sysDiff > 50,
+    'T8 段序号「1.」右对齐在起始字左侧（首字左缘外 4px，跨系统各标一次）', JSON.stringify(Object.assign({}, r, r8)));
 
   console.log('PASS ' + pass + '/' + total);
   console.log(errs.length ? 'ERRORS:\n' + errs.join('\n') : 'NO ERRORS');

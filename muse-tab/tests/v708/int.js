@@ -13,6 +13,7 @@
    N4  被测页 V708 16 个常量全置 0 的副本（源码替换）：① 与 v70.7 页对同一组老谱（同 N3；曲库按 v70.7 的 STRIP698 去字段，同冻结快照的取样）离屏谱面现场逐字节；
        ② 与冻结的 tests/fixtures/v707_off_snap.json（v698nota 段，v70.7 页本机生成）逐字节——浏览器不同时按 snap_src.js 口径改认现场重生（即 ①）。
        字体豁免：只比谱面 SVG（PQ 字体子集不进 SVG 标记；导出 PNG 内嵌字体不在此比）
+   I1  集成修 clefMidOff：小节内换谱号列的临时记号栈宽于 14px 时小谱号让到栈外；栈 ≤14 的列与原写法逐字节（老谱零差异）
    C1  notation-coverage 勾选报告（只收 v70.8 包 a 的 10 行，按夹具名找行）：夹具在 tests/fixtures/notation/、该行断言在各自套件里通过（子进程按编号跑）、
        清单勾选三者一致——夹具与断言都过 ⇒ 清单须 ☑ 支持；清单 ☑ ⇒ 都过。包 b（FN 行）随 v70.8b
    对拍页：线上 v70.7＝19d2dd7（本机有就直接取；CI 浅克隆按 snap_src.js 的 srcPage 补取这一个提交，不改 deploy.yml） */
@@ -92,7 +93,7 @@ const N4_HELP = () => {
     return h; };
 };
 module.exports = {
-  seg: 'int', owner: '集成人', ids: ['I0', 'N1', 'N2', 'N3', 'N4', 'C1'],
+  seg: 'int', owner: '集成人', ids: ['I0', 'I1', 'N1', 'N2', 'N3', 'N4', 'C1'],
   run: async ctx => {
     const { T, want, open, EV, J } = ctx;
     if (['I0', 'N1', 'N2'].some(want)) {
@@ -135,6 +136,31 @@ module.exports = {
       T(r && r.orphan === '[{"tabs":[],"volta":2,"voxes":[[{"dur":4,"deg":1,"artic":"accent"},{"dur":4,"deg":2,"dyn":"f"},{"dur":4,"deg":3,"dyn":"ff","dyn2":"dolce"}]]},{"tabs":[],"voxes":[[{"dur":1,"deg":1,"artic":"stacc"}]]}]' && r.keep && r.olds,
         'N2 migrate 结构性孤儿 4 条（无 dyn 的 dyn2 删、同类删、d 归首槽且非 h 类不留 To、无 artic 的 artic2 提升、同组删、与 volta 不一致的 voltaNo 删、无 repeatEnd 的 rptN 删）；值域外原样；示例 21 份 migrate 幂等', J(r));
     }
+    }
+
+    /* ================= I1：集成修 clefMidOff（小节内换谱号让临时记号栈） ================= */
+    if (want('I1')) {
+      /* 曲库重导后《城市》换低音谱号那一列的和弦带强制印的提示记号，临时记号栈左缘超过小谱号固定的 14px，升降号压小谱号（普查 C10 acc×clefm）。
+         断言：① 栈宽于 14 的列（低音谱号＋♯ 三和弦，升号分列）小谱号墨迹右缘在升号墨迹左缘之外 ≥2px；把 clefMidOff 临时换成恒 14（＝原写法）时两者相叠（修前红）；
+         ② 只有一个 ♯ 的换谱号列（栈 ≤14）离屏谱面与恒 14 逐字节相同（老谱零差异） */
+      const P1 = await open('x=1');
+      const r = await EV(P1.pg, () => {
+        const V = (deg, o) => Object.assign({ dur: 4, dotted: false, deg, acc: '', oct: 0, lyrics: [], tie: false }, o || {});
+        const mk = chord => ({ v: 3, title: 'i1', key: 'C', beats: 4, unit: 4, tempo: 90, capo: 0, customChords: {}, tabVoices: [], voxVoices: ['旋律'], voxNotations: ['staff'], lyricLines: 0,
+          measures: [{ tabs: [], voxes: [[V(1), chord, V(1, { oct: -1 }), V(3, { oct: -1 })]] }] });
+        const stack = mk(V(1, { oct: -1, acc: '#', clef: 'bass', adds: [{ deg: 3, acc: '#', oct: -1 }, { deg: 5, acc: '#', oct: -1 }] }));
+        const single = mk(V(1, { oct: -1, acc: '#', clef: 'bass' }));
+        const off = s => { const sv = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); sv.setAttribute('style', 'position:fixed;left:0;top:0'); document.body.appendChild(sv);
+          renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(s))), target: sv, paperW: 870, crop: true });
+          const bx = d => [...sv.querySelectorAll('path')].filter(x => x.getAttribute('d') === d).map(x => x.getBoundingClientRect()).map(b => ({ l: b.left, r: b.right }));
+          const o = { h: sv.innerHTML, clef: bx(SMUFL.fClef.d), sh: bx(SMUFL.accidentalSharp.d) }; sv.remove(); return o; };
+        const orig = window.clefMidOff, A = off(stack), A1 = off(single);
+        let B, B1; try { window.clefMidOff = () => 14; B = off(stack); B1 = off(single); } finally { window.clefMidOff = orig; }
+        const gap = o => (o.clef.length && o.sh.length) ? +(Math.min(...o.sh.map(b => b.l)) - Math.max(...o.clef.map(b => b.r))).toFixed(2) : null;
+        return { gNew: gap(A), gOld: gap(B), nSh: A.sh.length, nClef: A.clef.length, same1: A1.h === B1.h, diff: A.h !== B.h };
+      });
+      T(r && !r.err && r.nClef === 1 && r.nSh === 3 && r.gNew >= 2 && r.gOld < 0 && r.same1 && r.diff,
+        'I1 集成修 clefMidOff：换谱号列的临时记号栈宽于 14 时小谱号让到栈外（墨迹净距 ≥2px；恒 14 的原写法相叠）；只有一个 ♯ 的换谱号列与原写法逐字节相同', J(r && { gNew: r.gNew, gOld: r.gOld, nSh: r.nSh, nClef: r.nClef, same1: r.same1, diff: r.diff, err: r.err }));
     }
 
     /* ================= N3 / N4：对线上 v70.7（19d2dd7）页面现场比 ================= */

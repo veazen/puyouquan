@@ -107,7 +107,8 @@ const RUNS = [['旧外壳', F0 + (F0.includes('?') ? '&' : '?') + 'shell=classic
     ];
     loadSong(s); blurSel = true; render();
     const svg = document.getElementById('score').innerHTML;
-    const restGlyphs = document.querySelectorAll('#score path[transform]').length;
+    /* v70.8 有意迁移（规格 §2.11 JP15 / D-21，V708.hdrQ）：页头速度「♩=N」的 ♩ 改 SMuFL 拼字（g[data-hdtempo] 里的音符头）——不算休止字形 */
+    const restGlyphs = [...document.querySelectorAll('#score path[transform]')].filter(x => !x.closest('g[data-hdtempo]')).length;
     /* v60.71 符干减重到 0.85、小节线仍是 1 —— 线径已唯一锁定符干，
        旧的「按最左竖线定谱表底线再按 y2 剔小节线」启发式随之作废 */
     const stems = [...document.querySelectorAll('#score line')].filter(x =>

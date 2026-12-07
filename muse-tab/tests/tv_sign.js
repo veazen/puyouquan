@@ -28,14 +28,16 @@ const F = process.env.MUSETAB_URL || 'file://' + require('path').resolve(__dirna
     document.getElementById('b-breath').click();  out.brOn    = col().breath === true;
     document.getElementById('b-breath').click();  out.brOff   = !('breath' in col());
     document.getElementById('b-art-stacc').click(); out.a1 = col().artic;   // stacc
-    document.getElementById('b-art-acc').click();   out.a2 = col().artic;   // 互斥→accent
-    document.getElementById('b-art-acc').click();   out.a3 = !('artic' in col());   // 再点取消
+    /* v70.8 有意迁移（规格 §2.5 / D-11 / P-4 B，记谱字段组 T8）：本页是默认新外壳——点另一组（重音）＝叠加进 artic2（跳音留在 artic），再点重音只删 artic2；
+       旧外壳点另一组照旧替换、点到 artic2 的按钮删 artic2 由 tv_v708mark R5 守 */
+    document.getElementById('b-art-acc').click();   out.a2 = col().artic + '+' + col().artic2;   // 叠加 stacc＋accent
+    document.getElementById('b-art-acc').click();   out.a3 = !('artic2' in col()) && col().artic === 'stacc';   // 再点重音只取消 artic2
     document.getElementById('b-art-stcc').click();  out.a4 = col().artic;   // staccatissimo
     document.getElementById('b-art-ten').click();   out.a5 = col().artic;   // tenuto
     return out;
   });
-  T(r.fermOn && r.fermOff && r.brOn && r.brOff && r.a1==='stacc' && r.a2==='accent' && r.a3 && r.a4==='staccatissimo' && r.a5==='tenuto',
-    'T1 按钮入口写入/互斥/取消', JSON.stringify(r));
+  T(r.fermOn && r.fermOff && r.brOn && r.brOff && r.a1==='stacc' && r.a2==='stacc+accent' && r.a3 && r.a4==='staccatissimo' && r.a5==='tenuto',
+    'T1 按钮入口写入/叠加/取消（新外壳：另一组叠加进 artic2，同组互斥）', JSON.stringify(r));
 
   // T2 简谱渲染：延长号在数字上方（几何）、跳音楔形（v70.8 起；此前圆点）、重音折线、换气 v、无 NaN
   r = await pg.evaluate(() => {
@@ -68,7 +70,9 @@ const F = process.env.MUSETAB_URL || 'file://' + require('path').resolve(__dirna
     const tOf = p2 => { const m = /translate\((-?[\d.]+),(-?[\d.]+)\)/.exec(p2.getAttribute('transform')); return {x:+m[1], y:+m[2]}; };
     const glyph = d => [...document.querySelectorAll('#score path')].filter(p2 => p2.getAttribute('d') === d).map(tOf);
     const heads = glyph(SMUFL.noteheadBlack.d).sort((a,b2)=>a.x-b2.x);
-    const stacc = glyph(SMUFL.articStaccatoAbove.d).sort((a,b2)=>a.x-b2.x);
+    /* v70.8 有意迁移（规格 D-32，V708.artBelow）：记号在符头下方改用 articStaccatoBelow（原点在点的上缘；Above 原点在下缘）——两种字形一起认，按墨迹中心比上下 */
+    const stacc = glyph(SMUFL.articStaccatoAbove.d).map(o => Object.assign(o, {y: o.y - 0.168*7.5}))
+      .concat(SMUFL.articStaccatoBelow ? glyph(SMUFL.articStaccatoBelow.d).map(o => Object.assign(o, {y: o.y + 0.168*7.5})) : []).sort((a,b2)=>a.x-b2.x);
     const ferm  = glyph(SMUFL.fermataAbove.d);
     const staffT = Math.min(...[...document.querySelectorAll('#score line')]
       .filter(l => l.getAttribute('stroke-width') === '0.8').map(l => +l.getAttribute('y1')));

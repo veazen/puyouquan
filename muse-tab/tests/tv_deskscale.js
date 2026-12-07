@@ -117,8 +117,11 @@ const withQ = (u, q) => u + (u.includes('?') ? '&' : '?') + q;
     html[id] = await pg.evaluate(() => document.getElementById('score').innerHTML);
     if (d === 1 && (w === 1366 || w === 1920)) {
       /* T3 页头与 v66.8 原写法 */
-      extra['hd' + w] = await pg.evaluate(`(()=>{ const ref=${REF668}; const h=document.getElementById('score').innerHTML;
-        return {same:h.includes(ref.html), top:ref.top, sys0:(SYS_GEO[0]||{}).y0}; })()`).catch(e => ({ err: e.message }));
+      /* v70.8 有意迁移（规格 §2.11 JP15 / §4.3，同 tv_header T8）：页头 ♩ 改 SMuFL 拼字（V708.hdrQ）——与 v66.8 参照的逐字节对拍改在 V708.hdrQ＝0 下做（证明除这一项外页头零变化）；
+         hdrQ＝1 时另核：速度项是唯一的 [data-hdtempo]＝tempoGlyph＋'='＋tempo、首行系统起点与 hdrQ＝0 相同 */
+      extra['hd' + w] = await pg.evaluate(`(()=>{ try{ V708.hdrQ=0; render(); const ref=${REF668}; const h=document.getElementById('score').innerHTML, y0=(SYS_GEO[0]||{}).y0;
+        V708.hdrQ=1; render(); const gq=[...document.querySelectorAll('#score [data-hdtempo]')].filter(g=>!g.closest('[data-hdsys]'));
+        return {same:h.includes(ref.html), top:ref.top, sys0:y0, q:gq.length===1 && gq[0].getAttribute('data-hdtempo')===tempoGlyph(song)+'='+song.tempo, y1:(SYS_GEO[0]||{}).y0}; } finally{ V708.hdrQ=1; render(); } })()`).catch(e => ({ err: e.message }));
       /* T5 手动缩放：＋＋ − − ，再放大到放不下滚到底，点百分比回适配 */
       const z = [g.svgW];
       for (let i = 0; i < 2; i++) { await pg.click('#z-in'); await pg.waitForTimeout(200); z.push((await geo(pg)).svgW); }
@@ -184,7 +187,7 @@ const withQ = (u, q) => u + (u.includes('?') ? '&' : '?') + q;
     for (const id of Object.keys(res)) { const x = res[id].hd;
       if (x.title !== 28 || x.key !== 16 || x.tempo !== 12.5 || x.meter.join() !== '11,11' || x.cred.join() !== '12.5,12.5,12.5') bad.push(id + ' ' + JSON.stringify(x)); }
     if (!REF668) bad.push('未取到 tv_header.js 的 REF668');
-    for (const w of [1366, 1920]) { const x = extra['hd' + w]; if (!x || x.err || !x.same || x.top !== x.sys0) bad.push(w + ' 页头≠v66.8 ' + JSON.stringify(x)); }
+    for (const w of [1366, 1920]) { const x = extra['hd' + w]; if (!x || x.err || !x.same || x.top !== x.sys0 || !x.q || x.y1 !== x.sys0) bad.push(w + ' 页头≠v66.8（V708.hdrQ＝0）或速度项不是唯一的 data-hdtempo ' + JSON.stringify(x)); }
     T(bad.length === 0, 'T3 页头放得下时走原写法（字号 28/16/11/12.5/12.5，SVG 与 v66.8 原写法一致、首行起点一致）', bad.join(' | ') || 'ok'); }
 
   /* T4 面板收起自动放大（flow 无对应：左栏常驻） */

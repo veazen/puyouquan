@@ -76,7 +76,8 @@ const F = process.env.MUSETAB_URL || 'file://' + require('path').resolve(__dirna
   r = await pg.evaluate((code) => {
     eval(code); blurSel = true; render();
     const tOf = p2 => { const m = /translate\((-?[\d.]+),(-?[\d.]+)\)/.exec(p2.getAttribute('transform')); return {x:+m[1], y:+m[2]}; };
-    const glyph = d => [...document.querySelectorAll('#score path')].filter(p2 => p2.getAttribute('d') === d).map(tOf);
+    /* v70.8 有意迁移（规格 §2.11 JP15 / D-21，V708.hdrQ）：页头速度「♩=N」的 ♩ 改 SMuFL 拼字（g[data-hdtempo] 里的 noteheadBlack）——不算谱面符头 */
+    const glyph = d => [...document.querySelectorAll('#score path')].filter(p2 => p2.getAttribute('d') === d && !p2.closest('g[data-hdtempo]')).map(tOf);
     const black = glyph(SMUFL.noteheadBlack.d).sort((a,b2)=>a.x-b2.x);
     const half  = glyph(SMUFL.noteheadHalf.d).sort((a,b2)=>a.y-b2.y);
     const cross = [...document.querySelectorAll('#score path')]
