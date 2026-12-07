@@ -1,7 +1,7 @@
 {
  "note": "v70.7 CI 修：仓库内谱面快照（v706_ref_snap.json 的 eng / int 段、v705data_base.json 的 Z2、v706_v705_base.json）的来源——生成时的被测页面 sha1 与浏览器版本（见 tests/snap_src.js）；v70.8 第 0 步补 commit（来源提交，CI 现场重生基线用）与 blob（页面 git blob）；v70.8 集成起 v707_off_snap.json 冻结、不再由本记录描述（来源＝线上 v70.7 19d2dd7，见 tests/v708/int.js N4）",
- "page": "20b0f35192d22c23dbcbef8b9eb0a10d72072ea9",
+ "page": "1eb3f6769d99f35fdcd9539dc8a2f895070dd63b",
  "browser": "Google Chrome for Testing 158.0.8127.36",
- "commit": "7c45382ff0470d201a312eade531129c1bd03ad8",
- "blob": "4d4fdfd48ef1c817e893af434e5a52d91e3c88e4"
+ "commit": "f63fc9a39c9acc1d23223795ae63612b5b6d19ca",
+ "blob": "68fab40804c24673dee4955aee406cb8f03ad209"
 }

@@ -4,8 +4,8 @@
   "base": "v70.8 集成",
   "suite": "tv_inplace",
   "src": {
-   "commit": "7c45382ff0470d201a312eade531129c1bd03ad8",
-   "blob": "4d4fdfd48ef1c817e893af434e5a52d91e3c88e4",
+   "commit": "f63fc9a39c9acc1d23223795ae63612b5b6d19ca",
+   "blob": "68fab40804c24673dee4955aee406cb8f03ad209",
    "browser": "Google Chrome for Testing 158.0.8127.36"
   },
   "h": {
@@ -17,8 +17,8 @@
   "base": "v70.8 集成",
   "suite": "tv_parts",
   "src": {
-   "commit": "7c45382ff0470d201a312eade531129c1bd03ad8",
-   "blob": "4d4fdfd48ef1c817e893af434e5a52d91e3c88e4",
+   "commit": "f63fc9a39c9acc1d23223795ae63612b5b6d19ca",
+   "blob": "68fab40804c24673dee4955aee406cb8f03ad209",
    "browser": "Google Chrome for Testing 158.0.8127.36"
   },
   "h": {
@@ -283,8 +283,8 @@
   "base": "v70.8 集成",
   "suite": "tv_pgbrk",
   "src": {
-   "commit": "7c45382ff0470d201a312eade531129c1bd03ad8",
-   "blob": "4d4fdfd48ef1c817e893af434e5a52d91e3c88e4",
+   "commit": "f63fc9a39c9acc1d23223795ae63612b5b6d19ca",
+   "blob": "68fab40804c24673dee4955aee406cb8f03ad209",
    "browser": "Google Chrome for Testing 158.0.8127.36"
   },
   "h": {
@@ -528,8 +528,8 @@
   "base": "v70.8 集成",
   "suite": "tv_preview",
   "src": {
-   "commit": "7c45382ff0470d201a312eade531129c1bd03ad8",
-   "blob": "4d4fdfd48ef1c817e893af434e5a52d91e3c88e4",
+   "commit": "f63fc9a39c9acc1d23223795ae63612b5b6d19ca",
+   "blob": "68fab40804c24673dee4955aee406cb8f03ad209",
    "browser": "Google Chrome for Testing 158.0.8127.36"
   },
   "h": {
@@ -542,17 +542,17 @@
   "base": "v70.8 集成",
   "suite": "tv_trem",
   "src": {
-   "commit": "7c45382ff0470d201a312eade531129c1bd03ad8",
-   "blob": "4d4fdfd48ef1c817e893af434e5a52d91e3c88e4",
+   "commit": "f63fc9a39c9acc1d23223795ae63612b5b6d19ca",
+   "blob": "68fab40804c24673dee4955aee406cb8f03ad209",
    "browser": "Google Chrome for Testing 158.0.8127.36"
   },
   "h": {
    "W12b|lib-os-lc6389103": "67166f7973e9eca816d9b13e9d9462bb32fb4cd7:1084933",
    "W12b|lib-os-lc5701612": "a9fe51afd27b1b8ca1e64369fe8b7ae1cb6ad91b:321641",
-   "W12b|lib-os-lc6650166": "e92a25492cc59318a1d63163430472e55f843171:799133",
-   "W12b|lib-os-lc4985985": "fdc70a62a95fe93daeaa05c5731164c6d93b9a41:1745059",
-   "W12b|lib-os-lc4985973": "5a142e5029b94b188f34cd851b0409674c1344d1:1416201",
-   "W12b|lib-os-lc6838113": "7d754abab80dbfd6f4d493e49b5acad68174abd1:3621767",
+   "W12b|lib-os-lc6650166": "327601dda71692c83c6b0599f10341d89c36e411:801816",
+   "W12b|lib-os-lc4985985": "64254d69698bbb1609f7f6d8e4023100c3b7e9bb:1743131",
+   "W12b|lib-os-lc4985973": "47a7b4462d5d09f128ae9032ffc97be490e8cffe:1415613",
+   "W12b|lib-os-lc6838113": "96208185dced7aac4ba518fa5c7c465637fe08a0:3620522",
    "W12b|lib-os-lc5654485": "2e25fc2af92324ad1337e763cdcf0fb640724eea:420888",
    "W12b|lib-os-lc5705406": "3afe3a08d9c2726a808a10ec01f48929fdf10a4d:1016374",
    "W12b|lib-os-lc6491461": "44988be38f0f6042447d91ce22f1a356f8822838:360884",
@@ -582,8 +582,8 @@
   "base": "v70.8 集成",
   "suite": "tv_trktree",
   "src": {
-   "commit": "7c45382ff0470d201a312eade531129c1bd03ad8",
-   "blob": "4d4fdfd48ef1c817e893af434e5a52d91e3c88e4",
+   "commit": "f63fc9a39c9acc1d23223795ae63612b5b6d19ca",
+   "blob": "68fab40804c24673dee4955aee406cb8f03ad209",
    "browser": "Google Chrome for Testing 158.0.8127.36"
   },
   "h": {
@@ -615,8 +615,8 @@
   "base": "v70.8 集成",
   "suite": "tv_v697col",
   "src": {
-   "commit": "7c45382ff0470d201a312eade531129c1bd03ad8",
-   "blob": "4d4fdfd48ef1c817e893af434e5a52d91e3c88e4",
+   "commit": "f63fc9a39c9acc1d23223795ae63612b5b6d19ca",
+   "blob": "68fab40804c24673dee4955aee406cb8f03ad209",
    "browser": "Google Chrome for Testing 158.0.8127.36"
   },
   "h": {
@@ -647,8 +647,8 @@
   "base": "v70.8 集成",
   "suite": "tv_v698nota",
   "src": {
-   "commit": "7c45382ff0470d201a312eade531129c1bd03ad8",
-   "blob": "4d4fdfd48ef1c817e893af434e5a52d91e3c88e4",
+   "commit": "f63fc9a39c9acc1d23223795ae63612b5b6d19ca",
+   "blob": "68fab40804c24673dee4955aee406cb8f03ad209",
    "browser": "Google Chrome for Testing 158.0.8127.36"
   },
   "h": {
@@ -670,10 +670,10 @@
    "预设15·流行副歌（功能谱·进阶）": "c96bb1804681375c28f24e0e8b9b4f1d8115a64b:30279",
    "圣母颂（Ave Maria）": "1c510891497109c6998d4f7de0a0d68afbfd30ec:1052102",
    "摇篮曲（Wiegenlied）": "234cedd0a11787ac1f7386eeac8ec59502eceb83:313012",
-   "夏威夷骊歌（Aloha ʻOe）": "18d8760582e2168541beb160599953186bea2d7a:757423",
-   "阿特拉斯（Der Atlas）": "3d11c534c80abed2e9bdb42004c5e4d01cb81452:1715025",
-   "城市（Die Stadt）": "c1923cbbd4aa770e0626fb3a438bc3863bfb4116:1403304",
-   "侏儒（Der Zwerg）": "673f567d087338b9cde82324fc0985efb9239ff2:3589052",
+   "夏威夷骊歌（Aloha ʻOe）": "275c12187fb62e4454185e4c924a372a52ae8784:760106",
+   "阿特拉斯（Der Atlas）": "c3e69e7808d14acbecb6eae5e5a2100a5be65e73:1713089",
+   "城市（Die Stadt）": "02ff86f886e47ee6c88019aa693aca6cae2ce66c:1402716",
+   "侏儒（Der Zwerg）": "3a50cc6bf934efdd923c6cfb78dc87f74c6d0921:3587807",
    "铁匠（Der Schmied）": "7a776f0b30863ead31bd8d92c78b9012ceead22c:417465",
    "去会情人（Der Gang zum Liebchen）": "71256981a183f079e49b3788f6710fb516173342:1006189",
    "土拨鼠（Marmotte）": "0825abae73d5b2d5e3f986d423f7cd75533b0624:356071",
@@ -714,8 +714,8 @@
   "base": "v70.8 集成",
   "suite": "tv_v698play",
   "src": {
-   "commit": "7c45382ff0470d201a312eade531129c1bd03ad8",
-   "blob": "4d4fdfd48ef1c817e893af434e5a52d91e3c88e4",
+   "commit": "f63fc9a39c9acc1d23223795ae63612b5b6d19ca",
+   "blob": "68fab40804c24673dee4955aee406cb8f03ad209",
    "browser": "Google Chrome for Testing 158.0.8127.36"
   },
   "h": {
@@ -737,10 +737,10 @@
    "预设15·流行副歌（功能谱·进阶）": "c96bb1804681375c28f24e0e8b9b4f1d8115a64b:30279",
    "曲库·圣母颂（Ave Maria）": "1c510891497109c6998d4f7de0a0d68afbfd30ec:1052102",
    "曲库·摇篮曲（Wiegenlied）": "234cedd0a11787ac1f7386eeac8ec59502eceb83:313012",
-   "曲库·夏威夷骊歌（Aloha ʻOe）": "18d8760582e2168541beb160599953186bea2d7a:757423",
-   "曲库·阿特拉斯（Der Atlas）": "3d11c534c80abed2e9bdb42004c5e4d01cb81452:1715025",
-   "曲库·城市（Die Stadt）": "c1923cbbd4aa770e0626fb3a438bc3863bfb4116:1403304",
-   "曲库·侏儒（Der Zwerg）": "673f567d087338b9cde82324fc0985efb9239ff2:3589052",
+   "曲库·夏威夷骊歌（Aloha ʻOe）": "275c12187fb62e4454185e4c924a372a52ae8784:760106",
+   "曲库·阿特拉斯（Der Atlas）": "c3e69e7808d14acbecb6eae5e5a2100a5be65e73:1713089",
+   "曲库·城市（Die Stadt）": "02ff86f886e47ee6c88019aa693aca6cae2ce66c:1402716",
+   "曲库·侏儒（Der Zwerg）": "3a50cc6bf934efdd923c6cfb78dc87f74c6d0921:3587807",
    "曲库·铁匠（Der Schmied）": "7a776f0b30863ead31bd8d92c78b9012ceead22c:417465",
    "曲库·去会情人（Der Gang zum Liebchen）": "71256981a183f079e49b3788f6710fb516173342:1006189",
    "曲库·土拨鼠（Marmotte）": "0825abae73d5b2d5e3f986d423f7cd75533b0624:356071",
@@ -770,8 +770,8 @@
   "base": "v70.8 集成",
   "suite": "tv_v705layer",
   "src": {
-   "commit": "7c45382ff0470d201a312eade531129c1bd03ad8",
-   "blob": "4d4fdfd48ef1c817e893af434e5a52d91e3c88e4",
+   "commit": "f63fc9a39c9acc1d23223795ae63612b5b6d19ca",
+   "blob": "68fab40804c24673dee4955aee406cb8f03ad209",
    "browser": "Google Chrome for Testing 158.0.8127.36"
   },
   "h": {
