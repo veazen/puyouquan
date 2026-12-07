@@ -98,6 +98,9 @@ const FX_HIDE = MX([{ name: 'Soprano', hide: true, notes: [['C', 5], ['D', 5], [
 /* v70.0 集成迁移：种子多了 C 组示例（两只老虎（儿歌弹唱）kids、视唱谱例 C / G / F sight），带 v70.0 新字段 intent——导出 MusicXML 有意多写 pyq-intent（规格 docs/spec-2026-11-v700.md §3.6，
    有 intent 时另写 pyq-instkey），不是老谱；对拍前与 v69.8 新字段一并去掉＝还原成「老谱」 */
 const STRIP698 = s0 => { const s = JSON.parse(JSON.stringify(s0)); ['voxClefOct', 'voxTransp', 'rowNames', 'voxShort', 'intent'].forEach(k => delete s[k]);
+  /* v70.8 有意迁移（规格 §1.9 / §3.2 ⑩，记谱字段组 A2）：col.dyn2 / dyn2To / artic2 与 mea.voltaNo / rptN / navTxt 当新字段去掉（曲库按 v70.8 重导后对拍基线；
+     T7 发夹回原列、T8 骊歌新增演奏法等「非字段变化」剥不回去，那几首转认快照，见规格 §3.2 ⑩） */
+  (s.measures || []).forEach(m => { delete m.voltaNo; delete m.rptN; delete m.navTxt; (m.voxes || []).forEach(cs => (cs || []).forEach(c => { if (c) { delete c.dyn2; delete c.dyn2To; delete c.artic2; } })); });
   /* v70.4 有意迁移：曲库重建后阿特拉斯 / 侏儒带双音震音 col.trem2——同样当新字段去掉（去掉后＝v70.3 的 2:1 连音谱，与基线逐字节相同） */
   (s.measures || []).forEach(m => { delete m.tempos; [m.voxes, m.tabs].forEach(R => (R || []).forEach(cs => (cs || []).forEach(c => { if (!c) return; delete c.syl; delete c.tieSlur; delete c.trem2;
     ['grace', 'graceA'].forEach(k => { if (c[k] && typeof c[k] === 'object') delete c[k].slash; }); }))); });

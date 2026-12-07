@@ -99,6 +99,14 @@ function censusFn(x) {
   const VNOT = ['tied', 'slur', 'tuplet', 'fermata', 'articulations', 'ornaments', 'technical', 'arpeggiate', 'non-arpeggiate', 'slide', 'glissando'];
   const TNOT = ['tied', 'tuplet', 'fermata', 'technical', 'slide'];
   const VART = ['staccatissimo', 'staccato', 'tenuto', 'accent', 'strong-accent'], VORN = ['trill-mark', 'inverted-mordent', 'mordent', 'turn'];
+  /* v70.8 有意迁移（规格 §2.5 T8 / §4.3 VART 表）：一个音至多收两个演奏法——第一个照 VART 次序，另一组（跳 / 断 / 保持 ↔ 重音 / 顿强）的第一个进第二槽；
+     没有另一组时跳音＋保持音＝保持跳音两个都收；只有 detached-legato（半断奏）＝tenuto＋staccato 两个都收（收下的元素名 / 值独立数，不读导入器的 artPick） */
+  const VART_G = t => (t === 'accent' || t === 'strong-accent') ? 'B' : 'A';
+  const VPICK = nt => { const has = t => !!nt.querySelector('articulations > ' + t), p1 = VART.find(has);
+    if (!p1) return has('detached-legato') ? { el: ['detached-legato'], v: ['tenuto', 'stacc'] } : { el: [], v: [] };
+    let p2 = VART.find(t => t !== p1 && VART_G(t) !== VART_G(p1) && has(t));
+    if (!p2 && (p1 === 'staccato' || p1 === 'tenuto') && has(p1 === 'staccato' ? 'tenuto' : 'staccato')) p2 = p1 === 'staccato' ? 'tenuto' : 'staccato';
+    const el = p2 ? [p1, p2] : [p1]; return { el, v: el.map(t => ART_V[t]) }; };
   const AMV = ['sharp', 'natural', 'flat', 'double-sharp', 'sharp-sharp', 'flat-flat', 'double-flat'];
   const TTECH = ['string', 'fret', 'fingering', 'pluck', 'down-bow', 'up-bow', 'hammer-on', 'pull-off', 'tap', 'bend', 'harmonic', 'other-technical'];
   const OTT = ['P.M.', 'vibrato', 'let ring', 'slide-in up', 'slide-in down', 'slide-out up', 'slide-out down'];
@@ -154,7 +162,7 @@ function censusFn(x) {
     if (!tab) {
       if ((kind === 'main' || rest) && nt.querySelector('fermata')) P.ferm++;
       if ((kind === 'main' || rest) && nt.querySelector('articulations > breath-mark')) P.breath++;
-      const pickA = kind === 'main' ? VART.find(t => nt.querySelector('articulations > ' + t)) : null; if (pickA) P.artic[ART_V[pickA]] = (P.artic[ART_V[pickA]] || 0) + 1;
+      const pickA = kind === 'main' ? VPICK(nt) : { el: [], v: [] }; pickA.v.forEach(v => { P.artic[v] = (P.artic[v] || 0) + 1; });   /* v70.8 T8 两槽 */
       if (kind === 'main' && [...nt.querySelectorAll('slide, glissando')].some(s => s.getAttribute('type') === 'start')) P.gliss++;
       [...nt.children].forEach(c => { const tg = c.tagName, cls = 'notations>' + tg;
         if (tg === 'arpeggiate' || tg === 'non-arpeggiate') { if (arpCol !== colId) { arpCol = colId; k(cls, 'rep', '琶音'); } else k(cls + '[同列]', 'rep'); return; }
@@ -173,8 +181,8 @@ function censusFn(x) {
         if (tg === 'fermata' || tg === 'tied') { k(cls, 'keep'); return; }
         if (tg === 'articulations') { [...c.children].forEach(g => { const t = g.tagName, cl = 'articulations>' + t; if (half(g)) return;
           if (t === 'breath-mark') { k(cl, 'keep'); return; }
-          if (VART.indexOf(t) >= 0 && t === pickA) { k(cl, 'keep'); return; }
-          k(cl + (VART.indexOf(t) >= 0 ? '[同音第二个]' : ''), 'rep', t); }); return; }
+          if (pickA.el.indexOf(t) >= 0) { k(cl, 'keep'); return; }   /* v70.8 T8：收下的两个（含半断奏） */
+          k(cl + (VART.indexOf(t) >= 0 ? '[同音同组第二个]' : ''), 'rep', t); }); return; }
         if (tg === 'ornaments') { const pick = (rest || c !== q(nt, 'ornaments')) ? null : VORN.find(t => c.querySelector(':scope > ' + t));
           if (pick) P.orn[ORN_V[pick]] = (P.orn[ORN_V[pick]] || 0) + 1;
           [...c.children].forEach(g => { const t = g.tagName, cl = 'ornaments>' + t; if (half(g)) return;
@@ -233,7 +241,9 @@ function censusFn(x) {
   };
   const barCensus = bl => [...bl.children].forEach(c => { const tg = c.tagName, cls = 'barline>' + tg; if (half(c)) return;
     if (BAR.indexOf(tg) < 0) { k(cls, 'rep', tg); return; }
-    if (tg === 'ending') { const n = c.getAttribute('number') || '1'; /^\s*[12]\s*$/.test(n) ? k(cls, 'keep') : k(cls + '[' + n + ']', 'rep', '房子编号'); return; }
+    /* v70.8 有意迁移（规格 §2.6 F3 / §4.3 tv_mxlsrc :378）：房号列表（1–16 的整数，逗号 / 空白分隔，至多 8 个）都收（voltaNo），读不通的才进报告 */
+    if (tg === 'ending') { const n = c.getAttribute('number') || '1', L = n.split(/[,\s]+/).filter(Boolean);
+      (L.length && L.length <= 8 && L.every(x => /^\d+$/.test(x) && +x >= 1 && +x <= 16)) ? k(cls, 'keep') : k(cls + '[' + n + ']', 'rep', '房子编号'); return; }
     if (tg === 'bar-style') { const v = c.textContent.trim(); ['regular', 'light-light', 'light-heavy', 'heavy-light'].indexOf(v) >= 0 ? k(cls, 'keep') : k(cls + '[' + v + ']', 'rep', 'bar-style'); return; }
     k(cls, 'keep'); });
   /* 时值读不出（type 缺、duration 凑不成单个时值、休止也拆不开）→ 照收但计 skip.notes（同导入） */
@@ -327,8 +337,8 @@ function censusFn(x) {
   S.measures.forEach(m => { (m.voxes || []).forEach(r => (r || []).forEach(c => { if (!c) return;
       if (c.ferm) got.ferm++; if (c.breath) got.breath++; if (c.trem) got.trem++; if (c.trem2) got.trem2++; if (c.grace && c.grace.notes) got.grace += c.grace.notes.length;
       (c.lyrics || []).forEach(t => { if (t && String(t).trim()) got.lyr++; }); if (c.fing) got.fing++; (c.adds || []).forEach(a => { if (a && a.fing) got.afing++; });
-      if (c.gliss) got.gliss++; if (c.artic) got.artic[c.artic] = (got.artic[c.artic] || 0) + 1; if (c.orn) got.orn[c.orn] = (got.orn[c.orn] || 0) + 1;
-      if (c.dynTo && (c.dyn === 'cresc.' || c.dyn === 'dim.')) got.dash++; }));
+      if (c.gliss) got.gliss++; if (c.artic) got.artic[c.artic] = (got.artic[c.artic] || 0) + 1; if (c.artic && c.artic2) got.artic[c.artic2] = (got.artic[c.artic2] || 0) + 1; if (c.orn) got.orn[c.orn] = (got.orn[c.orn] || 0) + 1;   /* v70.8 T8 第二槽同数 */
+      if (c.dynTo && (c.dyn === 'cresc.' || c.dyn === 'dim.')) got.dash++; if (c.dyn2To && (c.dyn2 === 'cresc.' || c.dyn2 === 'dim.')) got.dash++; }));   /* v70.8 T7：跟在力度后的 cresc. / dim. 进 dyn2、虚线挂在 dyn2To */
     (m.tabs || []).forEach(r => (r || []).forEach(c => { if (c && c.ferm) got.ferm++; })); });
   const OB = (im.skip && im.skip.otherBy) || {};
   if (P.dash > got.dash) { const n = P.dash - got.dash; EXP['dashes'] = (EXP['dashes'] || 0) + n;   /* 没挂上的延续虚线（跟别的文字 / 跟在真力度后转成标注的 cresc.）该进报告 */
@@ -385,7 +395,8 @@ function censusFn(x) {
   const pr = k => R['probe ' + k];
   { const r = pr('grace5'); T(r.skip.notes === 2 && r.grace0 && (r.grace0.notes || []).length === 3, 'S3① 5 个倚音一组 → skip.notes=2、前 3 个挂到主音', J([r.skip, r.grace0])); }
   { const r = pr('tabv2'); T(r.cols[0][1][0] === 4 && r.skip.voices === 1 && Math.abs(r.beats[0][0] - 4) < 1e-6, 'S3② 六线谱 4 个四分音符＋backup＋voice 2 全音符 → 4 列、skip.voices=1、小节 4 拍不超拍', J({ cols: r.cols[0], beats: r.beats[0], skip: r.skip })); }
-  { const r = pr('volta'); T(r.OB['房子编号'] === 2 && r.skip.other === 2, 'S3③ number="1, 2" 与 "3" 的房子各计 1（房子编号 2）、单个 1 / 2 不计', J(r.skip)); }
+  /* v70.8 有意迁移（规格 §2.6 F3）：「1, 2」与「3」写 voltaNo、不再计数（此前各计 1、房子编号 2） */
+  { const r = pr('volta'); T(!r.OB['房子编号'] && r.skip.other === 0, 'S3③ number="1, 2" 与 "3" 的房子写进 voltaNo、不再计「房子编号」（v70.8 F3；此前各计 1）', J(r.skip)); }
   { const r = pr('arp'); T(r.OB['琶音'] === 2 && r.skip.other === 2, 'S3④ 琶音按列计：和弦每音带 <arpeggiate> 计 1、<non-arpeggiate> 计 1', J(r.skip)); }
   { const r = pr('gchord'); T(r.skip.notes === 1 && r.grace0 && (r.grace0.notes || []).length === 1, 'S3⑤ 和弦倚音（<grace> 带 <chord>）计 skip.notes、第一个倚音照收', J([r.skip, r.grace0])); }
   { const r = pr('misc'), want = ['caesura', 'wavy-line', 'notehead-diamond', 'up-bow', 'pedal', 'bracket', 'dashes', 'lyric', 'dynamics', 'bar-style', 'fermata', 'cue'];
@@ -414,9 +425,10 @@ function censusFn(x) {
     catch (e) { code = e.status; msg = (e.stdout || '') + (e.stderr || ''); }
     try { fs.unlinkSync(tmp); } catch (_) {}
     /* v70.4 有意迁移：震音不再计数——侏儒去掉白名单后剩下的延续虚线 3 / 括号符头 9 不过门；阿特拉斯白名单写了已经不计的「震音」50 对（实际 0）且没签字也不过门 */
-    T(code === 1 && /未过质量门/.test(msg) && /lc6838113[^\n]*其他「dashes」3（白名单 0）/.test(msg) && /lc6838113[^\n]*其他「notehead-paren」9（白名单 0）/.test(msg) && !/lc6838113[^\n]*震音/.test(msg)
+    /* v70.8 有意迁移（规格 §2.3 T7 / §3.2 ⑩ dashes 重核）：跟在真力度后面的 cresc. / dim. 进 dyn2、虚线挂上，侏儒没挂上的延续虚线 3 → 2 */
+    T(code === 1 && /未过质量门/.test(msg) && /lc6838113[^\n]*其他「dashes」2（白名单 0）/.test(msg) && /lc6838113[^\n]*其他「notehead-paren」9（白名单 0）/.test(msg) && !/lc6838113[^\n]*震音/.test(msg)
       && /lc4985985[^\n]*白名单缺签字[^\n]*其他「震音」0（白名单 50）/.test(msg),
-      'S5 质量门③：去掉白名单的侏儒（虚线 3 / 符头 9，不再有震音）、白名单与实际不符且没签字的阿特拉斯都不过门，逐曲点名', msg.trim().slice(0, 900)); }
+      'S5 质量门③：去掉白名单的侏儒（虚线 2〔v70.8 起跟在力度后的 1 条挂上〕/ 符头 9，不再有震音）、白名单与实际不符且没签字的阿特拉斯都不过门，逐曲点名', msg.trim().slice(0, 900)); }
 
   /* ===== C 编辑纠错（§3.1 C） ===== */
   const c1 = await pg.evaluate(() => { const R = {};
