@@ -228,7 +228,8 @@ module.exports = {
         const ids = [...new Set(ROWS.filter(r => r.suite === su).flatMap(r => r.ids))];
         const r = spawnSync(process.execPath, [path.join(ctx.TESTS, su + '.js')], { cwd: ctx.TESTS, env: Object.assign({}, process.env, { ONLY: ids.join(',') }), encoding: 'utf8', maxBuffer: 64 << 20, timeout: 900000 });
         const out = String(r.stdout || '') + String(r.stderr || '');
-        ids.forEach(id => { const L = out.split('\n').filter(l => new RegExp('^(✅|❌) ' + id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b').test(l)); res[su + ':' + id] = L.length > 0 && L.every(l => l.startsWith('✅')); });
+        /* 断言编号可带小写分项后缀（版面组写 J1a–J1d、S1a / S1b、E1a / E1b）：「J1」认 J1 与 J1a…，不认 J10 */
+        ids.forEach(id => { const L = out.split('\n').filter(l => new RegExp('^(✅|❌) ' + id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[a-z]*\\b').test(l)); res[su + ':' + id] = L.length > 0 && L.every(l => l.startsWith('✅')); });
       }
       const rep = [], bad = [];
       for (const r of ROWS) {
