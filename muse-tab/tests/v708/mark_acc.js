@@ -4,8 +4,13 @@
        新外壳「更多 ▾」「提示记号」（选中音三态）/「自动提示」（整曲开关）可见可用，?next=0 与旧外壳没有
    A2  R1 几何：上一小节 ♯F、本小节 F 印 ♮、第二个 F 不印；G 调样例（五线谱印 ♯、简谱印 ♮）；转调样例（C 调 F♯ → 下一小节 G 调 F♯ 不印）；
        换谱号样例（同一谱位不同音高不印）；连音线样例（F♯ 连进来、后面未连的 F 印 ♮，续音本身不印且不占首音）
+   A2j 审核修 engrave F2 / accept F5：简谱括号形式「(♮)5」——acc_r1 的 A2g / A2h 切简谱：右括号墨迹到后面数字墨迹 ≥1px、左括号到前一列数字墨迹 ≥0.5px（canvas 量字墨）
    A3  导入 fixtures/notation/st_acc_courtesy.musicxml / jp_acc_courtesy.musicxml：源谱印的 ⊆ 引擎印的 ∪ accShow（记号与括号一起比）、'n' 计数、导入后无 _accSrc 键
+   A3b 审核修 accept F8（规格 §2.1.2 ④）：新外壳导入面板依据行有「提示临时记号：保留 N 处」（N＝导入返回的 accKept.show）；?next=0 依据行不变（没有这一行）
    A4  导出 <accidental cautionary="yes">（2 再加 parentheses）、acc 'n' 写 natural；位置过 XSD（<dot> 之后、<time-modification> 之前）、往返相等
+   A4c 审核修 accept F2：引擎印的提示（R1：accCour 谱上一小节 ♯F → 本小节 F 印 ♮；G6：层对的括号提示）数据没有 accShow 也写 <accidental cautionary="yes">
+       （G6 加 parentheses）；再导入后五线谱计划（印什么、带不带括号）逐音相等；有 music21 时（PYTHONPATH）读出的这个音 accidental.displayStatus 为真；
+       老谱（无 accCour、无层对）导出不变（g6 置 0 的 G1 夹具无 cautionary）
    G1  (♯) 括号字形 U+E26A / U+E26B 包住、每声部一次、同时起拍的同度音不印括号
    接口（第 0 步已合入）：accPrevAlt(mi, vi)（index.html）——本组实现；版面组 jpAccPlan 只读它（o.prev）与 accShow（force / paren）。
    v70.8 A1（记谱字段组 · 临时记号）断言：
@@ -55,7 +60,7 @@ function PAGE_ACC(arg) {
 }
 
 module.exports = {
-  seg: 'mark_acc', owner: '记谱字段组', ids: ['A1', 'A2', 'A3', 'A4', 'G1'],
+  seg: 'mark_acc', owner: '记谱字段组', ids: ['A1', 'A2', 'A2j', 'A3', 'A3b', 'A4', 'A4c', 'G1'],
   run: async ctx => {
     const { T, want, open, EV, J, FX708, FXN } = ctx;
     const rd = f => JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -132,6 +137,28 @@ module.exports = {
       T(!geoBad.length, 'A2 几何：临时记号右缘在符头左缘之左，括号形式左括号 · 字形 · 右括号从左到右不相交', geoBad.slice(0, 6).join(' | '));
       ctx.note('A2 acc_r1 的简谱列（jp）由版面组 jpAccPlan 出（读 accPrevAlt / accShow），本段不判：' + jpN.slice(0, 6).join('；'));
     }
+    if (want('A2j') || want('A2')) {
+      const pg = await pg0(), FX = rd(path.join(FX708, 'acc_r1.json'));
+      const cs = FX.cases.filter(c => c.id === 'A2g' || c.id === 'A2h').map(c => { const s = JSON.parse(JSON.stringify(c.song)); delete s.voxNotations; return { id: c.id, song: s }; });
+      const r = await EV(pg, cs => cs.map(c => {
+        const sv = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); sv.setAttribute('style', 'position:fixed;left:-5000px;top:0'); document.body.appendChild(sv);
+        try {
+          renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(c.song))), target: sv, paperW: 870 });
+          const cx = document.createElement('canvas').getContext('2d'); cx.textAlign = 'center';
+          const ink = t => { const st = getComputedStyle(t); cx.font = st.fontWeight + ' ' + st.fontSize + ' ' + st.fontFamily; const m = cx.measureText(t.textContent), x = +t.getAttribute('x'), y = +t.getAttribute('y');
+            return [x - m.actualBoundingBoxLeft, y - m.actualBoundingBoxAscent, x + m.actualBoundingBoxRight, y + m.actualBoundingBoxDescent]; };
+          const tf = el => { const m = /translate\(([-\d.]+),([-\d.]+)\)\s*scale\(([-\d.]+)/.exec(el.getAttribute('transform') || ''); return m ? { x: +m[1], y: +m[2], s: +m[3] } : null; };
+          const box = (el, nm) => { const t = tf(el), b = SMUFL[nm].bb; return [t.x + b[0] * t.s, t.y - b[3] * t.s, t.x + b[2] * t.s, t.y - b[1] * t.s]; };
+          const digs = [...sv.querySelectorAll('text')].filter(t => /^[0-7]$/.test(t.textContent) && +t.getAttribute('font-size') >= 12).map(t => ({ b: ink(t) }));
+          const P = nm => [...sv.querySelectorAll('path')].filter(e => e.getAttribute('d') === SMUFL[nm].d).map(e => box(e, nm));
+          const vo = (a, b) => a[1] < b[3] && a[3] > b[1];
+          const rg = P('accidentalParensRight').map(b => { const ds = digs.filter(d => vo(d.b, b) && d.b[0] > b[0]).sort((u, v) => u.b[0] - v.b[0]); return ds.length ? +(ds[0].b[0] - b[2]).toFixed(2) : null; });
+          const lg = P('accidentalParensLeft').map(b => { const ds = digs.filter(d => vo(d.b, b) && d.b[2] < b[2]).sort((u, v) => v.b[2] - u.b[2]); return ds.length ? +(b[0] - ds[0].b[2]).toFixed(2) : null; });
+          return { id: c.id, rg, lg };
+        } finally { sv.remove(); } }), cs);
+      const ok = Array.isArray(r) && r.length === 2 && r.every(x => x.rg.length && x.rg.every(g => g != null && g >= 1) && x.lg.every(g => g == null || g >= 0.5));
+      T(ok, 'A2j 简谱括号形式「(♮)5」：右括号墨迹到后面数字墨迹 ≥1px、左括号到前一列数字墨迹 ≥0.5px（acc_r1 A2g / A2h 切简谱；审核修 engrave F2：带括号时整组左移）', J(r));
+    }
 
     /* ===== A3 导入 ===== */
     if (want('A3')) {
@@ -194,6 +221,55 @@ module.exports = {
     }
 
     /* ===== A4 导出 ===== */
+    if (want('A3b')) {
+      const fp = path.join(FXN, 'st_acc_courtesy.musicxml');
+      const pick = async q => { const A2 = await open(q), p2 = A2.pg;
+        try { await p2.click('#dt-add'); await p2.waitForSelector('.nf-modal [data-scene]'); await p2.click('.nf-tabs [data-v="import"]'); await p2.waitForSelector('#nf-isrc');
+          const [fc] = await Promise.all([p2.waitForEvent('filechooser', { timeout: 5000 }), p2.click('#nw-import')]); await fc.setFiles(fp);
+          await p2.waitForFunction(() => !!(NWP.state && NWP.state.imp.a) && !!document.querySelector('#nf-ibasis'), null, { timeout: 8000 });
+          return await p2.evaluate(() => ({ rows: [...document.querySelectorAll('#nf-ibasis p')].map(p => p.querySelector('i').textContent), kept: (NWP.state.imp.a.r.accKept || {}).show || 0 }));
+        } catch (e) { return { err: e.message }; } };
+      const n = await pick('x=1'), z = await pick('next=0');
+      const row = x => (x.rows || []).filter(t => /^提示临时记号：保留 \d+ 处$/.test(t));
+      T(n && !n.err && n.kept > 0 && J(row(n)) === J(['提示临时记号：保留 ' + n.kept + ' 处']) && z && !z.err && row(z).length === 0,
+        'A3b 新外壳导入面板依据行「提示临时记号：保留 N 处」（N＝accKept.show）；?next=0 没有这一行', J({ n, z }));
+    }
+    if (want('A4c') || want('A4')) {
+      const pg = await pg0(), G6F = rd(path.join(FX708, 'g6_paren.json'));
+      const N = (d, o) => Object.assign({ dur: 4, dotted: false, deg: d, acc: '', oct: 0, lyrics: [], tie: false }, o || {});
+      const R1S = { v: 3, title: 'A4c', key: 'C', beats: 4, unit: 4, tempo: 90, capo: 0, customChords: {}, accCour: 1, tabVoices: [], voxVoices: ['旋律'], voxNotations: ['staff'], lyricLines: 0,
+        measures: [{ tabs: [], repeatStart: false, repeatEnd: false, voxes: [[N(4, { acc: '#' }), N(5), N(6), N(5)]] }, { tabs: [], repeatStart: false, repeatEnd: false, voxes: [[N(4), N(4), N(3, { dur: 2 })]] }] };
+      const cases = [{ id: 'R1', song: R1S }].concat(G6F.cases.map(c => ({ id: c.id, song: c.song })));
+      const rr = await EV(pg, cs => cs.map(c => { const s = migrate(JSON.parse(JSON.stringify(c.song))), x = exportMusicXML(s), r2 = importMusicXML(x);
+        const k = V708.g6; V708.g6 = 0; let x0; try { x0 = exportMusicXML(migrate(JSON.parse(JSON.stringify(c.song)))); } finally { V708.g6 = k; }
+        const acc = (x.match(/<accidental[^>]*>[^<]*<\/accidental>/g) || []);
+        return { id: c.id, x, acc, cau0: (x0.match(/cautionary="yes"/g) || []).length, s2: r2.song, err: r2.error || null }; }), cases);
+      const all = s => { const o = []; s.measures.forEach((m, mi) => (m.voxes || []).forEach((r, vi) => (r || []).forEach((c, ci) => { if (c && c.deg && !c.hid) o.push({ mi, ci, vi }); }))); return o; };
+      const bad = [];
+      for (const r of rr) {
+        if (r.err) { bad.push(r.id + ' 再导入出错 ' + r.err); continue; }
+        const src = cases.find(c => c.id === r.id).song, exps = all(src);
+        const a = await EV(pg, PAGE_ACC, { song: src, exps }), b = await EV(pg, PAGE_ACC, { song: r.s2, exps });
+        if (J(a.plan) !== J(b.plan)) bad.push(r.id + ' 往返计划不等 ' + J(a.plan) + ' ≠ ' + J(b.plan));
+        const want = r.id === 'R1' ? ['<accidental cautionary="yes">natural</accidental>'] : null;
+        if (want && J(r.acc) !== J(want)) bad.push(r.id + ' accidental ' + J(r.acc));
+        const pz = a.plan.filter(x => /^\(/.test(x || '')).length;
+        if (r.id !== 'R1' && r.acc.filter(t => /cautionary="yes" parentheses="yes"/.test(t)).length !== pz) bad.push(r.id + ' 括号提示 ' + pz + ' 处，导出 ' + J(r.acc));
+        if (r.id !== 'R1' && r.cau0) bad.push(r.id + ' V708.g6=0 仍写 cautionary');
+      }
+      /* music21（可选）：R1 那个 ♮ 的 displayStatus */
+      const { spawnSync } = require('child_process'), PY = process.env.EXTREAD_PY || 'python3';
+      const probe = spawnSync(PY, ['-c', 'import music21'], { encoding: 'utf8', env: process.env });
+      let m21 = 'skip';
+      if (probe.status === 0) {
+        const f = path.join(os.tmpdir(), 'tv_v708_a4c_' + process.pid + '.musicxml'); fs.writeFileSync(f, rr[0].x);
+        const py = 'import sys, music21\ns = music21.converter.parse(sys.argv[1])\nns = list(s.recurse().notes)\nprint(",".join("%s%s:%s" % (n.pitch.name, n.pitch.octave, (n.pitch.accidental is not None and n.pitch.accidental.displayStatus)) for n in ns))';
+        const o = spawnSync(PY, ['-c', py, f], { encoding: 'utf8', env: process.env }); try { fs.unlinkSync(f); } catch (_) {}
+        m21 = String(o.stdout || o.stderr || '').trim();
+        if (!/^F#4:\w+,G4:\w+,A4:\w+,G4:\w+,F4:True,F4:(False|None),E4:\w+$/.test(m21)) bad.push('music21 ' + m21.slice(0, 200));
+      } else if (process.env.EXTREAD_REQUIRE === '1') bad.push('music21 不可用');
+      T(!bad.length, 'A4c 引擎印的提示（R1 ♮、G6 括号）导出 cautionary（G6 加 parentheses）、再导入后计划逐音相等；V708.g6 置 0 不写；music21 读出 R1 那个 ♮ 要显示（' + (m21 === 'skip' ? '本机无 music21，跳过' : 'music21 已核') + '）', bad.slice(0, 6).join(' | '));
+    }
     if (want('A4')) {
       const pg = await pg0();
       const XSD = path.join(ctx.TESTS, 'fixtures', 'xsd', 'musicxml.xsd');

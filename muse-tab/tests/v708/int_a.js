@@ -1,8 +1,8 @@
 'use strict';
 /* tv_v708int · 记谱字段组段（v70.8a 的 D-31 删除清单；v70.8b 增 L3 / L4 / L5；规格 §1.9 / §2.7 / §4.1）。
    N2b 连音拆分后半截（超拍顺延 overflowCarry）/ 拆段副本（pstCont）/ 变休止（restNote）三处不留新记号字段：
-       前两处删 artic2 / dyn2 / dyn2To / accShow（含 adds[i].accShow）；变休止删 artic2 / accShow（含 adds）——它本来就把力度 dyn 留在休止上，dyn2 / dyn2To 随 dyn 一起留（不成孤儿；
-       规格 §1.9「补删 dyn2 / dyn2To」按「随原清单删同族字段」落实，见 A2 报告）；重载（migrate）后不出现孤儿 artic2 被提成 artic
+       前两处删 artic2 / dyn2 / dyn2To / accShow（含 adds[i].accShow）；变休止删 artic2 / accShow（含 adds）——它本来就把力度 dyn / dynTo 留在休止上，dyn2 随 dyn 一起留（不成孤儿；
+       审核① C1-m1 签：保留实现，规格 D-31 / §1.9 已改；A 案后「f＋<」是 dyn='<'＋dynTo、dyn2='f'）；重载（migrate）后不出现孤儿 artic2 被提成 artic
    X1  （b）层谱号副本 layClefPut：恰在该拍起拍的列 / hid 休止切开 / 下一小节第 0 列
    X2  （b）层随宿主改名 voxRename
    X3  （b）trem2Ok 加 !trem2N(b)；migrate 对 src 只查类型与长度；服务端 trem2 / src 不按值域拒收 */
@@ -14,9 +14,10 @@ module.exports = {
     const P = await open('x=1');
     const r = await EV(P.pg, () => {
       const V = (deg, o) => Object.assign({ dur: 4, dotted: false, deg, acc: '', oct: 0, lyrics: [], tie: false }, o || {});
-      const NEW = { artic: 'stacc', artic2: 'accent', dyn: 'f', dyn2: '<', dyn2To: { mi: 1, ci: 1 }, accShow: 1, adds: [{ deg: 3, acc: '', oct: 0, accShow: 2 }] };
+      /* 审核修 C1-M1（A 案）：「f＋<」规整后发夹带终点在首槽 dyn / dynTo、力度在 dyn2（载入即规整，dyn2To 不再出现） */
+      const NEW = { artic: 'stacc', artic2: 'accent', dyn: '<', dynTo: { mi: 1, ci: 1 }, dyn2: 'f', accShow: 1, adds: [{ deg: 3, acc: '', oct: 0, accShow: 2 }] };
       const S = m0 => ({ v: 3, title: 'n2b', key: 'C', beats: 4, unit: 4, tempo: 90, capo: 0, customChords: {}, tabVoices: [], voxVoices: ['旋律'], voxNotations: ['staff'], lyricLines: 0, measures: m0 });
-      const keys = c => ['artic', 'artic2', 'dyn', 'dyn2', 'dyn2To', 'accShow'].filter(k => c[k] != null).concat((c.adds || []).some(a => a && a.accShow != null) ? ['adds.accShow'] : []);
+      const keys = c => ['artic', 'artic2', 'dyn', 'dynTo', 'dyn2', 'dyn2To', 'accShow'].filter(k => c[k] != null).concat((c.adds || []).some(a => a && a.accShow != null) ? ['adds.accShow'] : []);
       const out = {};
       /* ① 超拍顺延：第 1 小节第 2 个音（附点二分）跨小节线 → 拆成二分＋四分，后半截挪到第 2 小节开头 */
       undoStack.length = 0; redoStack.length = 0;
@@ -36,8 +37,8 @@ module.exports = {
       const re = migrate(JSON.parse(JSON.stringify(song)));
       out.reload = keys(re.measures[0].voxes[0][0]);
       return out; });
-    const ok = r && r.split.ok && J(r.split.tail) === '[]' && J(r.split.head) === J(['artic', 'artic2', 'dyn', 'dyn2', 'dyn2To', 'accShow', 'adds.accShow']) && r.split.tailTie
-      && J(r.cont) === '[]' && r.rest.deg === 0 && J(r.rest.keys) === J(['dyn', 'dyn2', 'dyn2To']) && J(r.reload) === J(['dyn', 'dyn2', 'dyn2To']);
-    T(ok, 'N2b 超拍顺延的后半截、拆段副本不留 artic2 / dyn2 / dyn2To / accShow（含和音 accShow，前半截照旧）；变休止删 artic2 / accShow（含和音），力度 dyn 与 dyn2 / dyn2To 一起留在休止上；重载不提升孤儿', J(r));
+    const ok = r && r.split.ok && J(r.split.tail) === '[]' && J(r.split.head) === J(['artic', 'artic2', 'dyn', 'dynTo', 'dyn2', 'accShow', 'adds.accShow']) && r.split.tailTie
+      && J(r.cont) === '[]' && r.rest.deg === 0 && J(r.rest.keys) === J(['dyn', 'dynTo', 'dyn2']) && J(r.reload) === J(['dyn', 'dynTo', 'dyn2']);
+    T(ok, 'N2b 超拍顺延的后半截、拆段副本不留 artic2 / dyn / dynTo / dyn2 / accShow（含和音 accShow，前半截照旧）；变休止删 artic2 / accShow（含和音），dyn / dynTo 与 dyn2 一起留在休止上（审核① C1-m1 签）；重载不提升孤儿', J(r));
   }
 };

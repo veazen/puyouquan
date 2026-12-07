@@ -100,7 +100,9 @@ const FX_HIDE = MX([{ name: 'Soprano', hide: true, notes: [['C', 5], ['D', 5], [
 const STRIP698 = s0 => { const s = JSON.parse(JSON.stringify(s0)); ['voxClefOct', 'voxTransp', 'rowNames', 'voxShort', 'intent'].forEach(k => delete s[k]);
   /* v70.8 有意迁移（规格 §1.9 / §3.2 ⑩，记谱字段组 A2）：col.dyn2 / dyn2To / artic2 与 mea.voltaNo / rptN / navTxt 当新字段去掉（曲库按 v70.8 重导后对拍基线；
      T7 发夹回原列、T8 骊歌新增演奏法等「非字段变化」剥不回去，那几首转认快照，见规格 §3.2 ⑩） */
-  (s.measures || []).forEach(m => { delete m.voltaNo; delete m.rptN; delete m.navTxt; (m.voxes || []).forEach(cs => (cs || []).forEach(c => { if (c) { delete c.dyn2; delete c.dyn2To; delete c.artic2; } })); });
+  /* 审核修 C1-M1（A 案：发夹 / 渐变与别的记号同列时占首槽 dyn / dynTo）：去掉第二个记号时留下「先画的那个」（非发夹的那一个、终点一起去掉）＝A 案前 d 在首槽时剥出来的同一份 */
+  const H8 = v => v === '<' || v === '>' || v === 'cresc.' || v === 'dim.' || v === 'decresc.';
+  (s.measures || []).forEach(m => { delete m.voltaNo; delete m.rptN; delete m.navTxt; (m.voxes || []).forEach(cs => (cs || []).forEach(c => { if (c) { if (c.dyn2 && H8(c.dyn) && !H8(c.dyn2)) { c.dyn = c.dyn2; delete c.dynTo; } delete c.dyn2; delete c.dyn2To; delete c.artic2; } })); });
   /* v70.4 有意迁移：曲库重建后阿特拉斯 / 侏儒带双音震音 col.trem2——同样当新字段去掉（去掉后＝v70.3 的 2:1 连音谱，与基线逐字节相同） */
   (s.measures || []).forEach(m => { delete m.tempos; [m.voxes, m.tabs].forEach(R => (R || []).forEach(cs => (cs || []).forEach(c => { if (!c) return; delete c.syl; delete c.tieSlur; delete c.trem2;
     ['grace', 'graceA'].forEach(k => { if (c[k] && typeof c[k] === 'object') delete c[k].slash; }); }))); });

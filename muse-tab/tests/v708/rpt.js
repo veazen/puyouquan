@@ -9,6 +9,10 @@
    V4b 强制新路径（playOrderOf(s, mi, {nw:1})）跑 56 份样本＋D.C. / D.S. 带房子小样（Vc / Vd），逐事件等于老路径；Vb（rptN＋旧 volta）按 D-13 映射
    V5  ×N：没有房子的反复段在反复结束线上方印「×N」（PQ Serif 斜体，与房号同一档），简谱同样印；有房子的段不印
    V6  navTxt：SVG esc、MusicXML xesc、显示截到 24 字、数据不截；播放不受影响（fixtures/v708/rpt_paths.json Ve）
+   V8  审核修 accept F1：真实入口——1280×800 新外壳右键第 1 行小节线（反复结束＋D.C. 小节，菜单最长），房子编号 / 反复次数 / 导航文字三项都在视口内、
+       点得到（elementFromPoint 命中）；先断言可见再点「房子编号」→ 输入框弹出、填「1, 2」确定 → 数据 voltaNo [1,2]；?next=0 菜单没有这三项、位置照旧
+   V9  审核修 accept F4：单小节反复（同一小节 repeatStart＋repeatEnd＋rptN 3）前面是没有反复线的末房：×3 照印（此前扫到上一段的房子不印、照奏 3 遍）；
+       有房子的段 rptNSecOk 为假（新外壳菜单不给「反复次数」）
    V7  导出 <ending number="1, 2">、<repeat times="3">、导航 <words> 往返逐项相等（fixtures/notation/st_volta_multi.musicxml）；房子编号不再计数
    接口：voltaNoOf / voltaKey / rptNOf / navTxtOf / voltaNoParse / rptNShow、voltaNoSet / rptNSet / navTxtSet（新外壳小节线菜单）、playOrderOf(s, mi, opt) / playOrderNew。 */
 const fs = require('fs'), path = require('path');
@@ -48,10 +52,10 @@ const REF = `function(s, startMi){
   return o.length?o:[0];
 }`;
 module.exports = {
-  seg: 'rpt', owner: '记谱字段组', ids: ['V1', 'V2', 'V2b', 'V3', 'V3b', 'V4', 'V4b', 'V5', 'V6', 'V7'],
+  seg: 'rpt', owner: '记谱字段组', ids: ['V1', 'V2', 'V2b', 'V3', 'V3b', 'V4', 'V4b', 'V5', 'V6', 'V7', 'V8', 'V9'],
   run: async ctx => {
     const { T, want, open, EV, J, FXN, FX708, ROOT, TESTS } = ctx;
-    if (!['V1', 'V2', 'V2b', 'V3', 'V3b', 'V4', 'V4b', 'V5', 'V6', 'V7'].some(want)) return;
+    if (!['V1', 'V2', 'V2b', 'V3', 'V3b', 'V4', 'V4b', 'V5', 'V6', 'V7', 'V8', 'V9'].some(want)) return;
     const rd = f => fs.readFileSync(f, 'utf8');
     const RP = JSON.parse(rd(path.join(FX708, 'rpt_paths.json')));
     const P = await open('x=1');
@@ -150,6 +154,51 @@ module.exports = {
           same: JSON.stringify(s) === before, xw: (x.match(/<words>[^<]*<\/words>/g) || []), order: playOrderOf(s, 0).join(','), back: s2.measures.map(m => m.navTxt || '') }; }, ve.song);
       T(r && r.fine && !r.raw && r.dc24 && !r.dcFull && r.same && r.xw.indexOf('<words>Fine &lt;&amp; coda&gt;</words>') >= 0 && r.xw.some(w => w.indexOf(ve.song.measures[2].navTxt) >= 0) && r.order === ve.order.join(',') && r.back[0] === 'Fine <& coda>',
         'V6 navTxt：SVG 文字 esc、超长显示截到 24 字、数据不截；MusicXML words xesc 且写全文；播放不受影响；再导入取回导航文字', J(r));
+    }
+    if (want('V9')) {
+      const r = await EV(P.pg, () => {
+        const mk = d => ({ dur: 2, dotted: false, deg: d, acc: '', oct: 0, lyrics: [], tie: false });
+        const S = f => { const s = { v: 3, title: 'v9', key: 'C', beats: 4, unit: 4, tempo: 90, capo: 0, customChords: {}, tabVoices: [], voxVoices: ['旋律'], voxNotations: ['staff'], lyricLines: 0, measures: [] };
+          for (let i = 0; i < 6; i++) s.measures.push({ tabs: [], voxes: [[mk(1 + i % 7), mk(2)]], repeatStart: false, repeatEnd: false }); f(s.measures); return migrate(s); };
+        const A = S(M => { M[0].repeatStart = true; M[1].volta = 1; M[1].repeatEnd = true; M[2].volta = 2; M[3].repeatStart = true; M[3].repeatEnd = true; M[3].rptN = 3; });
+        const B = S(M => { M[0].repeatStart = true; M[1].volta = 1; M[1].repeatEnd = true; M[1].rptN = 3; M[2].volta = 2; });
+        const xn = s => { const h = __off8(s); return (h.match(/data-rptn="\d+"/g) || []).join(','); };
+        return { a: A.measures.map((_, i) => rptNShow(i, A)).join(','), ax: xn(A), ao: playOrderOf(A, 0).map(x => x + 1).join(' '), b: rptNSecOk(1, B), bs: rptNShow(1, B) };
+      });
+      T(r && r.a === '0,0,0,3,0,0' && r.ax === 'data-rptn="3"' && r.ao === '1 2 1 3 4 4 4 5 6' && r.b === false && r.bs === 0,
+        'V9 单小节反复（前面是没有反复线的末房）照印 ×3、奏 3 遍；房子里的反复结束小节 rptNSecOk 为假、×N 不印（菜单不给「反复次数」）', J(r));
+    }
+    if (want('V8')) {
+      const one = async q => {
+        const O = await open(q, { w: 1280, h: 800 });
+        await EV(O.pg, () => {
+          try { hideStartPad(); } catch (_) {}
+          const mk = deg => ({ dur: 4, dotted: false, deg, acc: '', oct: 0, lyrics: [], tie: false });
+          loadSong({ v: 3, title: 'v8', key: 'C', beats: 4, unit: 4, tempo: 90, capo: 0, customChords: {}, tabVoices: [], voxVoices: ['旋律'], voxNotations: ['staff'], lyricLines: 0,
+            measures: Array.from({ length: 12 }, (_, i) => ({ tabs: [], voxes: [[mk(1 + i % 7), mk(2), mk(3), mk(4)]], repeatStart: false, repeatEnd: i === 1, dc: i === 1 })) });
+          render(); const sc = document.querySelector('#paper') || document.scrollingElement; try { sc.scrollTop = 0; } catch (_) {}
+        });
+        await new Promise(r => setTimeout(r, 300));
+        const bb = await EV(O.pg, () => { const e = document.querySelector('#score [data-bar="1:2:vox:0"]'); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+        if (!bb || bb.err) return { q, none: 1, bb };
+        await O.pg.mouse.click(bb.x, bb.y, { button: 'right' }); await new Promise(r => setTimeout(r, 300));
+        const m = await EV(O.pg, () => { const pm = document.getElementById('popmenu'); if (!pm) return null; const vh = innerHeight;
+          const it = k => { const e = pm.querySelector('[data-k="' + k + '"]'); if (!e) return null; const q = e.getBoundingClientRect(), h = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);   /* 不滚动：body 不滚，用户也滚不到 */
+            return { inView: q.top >= 0 && q.bottom <= vh, hit: !!h && (h === e || e.contains(h)) }; };
+          const R = pm.getBoundingClientRect();
+          return { top: Math.round(R.top), bot: Math.round(R.bottom), vh, vno: it('vno'), rptn: it('rptn'), navt: it('navt'), clr: it('clr') }; });
+        let set = null;
+        if (m && m.vno && m.vno.inView && m.vno.hit) {
+          const q2 = await EV(O.pg, () => { const e = document.querySelector('#popmenu [data-k="vno"]'), r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+          await O.pg.mouse.click(q2.x, q2.y); await new Promise(r => setTimeout(r, 200));
+          set = await EV(O.pg, () => { const i = document.getElementById('ask-in'); if (!i) return { noAsk: 1 }; i.value = '1, 2'; document.getElementById('ask-ok').click(); return { v: JSON.stringify(song.measures[2].voltaNo || null), volta: song.measures[2].volta }; });
+        }
+        return { q, bb, m, set };
+      };
+      const N = await one('x=1'), Z = await one('next=0');
+      const okN = N && N.m && ['vno', 'rptn', 'navt', 'clr'].every(k => N.m[k] && N.m[k].inView && N.m[k].hit) && N.m.bot <= N.m.vh && N.set && N.set.v === '[1,2]' && N.set.volta === 1;
+      const okZ = Z && Z.m && !Z.m.vno && !Z.m.rptn && !Z.m.navt && Z.m.top === Math.round(Z.bb.y + 8);
+      T(okN && okZ, 'V8 真实入口：1280×800 新外壳右键第 1 行小节线，菜单整个在视口内，房子编号 / 反复次数 / 导航文字可见可点；点「房子编号」填 1, 2 → voltaNo [1,2]、volta 1；?next=0 没有这三项、菜单位置照旧（点击处 +8）', J({ N, Z }));
     }
     if (want('V7')) {
       const x = rd(path.join(FXN, 'st_volta_multi.musicxml'));

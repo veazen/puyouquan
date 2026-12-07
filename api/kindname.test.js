@@ -925,16 +925,21 @@ T('v70.8 migrate 孤儿规则（§1.10 / D-29，node 抽取 v708Orphans / dynNor
   const ctx = vm5.createContext({}); vm5.runInContext(dg[0] + h.slice(a, b) + '\n' + /function dynsOf\(col, at\)\{[\s\S]*?\n\}/.exec(h)[0] + '\n' + /function dynToOk\(to, at\)\{[\s\S]*?\n\}/.exec(h)[0] + '\nthis.H={dynCat, dynNorm, articNorm, v708Orphans, dynsOf};', ctx); const H = ctx.H;
   assert.strictEqual(['f', 'sfz', 'fp', 'rf', 'n', '<', '>', 'cresc.', 'dim.', 'decresc.', 'rit.', 'rall.', 'accel.', 'a tempo', 'rubato', 'dolce', 'toString', '', undefined, 5].map(H.dynCat).join(','), 'd,d,d,d,d,h,h,h,h,h,t,t,t,t,t,x,x,,,x');
   const C = o => H.dynNorm(JSON.parse(J5(o)));
-  /* 规则 1：无 dyn / 空 dyn2 / 同类 → 删 dyn2 与 dyn2To；dyn2To 跟着非 h 类 → 删；d 归首槽（To 随值移动） */
+  /* 规则 1：无 dyn / 空 dyn2 / 已知同类 → 删 dyn2 与 dyn2To；dyn2To 跟着非 h 类 → 删；首槽 h ＞ d ＞ 其余（To 随值移动；审核修 C1-M1 A 案：v70.7 只保 dyn 的发夹与 dynTo）；
+     x＋x（两个都是不认识的文字）不删、读时当没写（审核修 C1-m3） */
   assert.strictEqual(J5(C({ dyn2: '<', dyn2To: { mi: 0, ci: 1 } })), '{}');
   assert.strictEqual(J5(C({ dyn: 'f', dyn2: 'p' })), '{"dyn":"f"}');
   assert.strictEqual(J5(C({ dyn: '<', dynTo: { mi: 0, ci: 2 }, dyn2: 'cresc.', dyn2To: { mi: 0, ci: 3 } })), '{"dyn":"<","dynTo":{"mi":0,"ci":2}}');
   assert.strictEqual(J5(C({ dyn: 'f', dyn2: '', dyn2To: { mi: 0, ci: 3 } })), '{"dyn":"f"}');
   assert.strictEqual(J5(C({ dyn: 'f', dyn2: 'dolce', dyn2To: { mi: 0, ci: 3 } })), '{"dyn":"f","dyn2":"dolce"}');
-  assert.strictEqual(J5(C({ dyn: '<', dynTo: { mi: 0, ci: 2 }, dyn2: 'f' })), '{"dyn":"f","dyn2":"<","dyn2To":{"mi":0,"ci":2}}', "'<' 后 f → dyn=f、dyn2='<'、To 随 '<' 下移");
+  assert.strictEqual(J5(C({ dyn: '<', dynTo: { mi: 0, ci: 2 }, dyn2: 'f' })), '{"dyn":"<","dynTo":{"mi":0,"ci":2},"dyn2":"f"}', "'<' 与 f 同音：发夹留首槽、终点不动（A 案）");
   assert.strictEqual(J5(C({ dyn: 'dolce', dyn2: 'mf' })), '{"dyn":"mf","dyn2":"dolce"}');
-  assert.strictEqual(J5(C({ dyn: 'f', dyn2: '<', dyn2To: { mi: 1, ci: 0 } })), '{"dyn":"f","dyn2":"<","dyn2To":{"mi":1,"ci":0}}', '合法：原样');
-  assert.strictEqual(J5(C({ dyn: '<', dynTo: { mi: 0, ci: 2 }, dyn2: 'dolce' })), '{"dyn":"<","dynTo":{"mi":0,"ci":2},"dyn2":"dolce"}', '两槽都不是力度：按读入顺序，不换');
+  assert.strictEqual(J5(C({ dyn: 'f', dyn2: '<', dyn2To: { mi: 1, ci: 0 } })), '{"dyn":"<","dynTo":{"mi":1,"ci":0},"dyn2":"f"}', '早期「d 在首槽」的写法：发夹换进首槽、终点随移');
+  assert.strictEqual(J5(C({ dyn: '<', dynTo: { mi: 0, ci: 2 }, dyn2: 'dolce' })), '{"dyn":"<","dynTo":{"mi":0,"ci":2},"dyn2":"dolce"}', '发夹＋文字：发夹在首槽，不换');
+  assert.strictEqual(J5(C({ dyn: 'dolce', dyn2: '<', dyn2To: { mi: 0, ci: 2 } })), '{"dyn":"<","dynTo":{"mi":0,"ci":2},"dyn2":"dolce"}', '文字＋发夹：发夹换进首槽');
+  assert.strictEqual(J5(C({ dyn: 'dolce', dyn2: 'espress.' })), '{"dyn":"dolce","dyn2":"espress."}', 'x＋x 不删（C1-m3）');
+  assert.strictEqual(J5(C({ dyn: 'rit.', dyn2: 'a tempo' })), '{"dyn":"rit."}', 't＋t（已知速度术语）同类删');
+  assert.strictEqual(J5(C({ dyn: 'mf', dynTo: { mi: 2, ci: 0 }, dyn2: 'cresc.', dyn2To: { mi: 0, ci: 4 } })), '{"dyn":"cresc.","dynTo":{"mi":0,"ci":4},"dyn2":"mf"}', '力度上残留的 dynTo 对调后是孤儿：删');
   /* 规则 2：artic2 */
   const R = o => J5(H.articNorm(JSON.parse(J5(o))));
   assert.strictEqual(R({ artic2: 'accent' }), '{"artic":"accent"}', '无 artic 提升');
@@ -949,7 +954,7 @@ T('v70.8 migrate 孤儿规则（§1.10 / D-29，node 抽取 v708Orphans / dynNor
   assert.strictEqual(S([{ volta: 1, voltaNo: [1, 2] }, { volta: 2, voltaNo: [3] }, { voltaNo: [1, 2] }, { volta: 2, voltaNo: [1, 2] }, { volta: 1, voltaNo: [] }, { volta: 1, voltaNo: 1 }, { volta: 2, voltaNo: [2, 40] }]),
     '[{"volta":1,"voltaNo":[1,2]},{"volta":2,"voltaNo":[3]},{},{"volta":2},{"volta":1},{"volta":1},{"volta":2,"voltaNo":[2,40]}]');
   assert.strictEqual(S([{ rptN: 3 }, { repeatEnd: true, rptN: 20 }, { repeatEnd: false, rptN: 4 }, { repeatEnd: true, rptN: 2.5 }]), '[{},{"repeatEnd":true,"rptN":20},{"repeatEnd":false},{"repeatEnd":true,"rptN":2.5}]');
-  const keep = [{ navTxt: '甲'.repeat(30), voxes: [[{ deg: 0, accShow: 3, dyn: 'f', dyn2: '<' }, { deg: 1, artic: 'snap', artic2: 'tenuto', adds: [{ deg: 3, accShow: 9 }] }]] }];
+  const keep = [{ navTxt: '甲'.repeat(30), voxes: [[{ deg: 0, accShow: 3, dyn: '<', dyn2: 'f' }, { deg: 1, artic: 'snap', artic2: 'tenuto', adds: [{ deg: 3, accShow: 9 }] }]] }];
   assert.strictEqual(S(keep), J5(keep), '值域外（accShow 3 / 9、30 字 navTxt、未知 artic）与休止上的 accShow 原样');
   assert.strictEqual(S([{ voxes: [[{ dyn2: 'p', dyn2To: { mi: 0, ci: 0 }, artic2: 'accent' }]] }, null, { voxes: 'x' }, { voxes: [null, [null, 5]] }]), '[{"voxes":[[{"artic":"accent"}]]},null,{"voxes":"x"},{"voxes":[null,[null,5]]}]', '旧版本清掉 dyn / artic 后的孤儿；坏结构不抛');
   /* 老谱：不加键、不删键、不重排（逐字节） */

@@ -6,7 +6,7 @@
    R3  导入 fixtures/notation/st_artic_combo.musicxml：第一个照 ARTIC_PRI、另一组进 artic2、半断奏拆 tenuto＋stacc、同组第二个照旧计数（skip.other 16→2）；
        导出 tenuto＋stacc 写 <detached-legato/>、其余两个元素；再导入逐项相等
    R4  播放 / MIDI 系数相乘（时值 × 时值、力度 × 力度：跳音＋重音＝跳音的时值、重音的力度）
-   R5  旧外壳点另一组仍替换、点到 artic2 的按钮删 artic2；新外壳点另一组叠加、点同组替换、点已亮删那一槽（删 artic 时 artic2 提上来）
+   R5  旧外壳与 ?next=0（审核修 accept F3）点另一组仍替换、点到 artic2 的按钮删 artic2；新外壳（flowNx）点另一组叠加、点同组替换、点已亮删那一槽（删 artic 时 artic2 提上来）
    接口：articNorm(col)、artOrder(col)、artStackSVG、articFac(col)、articToggle（toggleMark 的 artic 分支）。 */
 const fs = require('fs'), path = require('path');
 module.exports = {
@@ -110,14 +110,14 @@ module.exports = {
         song.measures[0].voxes[0][0] = V(1, { artic: 'stacc', artic2: 'accent' }); tg('accent');
         song.measures[0].voxes[0][0] = V(1, { artic: 'stacc', artic2: 'accent' }); tg('staccatissimo');
         song.measures[0].voxes[0][0] = V(1, { artic: 'stacc', artic2: 'accent' }); tg('stacc');
-        return { fl: flowOn(), out }; });
-      const N = await prog(P.pg), Q = await open('shell=classic'), O = await prog(Q.pg);
+        return { fl: flowOn(), nx: flowNx(), out }; });
+      const N = await prog(P.pg), Q = await open('shell=classic'), O = await prog(Q.pg), Q0 = await open('next=0'), O0 = await prog(Q0.pg);
       const EN = ['{"a":"stacc"}', '{"a":"stacc","b":"accent"}', '{"a":"stacc","b":"marcato"}', '{"a":"tenuto","b":"marcato"}', '{"a":"tenuto","b":"accent"}', '{"a":"accent"}',
         '{"a":"stacc"}', '{"a":"staccatissimo","b":"accent"}', '{"a":"accent"}'];
       const EO = ['{"a":"stacc"}', '{"a":"accent"}', '{"a":"marcato"}', '{"a":"tenuto"}', '{"a":"accent"}', '{"a":"tenuto"}',
         '{"a":"stacc"}', '{"a":"staccatissimo","b":"accent"}', '{"a":"accent"}'];
-      T(N && N.fl === true && J(N.out) === J(EN) && O && O.fl === false && J(O.out) === J(EO),
-        'R5 新外壳：点另一组叠加、点同组替换所在槽、点已亮删那一槽（删 artic 时 artic2 提上来）；旧外壳：照旧替换 artic、点到 artic2 的按钮删 artic2、替换后不留非法对', J({ N, O }));
+      T(N && N.nx === true && J(N.out) === J(EN) && O && O.fl === false && J(O.out) === J(EO) && O0 && O0.fl === true && O0.nx === false && J(O0.out) === J(EO),
+        'R5 新外壳：点另一组叠加、点同组替换所在槽、点已亮删那一槽（删 artic 时 artic2 提上来）；旧外壳与 ?next=0：照旧替换 artic、点到 artic2 的按钮删 artic2、替换后不留非法对', J({ N, O, O0 }));
     }
   }
 };

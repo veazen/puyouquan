@@ -1,12 +1,14 @@
 'use strict';
 /* tv_v708mark · dyn 段（记谱字段组 A：T7 / N5 第二力度 / 表情、L1 力度「同一时段」；规格 §1.5 / §2.3 / §2.4 / §4.1）。
-   D1  dynPut 四类表＋顺序规整（'<' 后点 f → dyn=f / dyn2='<'，To 随移）；清除删四个键；新外壳（flowOn）
+   D1  dynPut 四类表＋顺序规整（审核修 C1-M1 A 案：首槽 h ＞ d ＞ 其余——f 后拉 '<' 范围 → dyn='<'＋dynTo、dyn2=f；两槽都占时异类替换非力度那一槽）；清除删四个键；新外壳（flowNx）
    D2  导入 fixtures/notation/st_dyn_multi.musicxml（含源谱先发夹后力度）：发夹同列、lossy.tdyn / lossy.wedge 归 0、虚线不再计数；v708/dyn_third：第三个 / 同类进标注计数、单音发夹同列
    D3  剥 dyn2 / dyn2To 后与 v70.7 导入的差异＝v70.7 报告点名处（D-9；v70.7 参照冻结在下面 D3REF，由 bbd10c8 页面实跑得出；单音发夹 dyn_third m3 单列）
    D4  播放 / MIDI 同一时刻按类别序（d 先）处理，h 类按 To 走渐变（槽位反写的数据与规整后的逐字节相同）
    D5  导出两条 <direction>（同 offset、d 先）往返相等
    D6  dyn2To 越界 / 指自己 / 指到前面 / 层上指到不存在的列：画 / 播 / 导出都按单音记号，导出无孤立 wedge start，数据不改（fixtures/v708/dyn_bad_to.json）
-   D7  旧外壳（?shell=classic）：异类覆盖 dyn 后 dynNorm；没有 dyn2 的列与 v70.7 写法逐字节相同
+   D7  旧外壳（?shell=classic）与 ?next=0（审核修 accept F3）：异类覆盖 dyn 后 dynNorm、与 dyn2 同类时替换 dyn2（审核修 C1-M1）；没有 dyn2 的列与 v70.7 写法逐字节相同
+   D8  审核修 engrave F1：第三方写法「f＋espressivo」「mp＋dolce」「mf＋rit.」紧跟下一拍力度（fixtures/v708/dyn_expr_next.musicxml，四分与八分）——五线谱与简谱行都
+       没有力度行同行横向相叠（geom_census C26 / 简谱 J 段同口径 0 处）；越过的第二个文字改画到谱表上方（data-dyn2up，在谱表顶线以上），后面没有力度的照接排
    L1  宿主第 1 拍 f、层第 2 拍 p：f 在上、p 在下；同起拍同值省略层的；宿主改力度、层沿用仍分置（fixtures/v708/dyn_l1.json）；V708.l1 置 0 回到规则 9
    接口：dynsOf(col, at)（力度先；dyn2To 用时校验）、dynPut(col, v, {to})、dynNorm / dynCat、dynGlyphSVG（字形归版面组 DYN_PRE）、vlDynSplit(宿主行)。 */
 const fs = require('fs'), path = require('path');
@@ -34,10 +36,10 @@ function midiNotes(bytes) {
   return out;
 }
 module.exports = {
-  seg: 'mark_dyn', owner: '记谱字段组', ids: ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'L1'], midiNotes,
+  seg: 'mark_dyn', owner: '记谱字段组', ids: ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'L1'], midiNotes,
   run: async ctx => {
     const { T, want, open, EV, J, FXN, FX708 } = ctx;
-    if (!['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'L1'].some(want) && !want('D7')) return;
+    if (!['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D8', 'L1'].some(want) && !want('D7')) return;
     const rd = f => fs.readFileSync(f, 'utf8');
     const P = await open('x=1');
     /* 页内小工具：载入一份谱（新外壳）、离屏渲染、导入摘要 */
@@ -50,26 +52,30 @@ module.exports = {
     if (want('D1')) {
       const r = await EV(P.pg, () => {
         const pt = (c, v, o) => { const x = JSON.parse(JSON.stringify(c)); dynPut(x, v, o); return JSON.stringify(x); };
-        return { fl: flowOn(), rows: [
+        const A = { dyn: '<', dynTo: { mi: 0, ci: 3 }, dyn2: 'f' };   /* A 案规整后的「f＋<」 */
+        return { fl: flowNx(), rows: [
           pt({}, 'f'), pt({ dyn: 'f' }, 'p'), pt({ dyn: 'f' }, '<', { to: { mi: 0, ci: 3 } }), pt({ dyn: '<', dynTo: { mi: 0, ci: 3 } }, 'f'),
           pt({ dyn: 'f', dyn2: '<', dyn2To: { mi: 0, ci: 3 } }, 'dolce'), pt({ dyn: 'dolce' }, 'rit.'), pt({ dyn: 'f', dyn2: 'dolce' }, 'mp'),
-          pt({ dyn: 'cresc.', dynTo: { mi: 1, ci: 0 } }, 'p'), pt({ dyn: 'f', dyn2: '>', dyn2To: { mi: 0, ci: 2 } }, ''), pt({ dyn: 'f', dynTo: { mi: 2, ci: 0 } }, '<')] }; });
-      const E = ['{"dyn":"f"}', '{"dyn":"p"}', '{"dyn":"f","dyn2":"<","dyn2To":{"mi":0,"ci":3}}', '{"dyn":"f","dyn2":"<","dyn2To":{"mi":0,"ci":3}}',
-        '{"dyn":"f","dyn2":"dolce"}', '{"dyn":"dolce","dyn2":"rit."}', '{"dyn":"mp","dyn2":"dolce"}', '{"dyn":"p","dyn2":"cresc.","dyn2To":{"mi":1,"ci":0}}', '{}', '{"dyn":"f","dynTo":{"mi":2,"ci":0},"dyn2":"<"}'];   /* 末例：写 dyn2 不碰 dyn 那一槽（残留的 dynTo 原样） */
-      T(r && r.fl && J(r.rows) === J(E), 'D1 dynPut 四类表＋顺序规整（新外壳）：空→dyn、同类替换、异类进 dyn2、已有 < 再点 f → dyn=f / dyn2=< 且终点随移、清除删四个键', J(r));
+          pt({ dyn: 'cresc.', dynTo: { mi: 1, ci: 0 } }, 'p'), pt({ dyn: 'f', dyn2: '>', dyn2To: { mi: 0, ci: 2 } }, ''), pt({ dyn: 'f', dynTo: { mi: 2, ci: 0 } }, '<'),
+          pt(A, 'p'), pt(A, 'dolce'), pt(A, '>', { to: { mi: 1, ci: 0 } }), pt({ dyn: 'f', dyn2: '<', dyn2To: { mi: 0, ci: 3 } }, 'mp')] }; });
+      const E = ['{"dyn":"f"}', '{"dyn":"p"}', '{"dyn":"<","dynTo":{"mi":0,"ci":3},"dyn2":"f"}', '{"dyn":"<","dynTo":{"mi":0,"ci":3},"dyn2":"f"}',
+        '{"dyn":"f","dyn2":"dolce"}', '{"dyn":"dolce","dyn2":"rit."}', '{"dyn":"mp","dyn2":"dolce"}', '{"dyn":"cresc.","dynTo":{"mi":1,"ci":0},"dyn2":"p"}', '{}', '{"dyn":"<","dyn2":"f"}',
+        '{"dyn":"<","dynTo":{"mi":0,"ci":3},"dyn2":"p"}', '{"dyn":"f","dyn2":"dolce"}', '{"dyn":">","dynTo":{"mi":1,"ci":0},"dyn2":"f"}', '{"dyn":"<","dynTo":{"mi":0,"ci":3},"dyn2":"mp"}'];
+      /* 第 10 例：f 上的残留 dynTo（非 h 类的终点）对调时当孤儿删；末四例：A 案规整后再写——同类替换所在槽（p 换 f、> 换 < 连终点）、第三类替换非力度那一槽（dolce 换 <）、早期 d 先的写法照样规整 */
+      T(r && r.fl && J(r.rows) === J(E), 'D1 dynPut 四类表＋顺序规整（新外壳；A 案）：空→dyn、同类替换所在槽、异类进 dyn2、f 后拉 < → dyn=< 带终点 / dyn2=f、两槽都占时替换非力度槽、清除删四个键', J(r));
     }
     if (want('D2')) {
       const xs = [rd(path.join(FXN, 'st_dyn_multi.musicxml')), rd(path.join(FX708, 'dyn_third.musicxml'))];
       const r = await EV(P.pg, xs => xs.map(x => { const im = importMusicXML(x);
         return { lossy: im.lossy, other: im.skip.other, warn: im.warn || '', cols: im.song.measures.map(m => m.voxes[0].map(c => { const o = {}; ['dyn', 'dynTo', 'dyn2', 'dyn2To', 'anno'].forEach(k => { if (c[k] != null) o[k] = c[k]; }); return o; })) }; }), xs);
       const a = r[0], b = r[1], C = (x, mi, ci) => J(x.cols[mi][ci]);
-      const okA = C(a, 0, 0) === '{"dyn":"f","dyn2":"<","dyn2To":{"mi":0,"ci":2}}' && C(a, 0, 1) === '{}' && C(a, 1, 0) === '{"dyn":"p","dyn2":">","dyn2To":{"mi":1,"ci":2}}'
-        && C(a, 2, 0) === '{"dyn":"mp","dyn2":"dolce"}' && C(a, 3, 0) === '{"dyn":"pp","dyn2":"espress."}' && C(a, 4, 0) === '{"dyn":"mf","dyn2":"cresc.","dyn2To":{"mi":5,"ci":0}}'
-        && C(a, 6, 0) === '{"dyn":"f","dyn2":"rit."}' && C(a, 7, 2) === '{"dyn":"<","dynTo":{"mi":7,"ci":3}}' && C(a, 8, 0) === '{"dyn":"sfz","dyn2":">","dyn2To":{"mi":8,"ci":1}}'
+      const okA = C(a, 0, 0) === '{"dyn":"<","dynTo":{"mi":0,"ci":2},"dyn2":"f"}' && C(a, 0, 1) === '{}' && C(a, 1, 0) === '{"dyn":">","dynTo":{"mi":1,"ci":2},"dyn2":"p"}'
+        && C(a, 2, 0) === '{"dyn":"mp","dyn2":"dolce"}' && C(a, 3, 0) === '{"dyn":"pp","dyn2":"espress."}' && C(a, 4, 0) === '{"dyn":"cresc.","dynTo":{"mi":5,"ci":0},"dyn2":"mf"}'
+        && C(a, 6, 0) === '{"dyn":"f","dyn2":"rit."}' && C(a, 7, 2) === '{"dyn":"<","dynTo":{"mi":7,"ci":3}}' && C(a, 8, 0) === '{"dyn":">","dynTo":{"mi":8,"ci":1},"dyn2":"sfz"}'
         && a.lossy.tdyn === 0 && a.lossy.wedge === 0 && a.other === 0 && !/文字标注|后移/.test(a.warn);
-      const okB = C(b, 0, 0) === '{"dyn":"f","dyn2":"<","dyn2To":{"mi":0,"ci":1},"anno":"dolce"}' && C(b, 1, 0) === '{"dyn":"dolce","anno":"espress."}' && C(b, 2, 0) === '{"dyn":"p","dyn2":"<"}' && C(b, 2, 1) === '{}'
+      const okB = C(b, 0, 0) === '{"dyn":"<","dynTo":{"mi":0,"ci":1},"dyn2":"f","anno":"dolce"}' && C(b, 1, 0) === '{"dyn":"dolce","anno":"espress."}' && C(b, 2, 0) === '{"dyn":"<","dyn2":"p"}' && C(b, 2, 1) === '{}'
         && b.lossy.tdyn === 2 && b.lossy.wedge === 0 && /同一音上同类重复或第三个起的力度 \/ 表情 2 处改为文字标注/.test(b.warn);
-      T(okA && okB, 'D2 导入：两两组合（先力度 / 先发夹 / 先文字）同列进 dyn / dyn2、发夹与虚线终点写到 h 槽、lossy.tdyn = wedge = 0、虚线不计数；第三个 / 同类第二个进标注计数、单音发夹同列', J(r));
+      T(okA && okB, 'D2 导入：两两组合（先力度 / 先发夹 / 先文字）同列进 dyn / dyn2、发夹 / 渐变带终点进首槽 dyn / dynTo（A 案）、lossy.tdyn = wedge = 0、虚线不计数；第三个 / 同类第二个进标注计数、单音发夹同列', J(r));
     }
     if (want('D3')) {
       const x = rd(path.join(FXN, 'st_dyn_multi.musicxml'));
@@ -117,15 +123,44 @@ module.exports = {
       T(ok, 'D6 dyn2To 越界 / 指自己 / 指到前面 / 层上指不存在的列：dynsOf 按单音（无终点）、导出 wedge start 与 stop 成对（无孤立 start）、画 / MIDI 不出错、数据不改', J(r));
     }
     if (want('D7')) {
-      const Q = await open('shell=classic');
-      const r = await EV(Q.pg, () => {
-        const old = (c, d) => { const x = JSON.parse(JSON.stringify(c)); if (d) { x.dyn = d; delete x.dynTo; } else { delete x.dyn; delete x.dynTo; } return JSON.stringify(x); };
-        const put = (c, d) => { const x = JSON.parse(JSON.stringify(c)); dynPut(x, d); return JSON.stringify(x); };
-        const C = [{}, { dyn: 'f' }, { dyn: '<', dynTo: { mi: 0, ci: 2 } }, { dyn: 'dolce' }, { dyn: 'p', anno: 'x' }], D = ['f', 'p', '<', '>', 'cresc.', 'dolce', 'rit.', ''];
-        const zero = C.every(c => D.every(d => put(c, d) === old(c, d)));
-        return { fl: flowOn(), zero, a: put({ dyn: 'f', dyn2: '<', dyn2To: { mi: 0, ci: 3 } }, '>'), b: put({ dyn: 'f', dyn2: 'dolce' }, 'p'), c: put({ dyn: 'f', dyn2: 'dolce' }, 'espress.'), d: put({ dyn: 'f', dyn2: '<' }, 'dolce') }; });
-      T(r && r.fl === false && r.zero && r.a === '{"dyn":">"}' && r.b === '{"dyn":"p","dyn2":"dolce"}' && r.c === '{"dyn":"espress."}' && r.d === '{"dyn":"dolce","dyn2":"<"}',
-        'D7 旧外壳：没有 dyn2 的列 dynApplyTo 写法与 v70.7 逐字节相同；异类照旧覆盖 dyn，覆盖后 dynNorm（与 dyn2 同类删 dyn2、非 d 覆盖而 dyn2 是 d 时对调）', J(r));
+      /* 旧外壳与 ?next=0 各跑一遍（审核修 accept F3：dynPut 的叠加只在 flowNx，?next=0 与 v70.7 同为覆盖） */
+      const D7E = { a: '{"dyn":">","dyn2":"f"}', b: '{"dyn":"p","dyn2":"dolce"}', c: '{"dyn":"f","dyn2":"espress."}', d: '{"dyn":"<","dyn2":"dolce"}', e: '{"dyn":"<","dynTo":{"mi":0,"ci":3},"dyn2":"p"}', f: '{"dyn":"f","dyn2":"dolce"}' };
+      const rs = [];
+      for (const q of ['shell=classic', 'next=0']) {
+        const Q = await open(q);
+        rs.push(await EV(Q.pg, () => {
+          const old = (c, d) => { const x = JSON.parse(JSON.stringify(c)); if (d) { x.dyn = d; delete x.dynTo; } else { delete x.dyn; delete x.dynTo; } return JSON.stringify(x); };
+          const put = (c, d) => { const x = JSON.parse(JSON.stringify(c)); dynPut(x, d); return JSON.stringify(x); };
+          const C = [{}, { dyn: 'f' }, { dyn: '<', dynTo: { mi: 0, ci: 2 } }, { dyn: 'dolce' }, { dyn: 'p', anno: 'x' }], D = ['f', 'p', '<', '>', 'cresc.', 'dolce', 'rit.', ''];
+          const zero = C.every(c => D.every(d => put(c, d) === old(c, d)));
+          const A = { dyn: '<', dynTo: { mi: 0, ci: 3 }, dyn2: 'f' };
+          return { fl: flowOn(), nx: flowNx(), zero, a: put({ dyn: 'f', dyn2: '<', dyn2To: { mi: 0, ci: 3 } }, '>'), b: put({ dyn: 'f', dyn2: 'dolce' }, 'p'), c: put({ dyn: 'f', dyn2: 'dolce' }, 'espress.'), d: put({ dyn: 'f', dyn2: '<' }, 'dolce'), e: put(A, 'p'), f: put(A, 'dolce') }; }));
+      }
+      const ok = (r, fl) => r && r.fl === fl && r.nx === false && r.zero && Object.keys(D7E).every(k => r[k] === D7E[k]);
+      T(ok(rs[0], false) && ok(rs[1], true),
+        'D7 旧外壳与 ?next=0：没有 dyn2 的列 dynApplyTo 写法与 v70.7 逐字节相同；异类照旧覆盖 dyn，与 dyn2 同类时替换 dyn2（A 案：f＋< 上点 p 只换 f、发夹与终点留着），覆盖后 dynNorm', J(rs));
+    }
+    if (want('D8')) {
+      const GC = require(path.join(ctx.TESTS, 'geom_census.js'));
+      const x = rd(path.join(FX708, 'dyn_expr_next.musicxml'));
+      const s = await EV(P.pg, x => importMusicXML(x).song, x);
+      const jp = JSON.parse(J(s)); delete jp.voxNotations;
+      const DL = c => ['dyn', 'expr', 'tempo', 'dtext'].includes(String(c).replace(/^[JT]\//, '').replace(/\/v$/, ''));
+      const over = R => Object.entries(R.cats).filter(([k]) => { const [a, b] = k.split('×'); return DL(a) && DL(b); }).map(([k, o]) => k + ' ' + o.n + '：' + o.ex.slice(0, 2).join(' ／ '));
+      const R = await GC.census(P.pg, [{ name: 'D8·五线谱', song: s }], { pageW: 870, presets: false });
+      const RJ = await GC.census(P.pg, [{ name: 'D8·简谱', song: jp }], { pageW: 870, presets: false, jp: true });
+      const G = GC.groupCounts(R);
+      /* 改画到上方的是哪几个、是否在谱表顶线以上（staff：data-staffb 是底线，顶线＝底线 −4 线距）；简谱行在数字上方 */
+      const up = await EV(P.pg, ([s, jp]) => [s, jp].map(x => { const sv = __off8(x), d = document.createElement('div'); d.innerHTML = '<svg>' + sv + '</svg>';
+        const ts = [...d.querySelectorAll('text[data-dyn2up]')].map(t => t.textContent + '@' + (+t.getAttribute('y')).toFixed(0));
+        const sb = [...d.querySelectorAll('rect[data-row="vox"][data-staffb]')].map(r => +r.getAttribute('data-staffb'));
+        return { ts, sb }; }), [s, jp]);
+      const st = up && up[0], jv = up && up[1];
+      const stOk = st && J(st.ts.map(t => t.split('@')[0])) === J(['espressivo', 'dolce', 'espress.', 'dolce', 'rit.']) && st.sb.length && st.ts.every(t => +t.split('@')[1] < Math.min(...st.sb) - 4 * 7);
+      const jpOk = jv && jv.ts.length >= 3 && jv.ts.every(t => /espress|dolce|rit/.test(t));
+      T(!over(R).length && G.C26.n === 0 && !over(RJ).length && stOk && jpOk,
+        'D8 力度行同行不横向相叠（五线谱 C26 与简谱行同口径 0 处）：「f＋espressivo / mp＋dolce / mf＋rit.」后一拍有力度时文字改画到谱表上方，后面没有力度的（m3 p＋dolce）照接排',
+        J({ st: over(R), jp: over(RJ), C26: G.C26.n, up }));
     }
     if (want('L1')) {
       const pk = JSON.parse(rd(path.join(FX708, 'dyn_l1.json')));

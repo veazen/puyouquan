@@ -177,7 +177,7 @@ const refUrl = () => {
       const AR = R || await GC.census(A.pg, SAMPLES, { pageW: GATE_W });
       await GC.inject(A.pg);
       const G = GC.groupCounts(AR);
-      const aIds = ['C01', 'C02', 'C03', 'C04', 'C05', 'C06', 'C07', 'C19', 'M5'];
+      const aIds = ['C01', 'C02', 'C03', 'C04', 'C05', 'C06', 'C07', 'C19', 'C26', 'M5'];   /* v70.8 审核修 engrave F1：C26 力度行同行横向相叠（从 C07 拆出） */
       const aBad = aIds.filter(k => G[k].n).map(k => k + ' ' + G[k].n);
       const AM = ['ped', 'dyn', 'dtext', 'tempo', 'expr', 'anno', 'ott'];
       const nearA = []; AR.per.forEach(p => p.near.forEach(x => { if (AM.includes(x.a.cls) || AM.includes(x.b.cls)) nearA.push(p.name + ' 第' + x.m + '小节 ' + x.cat); }));

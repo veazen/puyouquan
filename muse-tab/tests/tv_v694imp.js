@@ -162,17 +162,19 @@ const WORDS = (w, st) => DT(`<words${st ? ' font-style="italic"' : ''}>${w}</wor
       const x3 = MX([{ id: 'P1', ms: [DIR(DYN('f')) + DIR(WORDS('dim.')) + N('C', 4) + DIR(WORDS('cresc.')) + DIR(DYN('pp')) + N('D', 4) + DIR(DT('<dynamics><p/></dynamics>') + WORDS('dolce')) + N('E', 4) + N('F', 4)] }]);
       /* v70.8 有意迁移（规格 §2.3 T7 / §4.3）：同一音上类别不同的第二个记号进 col.dyn2（此前文字进 anno）；力度仍在 dyn（先文字后力度也规整到首槽） */
       const r3 = await imp(PG, x3); const c3 = r3.song.measures[0].voxes[0].map(c => [c.dyn || '', c.dyn2 || '', c.anno || '']);
-      T(J(c3.slice(0, 3)) === J([['f', 'dim.', ''], ['pp', 'cresc.', ''], ['p', 'dolce', '']]) && r3.lossy && r3.lossy.tdyn === 0, 'D3 真力度与文字力度同位置：f＋dim. / cresc.＋pp / p＋dolce → 力度留 col.dyn、文字进 col.dyn2（v70.8 T7；此前进 anno、计 lossy.tdyn）', J([c3, r3.lossy]));
+      /* 审核修 C1-M1（A 案）：文字渐变 dim. / cresc. 与力度同列时占首槽 dyn（v70.7 只保 dyn 的渐变与终点），力度进 dyn2；画 / 播 / 导出按类别序，力度仍先 */
+      T(J(c3.slice(0, 3)) === J([['dim.', 'f', ''], ['cresc.', 'pp', ''], ['p', 'dolce', '']]) && r3.lossy && r3.lossy.tdyn === 0, 'D3 真力度与文字力度同位置：f＋dim. / cresc.＋pp / p＋dolce → 同列两槽（渐变在首槽、力度进 col.dyn2；p＋dolce 力度在首槽）（v70.8 T7 / A 案；此前进 anno、计 lossy.tdyn）', J([c3, r3.lossy]));
       const W = t => DT(`<wedge type="${t}"/>`);
       const x4 = MX([{ id: 'P1', ms: [DIR(DYN('mf')) + DIR(W('crescendo')) + N('C', 4) + N('D', 4) + N('E', 4) + DIR(W('stop')) + N('F', 4),
         DIR(DYN('p')) + DIR(W('diminuendo')) + N('C', 4) + DIR(W('stop')) + N('D', 4) + N('E', 4) + N('F', 4)] }]);
       const r4 = await imp(PG, x4); const m0 = r4.song.measures[0].voxes[0], m1 = r4.song.measures[1].voxes[0];
       /* v70.8 有意迁移（规格 §2.3 T7 / §4.3）：力度与渐强渐弱同音时发夹不再后移一列——进同一列的 dyn2，终点写 dyn2To；只覆盖这一个音＝单音发夹（无终点）同列 */
-      T(m0[0].dyn === 'mf' && m0[0].dyn2 === '<' && J(m0[0].dyn2To) === J({ mi: 0, ci: 2 }) && !m0[1].dyn && m1[0].dyn === 'p' && m1[0].dyn2 === '>' && !m1[0].dyn2To && !m1[1].dyn && r4.lossy && r4.lossy.wedge === 0,
-        'D4 力度＋渐强渐弱同音：力度 dyn、楔形同列 dyn2（终点 dyn2To，v70.8 T7；此前楔形后移一列）；楔形只覆盖这一个音＝同列单音发夹', J([m0.map(c => [c.dyn, c.dyn2, c.dyn2To]), m1.map(c => [c.dyn, c.dyn2, c.dyn2To]), r4.lossy]));
+      /* 审核修 C1-M1（A 案）：楔形与力度同列时楔形占首槽 dyn / dynTo（v70.7 只保 dyn 的发夹与 dynTo），力度进 dyn2 */
+      T(m0[0].dyn === '<' && m0[0].dyn2 === 'mf' && J(m0[0].dynTo) === J({ mi: 0, ci: 2 }) && !m0[0].dyn2To && !m0[1].dyn && m1[0].dyn === '>' && m1[0].dyn2 === 'p' && !m1[0].dynTo && !m1[0].dyn2To && !m1[1].dyn && r4.lossy && r4.lossy.wedge === 0,
+        'D4 力度＋渐强渐弱同音：楔形同列（首槽 dyn＋终点 dynTo，力度进 dyn2；v70.8 T7 / A 案；此前楔形后移一列）；楔形只覆盖这一个音＝同列单音发夹', J([m0.map(c => [c.dyn, c.dynTo, c.dyn2, c.dyn2To]), m1.map(c => [c.dyn, c.dynTo, c.dyn2, c.dyn2To]), r4.lossy]));
       /* D5 曲库点名处 */
       const st = (await imp(PG, SRC[ID.stadt])).song, zw = (await imp(PG, SRC[ID.zwerg])).song, at = (await imp(PG, SRC[ID.atlas])).song;
-      const dy = (s, mi, vi) => (s.measures[mi].voxes[vi] || []).map(c => c.dyn).filter(Boolean);
+      const dy = (s, mi, vi) => (s.measures[mi].voxes[vi] || []).flatMap(c => [c.dyn, c.dyn2]).filter(Boolean);   /* 审核修 C1-M1（A 案）：与发夹 / 渐变同列的力度在 dyn2 */
       const d5 = { st35: dy(st, 34, 2), st38: dy(st, 37, 2), zw58: dy(zw, 57, 1), at6: dy(at, 5, 1), at8: dy(at, 7, 1), at56: dy(at, 55, 1).concat(dy(at, 55, 2)), st34: [].concat(dy(st, 33, 0), dy(st, 33, 1), dy(st, 33, 2)) };
       T(d5.st35.includes('f') && d5.st38.includes('pp') && d5.zw58.includes('pp') && d5.at6.includes('mf') && d5.at8.includes('mf') && d5.at56.includes('fz') && d5.st34.includes('ffff'),
         'D5 曲库：城市 m35 左手 f、m38 pp、m34 ffff · 侏儒 m58 右手 pp · 阿特拉斯 m6 / m8 右手 mf、m56 fz 都在', J(d5));
@@ -284,7 +286,7 @@ const WORDS = (w, st) => DT(`<words${st ? ' font-style="italic"' : ''}>${w}</wor
          是 m51「backup→方向→forward」给方向记号定位的一对，什么也没丢；改为按名点出真丢的：阿特拉斯双音震音 51 对（B2，v70.4 前计「震音」）、
          城市 m35 / m38 跟在 f / pp 后面的 dim. 延续虚线 2 条（文字转标注、虚线丢，B1 台账 dashes） */
       /* v70.4 有意迁移（§3.2 A）：双音震音收进 col.trem2，阿特拉斯不再有跳过（other 0）；城市照旧 */
-      /* v70.8 有意迁移（规格 §2.3 T7）：城市 m35 / m38 的 dim. 文字进 dyn2、延续虚线挂上（终点 dyn2To），不再计 dashes */
+      /* v70.8 有意迁移（规格 §2.3 T7）：城市 m35 / m38 的 dim. 文字与力度同列、延续虚线挂上（A 案：dim. 在首槽、终点 dynTo），不再计 dashes */
       T(r4.other === 0 && J(r4.otherBy) === J({}) && r4b.other === 0 && J(r4b.otherBy) === J({}),
         'X4 拆谱表时保留的 backup / forward 不计入跳过；只按名点出真丢的（阿特拉斯 0——双音震音 v70.4 收进 trem2 · 城市 0——延续虚线随 dim. 进 dyn2，v70.8 T7）', J([r4, r4b]));
     }

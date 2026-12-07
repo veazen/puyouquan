@@ -7,9 +7,9 @@
     "B": "type==='brace'",
     "L": "voxVoices||[]).length"
   },
-  "N": 71,
+  "N": 72,
   "B": 30,
-  "L": 63,
+  "L": 64,
   "shared": {
     "N": 0,
     "B": 8,
@@ -53,6 +53,11 @@
         "fn": "importMusicXML accShowFix rowOf",
         "anchor": "const rowOf = vi=>{ const staff=isStaffNota((sg.voxNotations||[])[vi]); return {staff, pair:staff && layOf(vi+1)}; };",
         "why": "v70.8 记谱字段组 T14 导入半：按行判记谱法（五线谱行跑引擎比源谱临时记号）；层由 PQ_KIND.voxLayerOk 认出后随宿主合成一张谱表一起算（pair），行空间，不是「一行＝一张谱表」"
+      },
+      {
+        "fn": "accCourOf",
+        "anchor": "if(layOf(vi) || !isStaffNota((s.voxNotations||[])[vi])) continue;",
+        "why": "v70.8 审核修 accept F2：导出时找引擎印的 R1 / G6 提示——按行判记谱法（五线谱行才跑引擎）；层由 PQ_KIND.voxLayerOk 认出后随宿主合成一张谱表一起算（pair），行空间，不是「一行＝一张谱表」"
       }
     ],
     "L": [
@@ -100,6 +105,11 @@
         "fn": "importMusicXML accShowFix",
         "anchor": "const R={n:0, show:0}, cont=new WeakSet(), nv=(sg.voxVoices||[]).length;",
         "why": "v70.8 记谱字段组 T14 导入半：逐行（行空间，含层行）扫源谱临时记号与连音线续音，层行在循环里归宿主（layOf）；不是「一行＝一张谱表」"
+      },
+      {
+        "fn": "accCourOf",
+        "anchor": "const out=new WeakMap(), nv=(s.voxVoices||[]).length;",
+        "why": "v70.8 审核修 accept F2：逐行（行空间，含层行）扫五线谱行，层行跳过、随宿主算（layOf）；不是「一行＝一张谱表」"
       }
     ]
   }

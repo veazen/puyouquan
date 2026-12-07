@@ -517,6 +517,8 @@ const GROUPS = [
   { id: 'C05', what: '八度线 8va / 8vb 与音符墨迹相撞', grp: 'A', test: (a, b) => a === 'ott' && INKSET.has(b) },
   { id: 'C06', what: '歌词 / 段号与音符墨迹相撞（歌词基线没让开低音）', grp: 'A', test: (a, b) => (a === 'lyr' || a === 'lyrp' || a === 'verse') && INKSET.has(b) },
   { id: 'C19', what: '谱表上方记号（人声力度 / 发夹 / cresc. / 8va / [sim.] 标注…）压到和弦名框（v69.7 验收 B1：框被当底色、没算墨迹）', grp: 'A', test: (a, b) => b === 'chord' && AVM.includes(a) },
+  /* v70.8 审核修 engrave F1：力度行同行横向相叠单列一类（此前归 C07）——第二个记号（dyn2 的表情 / 速度文字）接排越过下一列力度；tv_v708mark D8 用 dynRowSamples 进门 */
+  { id: 'C26', what: '力度行同行横向相叠（力度字 / 表情词 / 速度术语 / cresc. 文字两两相叠：接排的第二个记号越过下一列力度）', grp: 'A', test: (a, b) => isDynLike(a) && isDynLike(b) },
   { id: 'C07', what: '记号与记号相撞（力度 × 歌词、发夹 × 力度、踏板 × 力度…）', grp: 'A', test: (a, b) => !INKSET.has(a) && !INKSET.has(b) && !['lyr', 'verse'].includes(a) && !(a === 'tup' || b === 'tup') && !(a === 'mnum' || b === 'mnum') },
   { id: 'C08', what: '连音数字 / 弧线与符杠、符干、符头或歌词相撞', grp: 'B', test: (a, b) => a === 'tup' || b === 'tup' },
   { id: 'C09', what: '小节号与方括号钩 / 谱号等相撞', grp: 'B', test: (a, b) => a === 'mnum' || b === 'mnum' },

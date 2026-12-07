@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- v70.8 审核修 engrave F1（tv_v708mark D8）：第三方（MuseScore 写法）同一音上「力度＋表情 / 速度文字」，下一拍紧跟另一个力度。
+     m1 四分音符：f＋espressivo → 下一拍 p；mp＋dolce → 下一拍 mf。m2 八分音符压力样本：f＋espress. → p、pp＋dolce → pp…、mf＋rit. → mp。
+     v70.8 导入后文字进 dyn2，接排在力度右侧；越过下一列力度的必须改画到谱表上方（不叠印）。 -->
+<score-partwise version="4.0">
+  <identification><encoding><software>MuseScore 4.2</software></encoding></identification>
+  <part-list><score-part id="P1"><part-name>Violin</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes><divisions>2</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>
+      <direction placement="below"><direction-type><dynamics><f/></dynamics></direction-type></direction>
+      <direction placement="below"><direction-type><words font-style="italic">espressivo</words></direction-type></direction>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note>
+      <direction placement="below"><direction-type><dynamics><p/></dynamics></direction-type></direction>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note>
+      <direction placement="below"><direction-type><dynamics><mp/></dynamics></direction-type></direction>
+      <direction placement="below"><direction-type><words font-style="italic">dolce</words></direction-type></direction>
+      <note><pitch><step>B</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note>
+      <direction placement="below"><direction-type><dynamics><mf/></dynamics></direction-type></direction>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>2</duration><type>quarter</type></note>
+    </measure>
+    <measure number="2">
+      <direction placement="below"><direction-type><dynamics><f/></dynamics></direction-type></direction>
+      <direction placement="below"><direction-type><words font-style="italic">espress.</words></direction-type></direction>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>1</duration><type>eighth</type></note>
+      <direction placement="below"><direction-type><dynamics><p/></dynamics></direction-type></direction>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><type>eighth</type></note>
+      <direction placement="below"><direction-type><dynamics><pp/></dynamics></direction-type></direction>
+      <direction placement="below"><direction-type><words font-style="italic">dolce</words></direction-type></direction>
+      <note><pitch><step>B</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note>
+      <direction placement="below"><direction-type><dynamics><p/></dynamics></direction-type></direction>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note>
+      <direction placement="below"><direction-type><dynamics><mf/></dynamics></direction-type></direction>
+      <direction placement="above"><direction-type><words>rit.</words></direction-type></direction>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note>
+      <direction placement="below"><direction-type><dynamics><mp/></dynamics></direction-type></direction>
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note>
+      <note><pitch><step>E</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note>
+    </measure>
+    <measure number="3">
+      <direction placement="below"><direction-type><dynamics><p/></dynamics></direction-type></direction>
+      <direction placement="below"><direction-type><words font-style="italic">dolce</words></direction-type></direction>
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>8</duration><type>whole</type></note>
+    </measure>
+  </part>
+</score-partwise>

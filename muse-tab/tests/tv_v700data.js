@@ -331,6 +331,8 @@ const ALIAS_ALL = () => ALIAS.map(x => x[0]);
            （T7 发夹回原列、T8 骊歌半断奏的保持音）剥不回基线种子，逐首点名（V708_LIB_RE）跳过，不计入 26：这 4 首的老数据（v70.7 种子原样）导出由 tv_v708int N3 对 v70.7 页逐字节守 */
         delete x.data.accCour;
         x.data.measures.forEach(m => { delete m.voltaNo; delete m.rptN; delete m.navTxt; (m.voxes || []).forEach(v => (v || []).forEach(c => { if (!c) return;
+          const H8 = v => v === '<' || v === '>' || v === 'cresc.' || v === 'dim.' || v === 'decresc.';
+          if (c.dyn2 && H8(c.dyn) && !H8(c.dyn2)) { c.dyn = c.dyn2; delete c.dynTo; }   /* 审核修 C1-M1：A 案发夹在首槽——留下非发夹的那一个（同 STRIP698） */
           delete c.accShow; delete c.dyn2; delete c.dyn2To; delete c.artic2; if (c.acc === 'n') c.acc = '';
           (c.adds || []).forEach(a => { if (!a) return; delete a.accShow; if (a.acc === 'n') a.acc = ''; }); })); });
         if (sha(JSON.stringify(x.data)) !== BASE.libSha[x.id]) { if (V708_LIB_RE.includes(x.id)) reSkip.push(x.id); else libMiss.push(x.id); continue; }
