@@ -243,6 +243,7 @@ const CASES = `(()=>{
   const errs = []; pg.on('pageerror', e => errs.push('PAGEERR:' + e.message));
   await pg.goto(F); await pg.waitForTimeout(900);
   await pg.evaluate(HELP);
+  const PW0 = await pg.evaluate(() => (document.getElementById('paper') || {}).clientWidth || 0);   /* v70.8 CI 修：开页（1280×950）时的 #paper 宽，T5 前等版面回到它 */
   let pass = 0, total = 0;
   const T = (ok, name, d) => { total++; if (ok) pass++; console.log((ok ? '✅' : '❌') + ' ' + name + (d ? ': ' + d : '')); };
   const J = o => JSON.stringify(o);
@@ -369,11 +370,17 @@ const CASES = `(()=>{
         bad4.slice(0, 6).join(' | ') || Object.keys(g).map(k => k + ':' + g[k].dn + '/' + g[k].up).join(' '));
     }
     await pg.setViewportSize({ width: 1280, height: 950 });
+    /* v70.8 CI 修：上面刚把视口从 390 切回 1280，#paper 先停在过渡宽（本机 871）约 100ms 才到终值（900），ResizeObserver 随之重排；不等就量，T5 / T5b 排的是过渡宽
+       （CI run 47788775626 T5b 量到 std 5.07 / wf 0.3 0.74＝本机切回不等的值；终值下 5.56 / 1.35。只多 render 一次、或等宽度连续 3 帧不变都不够：过渡宽也会停几帧）——
+       等 #paper 宽回到开页时的值、且已按它排过（LAST_PAPER_W 相等）再往下 */
+    await pg.waitForFunction(w => { const P = document.getElementById('paper'); return !!P && P.clientWidth === w && LAST_PAPER_W === w; }, PW0, { timeout: 15000 })
+      .catch(() => console.log('ℹ️ 切回 1280 后 15 秒内 #paper 没回到开页宽 ' + PW0 + '（T5 / T5b 照常量，红了先看这里）'));
   }
 
   /* ===== T5 横向：半音阶十六分在压缩档 ♯ 不压前一个数字、数字两两不相碰；长音增时线不越过小节线 =====
      v70.8 有意迁移（规格 §2.8 JP1 / D-15）：这段半音阶在同一小节里写了 ♭3→3、♭7→7、♯1̇→1̇，按 GB 读要补 ♮（每小节 3 个，jpAccPlan）——补的 ♮ 要占左伸，
-     wf 0.3 档行内余量少了，普通数字间的字身盒间距从 ≥1 降到约 0.7（数字墨迹仍隔 ≥2：字身盒左右各含约 0.8 侧距，硬底 4.6＝墨迹半宽不变）。
+     （v70.8 CI 修更正：此前这里写「wf 0.3 档字身盒间距从 ≥1 降到约 0.7」，是视口刚从 390 切回、#paper 还在过渡宽时量的；等版面回到开页宽后 wf 0.3 为 1.35——T5b 与 T5 同口径 ≥1，
+      原式 digMin−1.6≥−0.6 本意「墨迹间距 ≥1」却写反了号，一并改成直写 ≥1。）
      T5 原断言（引擎的压缩口径）改在 V708.jpAcc＝0 下跑；补 ♮ 后另断言 T5b：12 个 ♯/♭＋6 个 ♮ 都不压前一个数字、数字字身盒不相交、墨迹（字身盒各收 0.8）间距 ≥1 */
   const t5run = jpOn => pg.evaluate(jpOn => {
       const hasV = typeof V708 === 'object', jp0 = hasV ? V708.jpAcc : null; if (hasV) V708.jpAcc = jpOn;
@@ -411,8 +418,8 @@ const CASES = `(()=>{
     const hasV = await pg.evaluate(() => typeof V708 === 'object');
     if (hasV) {
       const r5b = await t5run(1);
-      const bad5b = Object.keys(r5b).filter(k => { const x = r5b[k]; return !(x.nNat === 6 && x.nAcc === 18 && x.accHit === 0 && x.digMin >= 0 && x.digMin - 1.6 >= -0.6 && x.nDash === 2 && x.dashOver === 0); });
-      T(bad5b.length === 0, 'T5b v70.8 JP1：同一半音阶按 GB 补 6 个 ♮ 后（标准/中/紧/wf 0.3），♯ ♭ ♮ 都不压前一个数字、数字字身盒不相交、数字墨迹间距 ≥1（字身盒各收 0.8 侧距）、增时线不越过小节线', J(r5b));
+      const bad5b = Object.keys(r5b).filter(k => { const x = r5b[k]; return !(x.nNat === 6 && x.nAcc === 18 && x.accHit === 0 && x.digMin >= 1 && x.nDash === 2 && x.dashOver === 0); });
+      T(bad5b.length === 0, 'T5b v70.8 JP1：同一半音阶按 GB 补 6 个 ♮ 后（标准/中/紧/wf 0.3），♯ ♭ ♮ 都不压前一个数字、数字字身两两不相碰（≥1，同 T5）、增时线不越过小节线', J(r5b));
     }
   }
 
