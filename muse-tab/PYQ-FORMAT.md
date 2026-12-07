@@ -53,8 +53,8 @@
   repeatStart, repeatEnd, sectionBar, finalBar, // 𝄆 𝄇 段落线 终止线
   dc, ds, fine, segno, coda,                    // D.C. D.S. Fine 𝄋 ⊕
   volta,                                        // 0/1/2 = 无/第一段/第二段
-  voltaNo,                                      // v70.8 可选：房号数组（正整数升序去重，长度 1–8、元素 1–16，如 [1,2]、[3]）；有它时 volta＝voltaNo[0]≥2?2:1 同步写（旧版本按 1 / 2 画）；单元素且＝回落值（[1] / [2]）不写；与 volta 不一致时载入丢弃
-  rptN,                                         // v70.8 可选：无房子的反复共奏几遍（整数 3–16，只挂在 repeatEnd 小节；缺省 2 遍＝无键）；所在小节没有 repeatEnd 时载入丢弃
+  voltaNo,                                      // v70.8 可选：房号数组（正整数升序去重，长度 1–8、元素 1–16，如 [1,2]、[3]）；有它时 volta＝voltaNo[0]≥2?2:1 同步写（旧版本按 1 / 2 画）；单元素且＝回落值（[1] / [2]）不写；与 volta 不一致时载入丢弃。播放：一段（反复开始到下一个反复开始）共奏 T＝max(rptN, 最大房号, 2) 遍，第 p 遍奏房号含 p 的房子；同段有 voltaNo 时旧 volta 按字面 1 / 2，整段只有旧 volta 时 1→[1..T−1]、2→[T]；D.C. / D.S. 跳回后只奏含 T 的房子
+  rptN,                                         // v70.8 可选：无房子的反复共奏几遍（整数 3–16，只挂在 repeatEnd 小节；缺省 2 遍＝无键）；所在小节没有 repeatEnd 时载入丢弃。谱面在反复结束线上方印「×N」（段内有房子时只计入遍数、不印）；导出 <repeat times>
   navTxt,                                       // v70.8 可选：本小节导航文字（≤24 字，整串替换默认的 D.C. / D.S. / Fine / To Coda 显示文字；只管显示，播放仍按 dc / ds / fine / segno / coda）
   irr,                                          // v69.3 可选：1=不完整小节（MusicXML 导入时整小节各行都不满拍；时值检查豁免，同首小节 pickup）
   tempos }                                      // v69.8 可选：曲中速度变化 [{q, bpm, tempoUnit?, text?, hide?}]，按 q 升序（见下）

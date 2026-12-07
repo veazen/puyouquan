@@ -296,13 +296,15 @@ const pack = o => (o && typeof o.setup === 'function') ? Object.assign({}, o, { 
       T(Array.isArray(k1) && !k1.length, 'K1 SKIP_LBL：逆波音 / 顺波音、滑音 / 刮奏、停顿号、上弓 / 下弓、括线、提示音符、强重音、短跳音（楔形）、自定义力度、小节线样式', J(k1));
       const k = await EV(pg, P => ({ g: __imp(P.grace5), v: __imp(P.volta), m: __imp(P.voltaMix),
         t6: skipText({ other: 6, otherBy: { mordent: 2, 'inverted-mordent': 1, glissando: 1, slide: 1, 'up-bow': 1 } }),
-        h: __imp(P.heads), t9: skipText({ other: 9, otherBy: { 'notehead-paren': 9 } }) }), PROBE);
+        h: __imp(P.heads), t9: skipText({ other: 9, otherBy: { 'notehead-paren': 9 } }),
+        tv: skipText({ other: 2, otherBy: { '房子编号': 2 }, voltaBy: { 'A': { n: 2, as: 1, m: 3 } } }) }), PROBE);
       T(k.g.skip.notes === 2 && /第 4 个起的倚音 2 个（第 2 小节）/.test(k.g.txt) && !/音符 2 个/.test(k.g.txt),
         'K2 同组第 4 个起的倚音单列「第 4 个起的倚音 2 个（第 2 小节）」（skip.notes 仍是 2，质量门口径不变）', J([k.g.skip, k.g.txt]));
-      T(k.v.skip.other === 3 && k.v.skip.otherBy['房子编号'] === 3 && /「1, 2」房 1 处（按第 1 房导入；第 2 小节）/.test(k.v.txt) && /第 3 房 2 处（按第 2 房导入；首处第 3 小节）/.test(k.v.txt) && !/其他记号/.test(k.v.txt),
-        'K3 房子编号逐号点名：「「1, 2」房 1 处（按第 1 房导入；第 2 小节）」「第 3 房 2 处（按第 2 房导入；首处第 3 小节）」；计数仍在 skip.other（3），「其他记号」不重复', J([k.v.skip, k.v.txt]));
-      T(/第 3 房 1 处/.test(k.m.txt) && /其他记号 1 处（停顿号 1）/.test(k.m.txt) && /其他记号 6 处（逆波音 2、顺波音 1、刮奏 1、滑音 1、上弓 1 等）|其他记号 6 处（逆波音 2、(顺波音|刮奏|滑音|上弓) 1、/.test(k.t6),
-        'K4 房子与别的记号并存：「其他记号」只计别的（停顿号 1）；显示名进报告（逆波音 / 顺波音 / 刮奏 / 滑音 / 上弓）', J([k.m.txt, k.t6]));
+      /* v70.8 有意迁移（规格 §2.6 F3 / §4.3）：「1, 2」房与第 3 房写进 voltaNo，不再计数点名；读不通的房号（如「A」）照旧逐号点名（skipText 口径不变，用合成的 voltaBy 核） */
+      T(k.v.skip.other === 0 && !(k.v.skip.otherBy || {})['房子编号'] && !/房/.test(k.v.txt) && /「A」房 2 处（按第 1 房导入；首处第 3 小节）/.test(k.tv) && !/其他记号/.test(k.tv),
+        'K3 房号列表写进 voltaNo（v70.8 F3）：「1, 2」房与第 3 房不再计数、报告不点名；读不通的房号照旧逐号点名「「A」房 2 处（按第 1 房导入；首处第 3 小节）」、「其他记号」不重复', J([k.v.skip, k.v.txt, k.tv]));
+      T(!/第 3 房/.test(k.m.txt) && /其他记号 1 处（停顿号 1）/.test(k.m.txt) && /其他记号 6 处（逆波音 2、顺波音 1、刮奏 1、滑音 1、上弓 1 等）|其他记号 6 处（逆波音 2、(顺波音|刮奏|滑音|上弓) 1、/.test(k.t6),
+        'K4 第 3 房（v70.8 起收进 voltaNo、不点名）与别的记号并存：「其他记号」只计别的（停顿号 1）；显示名进报告（逆波音 / 顺波音 / 刮奏 / 滑音 / 上弓）', J([k.m.txt, k.t6]));
       { const ob = (k.h.skip || {}).otherBy || {};
         T(J(ob) === J({ 'notehead-paren': 3, 'notehead-x': 1, 'notehead-diamond': 1, 'notehead-slash': 1, notehead: 2 }) && k.h.skip.other === 8
           && /括号符头 3/.test(k.h.txt) && /叉形符头 1/.test(k.h.txt) && /菱形符头 1/.test(k.h.txt) && /斜线符头 1/.test(k.h.txt) && /符头样式 2/.test(k.h.txt) && /其他记号 9 处（括号符头 9）$/.test(k.t9),
