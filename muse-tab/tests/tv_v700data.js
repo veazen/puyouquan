@@ -312,7 +312,9 @@ const ALIAS_ALL = () => ALIAS.map(x => x[0]);
       }
       T(rail.join() === [NEW6_PQ.cello, NEW6_PQ.ocarina, NEW6_PQ.clarinet, NEW6_PQ.xiao].join(), 'D1d 真实音轨区：大提琴 / 陶笛 / 单簧管 / 箫 的谱载入后左栏第一行乐器图标＝同族已有图标（inst-violin / inst-hulusi / inst-sax / inst-dizi）', JSON.stringify(rail));
       /* 旧谱：基线 16 预设（基线原始 JSON）＋曲库 10 首导出与基线编辑器逐字节相同、没有 pyq-intent */
-      const exBad = [], libMiss = [];
+      const exBad = [], libMiss = [], reSkip = [];
+      /* v70.8 曲库重导后剥字段也回不到基线种子的 4 首（骊歌 / 阿特拉斯 / 城市 / 侏儒，见下）——点名，多一首少一首都红 */
+      const V708_LIB_RE = ['lib-os-lc6650166', 'lib-os-lc4985985', 'lib-os-lc4985973', 'lib-os-lc6838113'];
       let n = 0, anyIntent = false;
       for (let i = 0; i < BASE.presets.length; i++) {
         const e = await pg.evaluate(s => window.__exp(s), BASE.presets[i].data), w = BASE.out['preset:' + i]; n++;
@@ -324,14 +326,21 @@ const ALIAS_ALL = () => ALIAS.map(x => x[0]);
            带 trem2 的导出（tremolo start / stop、交替发声）由 tv_trem W9 / W10 验收，基线文件不动 */
         const x = Object.assign({}, x0, { data: JSON.parse(JSON.stringify(x0.data)) });
         x.data.measures.forEach(m => (m.voxes || []).forEach(v => (v || []).forEach(c => { if (c) delete c.trem2; })));
-        if (sha(JSON.stringify(x.data)) !== BASE.libSha[x.id]) { libMiss.push(x.id); continue; }
+        /* v70.8 有意迁移（规格 §1.9 / §3.2 ⑩，曲库按 v70.8 重导，P-8）：同上，「旧谱」＝去掉 v70.8 新字段（col / adds[i].accShow、col.dyn2 / dyn2To / artic2、mea.voltaNo / rptN / navTxt）
+           且 acc 'n' 改回 ''——圣母颂 / 铁匠 / 去会情人 / 土拨鼠 / 天鹅之歌去掉后与基线种子逐字节相同、导出照比；骊歌 / 阿特拉斯 / 城市 / 侏儒另有「非字段变化」
+           （T7 发夹回原列、T8 骊歌半断奏的保持音）剥不回基线种子，逐首点名（V708_LIB_RE）跳过，不计入 26：这 4 首的老数据（v70.7 种子原样）导出由 tv_v708int N3 对 v70.7 页逐字节守 */
+        delete x.data.accCour;
+        x.data.measures.forEach(m => { delete m.voltaNo; delete m.rptN; delete m.navTxt; (m.voxes || []).forEach(v => (v || []).forEach(c => { if (!c) return;
+          delete c.accShow; delete c.dyn2; delete c.dyn2To; delete c.artic2; if (c.acc === 'n') c.acc = '';
+          (c.adds || []).forEach(a => { if (!a) return; delete a.accShow; if (a.acc === 'n') a.acc = ''; }); })); });
+        if (sha(JSON.stringify(x.data)) !== BASE.libSha[x.id]) { if (V708_LIB_RE.includes(x.id)) reSkip.push(x.id); else libMiss.push(x.id); continue; }
         const e = await pg.evaluate(s => window.__exp(s), x.data), w = BASE.out['lib:' + x.id]; n++;
         if (/pyq-intent/.test(e.mxl)) anyIntent = true;
         if (sha(e.mid) !== w.mid) exBad.push(x.title + ' MIDI'); if (sha(e.mxl) !== w.mxl) exBad.push(x.title + ' MusicXML');
       }
-      T(BASE.presets.length === 16 && LIB.length === 10 && !libMiss.length && n === 26 && !exBad.length && !anyIntent,
-        'D1e 旧谱（基线 16 预设原始 JSON＋曲库 lib-os-* 10 首，migrate 后）MIDI / MusicXML 与基线 6d8d6f8 编辑器逐字节相同（26 份 × 2），不出现 pyq-intent',
-        JSON.stringify({ n, exBad: exBad.slice(0, 8), libMiss, anyIntent }));
+      T(BASE.presets.length === 16 && LIB.length === 10 && !libMiss.length && reSkip.slice().sort().join() === V708_LIB_RE.slice().sort().join() && n === 26 - V708_LIB_RE.length && !exBad.length && !anyIntent,
+        'D1e 旧谱（基线 16 预设原始 JSON＋曲库 lib-os-* 10 首去掉 v70.8 新字段，migrate 后）MIDI / MusicXML 与基线 6d8d6f8 编辑器逐字节相同（' + n + ' 份 × 2；v70.8 重导有非字段变化的 4 首点名跳过，老数据由 tv_v708int N3 守），不出现 pyq-intent',
+        JSON.stringify({ n, exBad: exBad.slice(0, 8), libMiss, reSkip, anyIntent }));
     });
 
     /* ================= D2 按音轨名认乐器 ================= */

@@ -2,7 +2,7 @@
 /* v69.4「纠错一 · 导出」（五线谱全面复核 F4 / F5 / T3① / T8 / T9 / T13 / T15 导出侧）：
    M1  playOrderOf(s, start) 纯函数：10 首曲库谱 + 全部预设与 buildPlayOrder 逐项相同；不看循环选区、只读传入的 s
    M2  MIDI 按演奏顺序展开：构造谱（每小节一个全音符）反复 / 1.2. 房子 / D.C. al Fine / D.S. al Coda / 𝄎 的音高序列＝buildPlayOrder 推出的序列；expand:false 线性
-   M3  《圣母颂》（17 小节 → 演奏 30 小节）：MIDI ≡ 把谱按 buildPlayOrder 抄成线性谱后的 MIDI（每轨音符 / 力度 / 时值 / CC64 逐项相同），时长长于线性
+   M3  《圣母颂》（17 小节 → 演奏 43 小节：v70.8 重导带 rptN 3，此前 30）：MIDI ≡ 把谱按 buildPlayOrder 抄成线性谱后的 MIDI（每轨音符 / 力度 / 时值 / CC64 逐项相同），时长长于线性
    M4  力度：vel＝round(80×DYN_GAIN)，持续 / sf 只加重本音 / fp 本音强随后 p；无力度谱恒 80 / 78；大谱表左手跟右手；TAB 跟首个带力度的简谱声部；《圣母颂》钢琴力度 ≥3 档
    M5  踏板 CC64：构造钢琴谱 on/off/换踏板 → 两手通道同写 127/0（换踏板先 0 后 127、同 tick 0 在 127 前）；《圣母颂》两手 CC64 成对交替、人声轨没有
    M6  《城市》九连音不漂移：右手 / 左手每个「小节首拍发声」的音都落在精确小节线 tick 上（此前右手到曲末早 51 tick）；曲库每轨同音高不重叠
@@ -95,10 +95,13 @@ const HELP = () => {
         loadSong(lib[0]); audio.loop = { a: 2, b: 3 }; const lp = J2(buildPlayOrder(0)), po = playOrderOf(song, 0).length; audio.loop = null;
         /* 只读传入的 s：当前谱换成别的，结果不变 */
         const s0 = JSON.parse(JSON.stringify(lib[0])); loadSong(__ladder(3)); const iso = playOrderOf(s0, 0).length;
-        return { bad, n, lp, po, iso };
+        /* v70.8 有意迁移（规格 §2.6 / D-13、§3.2 ⑩，曲库按 v70.8 重导，P-8）：《圣母颂》第 15 小节反复线带 rptN 3（源谱 <repeat times="3">）——共奏 3 遍，17 小节演奏 43 小节；
+           去掉 rptN（＝v70.7 数据）仍是 30（playOrderOf 走原路径，逐项同 v70.7） */
+        const s1 = JSON.parse(JSON.stringify(lib[0])); s1.measures.forEach(m => delete m.rptN); const po2 = playOrderOf(s1, 0).length;
+        return { bad, n, lp, po, iso, po2 };
       }, LIB.map(x => x.data));
-      T('M1', !r.err && r.n >= 26 && !r.bad.length && r.lp === '[2,3]' && r.po === 30 && r.iso === 30,
-        'playOrderOf(s, 0)：' + (r.n || 0) + ' 份谱与 buildPlayOrder(0) 逐项相同；循环选区只影响 buildPlayOrder；只读传入的谱', J(r)); }
+      T('M1', !r.err && r.n >= 26 && !r.bad.length && r.lp === '[2,3]' && r.po === 43 && r.iso === 43 && r.po2 === 30,
+        'playOrderOf(s, 0)：' + (r.n || 0) + ' 份谱与 buildPlayOrder(0) 逐项相同；循环选区只影响 buildPlayOrder；只读传入的谱（《圣母颂》rptN 3 奏 43 小节，去掉 rptN 仍 30）', J(r)); }
 
     /* ===== M2 ===== */
     { const r = await EV(pg, () => {
@@ -137,8 +140,9 @@ const HELP = () => {
         const end = trs => Math.max(...trs.slice(1).map(tr => tr.length ? tr[tr.length - 1].t : 0));
         return { n: s.measures.length, nOrder: order.length, same: J(sig(A)) === J(sig(B)), nA: A.slice(1).map(t => __notes(t).length), nB: B.slice(1).map(t => __notes(t).length), endA: end(A), endL: end(L) };
       }, libOf('lib-os-lc6389103'));
-      T('M3', !r.err && r.n === 17 && r.nOrder === 30 && r.same && r.endA > r.endL * 1.5,
-        '《圣母颂》17 小节演奏 30 小节：MIDI ≡ 按 buildPlayOrder 抄成线性谱后的 MIDI（每轨音符 / 力度 / 时值 / CC64 逐项相同）；曲末 ' + r.endA + ' tick（线性 ' + r.endL + '）', J(r)); }
+      /* v70.8 有意迁移（同 M1）：《圣母颂》带 rptN 3 共奏 3 遍——17 小节演奏 43 小节（v70.7 数据 30） */
+      T('M3', !r.err && r.n === 17 && r.nOrder === 43 && r.same && r.endA > r.endL * 2,
+        '《圣母颂》17 小节演奏 43 小节（rptN 3）：MIDI ≡ 按 buildPlayOrder 抄成线性谱后的 MIDI（每轨音符 / 力度 / 时值 / CC64 逐项相同）；曲末 ' + r.endA + ' tick（线性 ' + r.endL + '）', J(r)); }
 
     /* ===== M4 ===== */
     { const r = await EV(pg, d => {

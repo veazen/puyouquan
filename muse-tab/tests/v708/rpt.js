@@ -118,13 +118,14 @@ module.exports = {
       const r = await EV(P.pg, ([REF, lib, st, ex]) => { const ref = eval('(' + REF + ')');
         const S = PRESETS.map((p, i) => ({ n: '预设' + i, s: p.make() })).concat(lib.map(x => ({ n: x.name, s: x.song })), st.map(x => ({ n: x.name, s: x.song })));
         const bad4 = [], bad4b = [], newF = [];
+        /* v70.8 集成有意迁移（规格 §3.2 ⑩，曲库按 v70.8 重导，P-8）：重导后《圣母颂》带 rptN 3（V3）——点名记进 newF，去掉 voltaNo / rptN / navTxt（＝v70.7 数据）后照比原路径 */
         S.forEach(({ n, s }) => { const m = migrate(JSON.parse(JSON.stringify(s))), N = m.measures.length;
-          if (m.measures.some(x => voltaNoOf(x) || rptNOf(x))) { newF.push(n); return; }
+          if (m.measures.some(x => voltaNoOf(x) || rptNOf(x))) { newF.push(n); m.measures.forEach(x => { delete x.voltaNo; delete x.rptN; delete x.navTxt; }); }
           [0, Math.floor(N / 2)].forEach(st0 => { const a = ref(m, st0).join(','), b = playOrderOf(m, st0).join(','), c = playOrderOf(m, st0, { nw: 1 }).join(',');
             if (a !== b) bad4.push(n + '@' + st0); if (a !== c) bad4b.push(n + '@' + st0); }); });
         const exr = ex.map(c => { const m = migrate(JSON.parse(JSON.stringify(c.song))); return { id: c.id, ref: ref(m, 0).join(','), nw: playOrderOf(m, 0, { nw: 1 }).join(','), exp: c.order.join(',') }; });
         return { n: S.length, bad4, bad4b, newF, exr }; }, [REF, lib, st, ex]);
-      if (want('V4')) T(r && r.n === 56 && !r.bad4.length && !r.newF.length, 'V4 56 份样本（预设 16＋曲库 29＋压力 11，各从曲首与中间起播）都没有 voltaNo / rptN，playOrderOf 走原路径、逐事件等于 v70.7', J(r && { n: r.n, bad4: r.bad4, newF: r.newF }));
+      if (want('V4')) T(r && r.n === 56 && !r.bad4.length && r.newF.join() === '圣母颂（Ave Maria）', 'V4 56 份样本（预设 16＋曲库 29＋压力 11，各从曲首与中间起播）里只有曲库重导后的《圣母颂》带 rptN（去掉后照比）；没有 voltaNo / rptN 时 playOrderOf 走原路径、逐事件等于 v70.7', J(r && { n: r.n, bad4: r.bad4, newF: r.newF }));
       if (want('V4b')) T(r && !r.bad4b.length && r.exr.every(e => e.ref === e.nw && e.nw === e.exp), 'V4b 强制新路径：56 份样本 × 两个起点、D.C. / D.S. 带旧房子小样（Vc / Vd）逐事件等于原路径', J(r && { bad4b: r.bad4b, exr: r.exr }));
     }
     if (want('V5')) {

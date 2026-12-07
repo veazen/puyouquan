@@ -303,7 +303,15 @@ async function trem2Suite(b, pg0, T) {
     if (!refU || refU === F) console.log('⚠️ W12b 跳过：拿不到 v70.3 基线页（git show ' + REF + ' 失败；可设 env V704_REF）');
     else {
       const strip = s => { const c = JSON.parse(JSON.stringify(s)); c.measures.forEach(m => (m.voxes || []).forEach(v => (v || []).forEach(k => { if (k) delete k.trem2; }))); return c; };
-      const ALL = LIB.map(x => ({ id: x.id, song: /lc4985985|lc6838113/.test(x.id) ? strip(x.data) : x.data }));
+      /* v70.8 有意迁移（规格 §1.9 / §3.2 ⑩，曲库按 v70.8 重导，P-8）：v70.8 新字段（song.accCour、col / adds[i].accShow、col.dyn2 / dyn2To / artic2、mea.voltaNo / rptN / navTxt）
+         当新字段去掉、acc 'n' 改回 ''（同 tv_v698nota STRIP698）＝旧版本打开的样子：圣母颂 / 铁匠 / 去会情人 / 土拨鼠 / 天鹅之歌去掉后与重导前逐字节相同；
+         骊歌 / 阿特拉斯 / 城市 / 侏儒的「非字段变化」（发夹回原列、骊歌半断奏的保持音）剥不回去——两页吃同一份输入照比，MusicXML 仍与 16de944 逐字节，谱面认 v708 快照 */
+      const strip8 = s0 => { const c = JSON.parse(JSON.stringify(s0)); delete c.accCour;
+        (c.measures || []).forEach(m => { delete m.voltaNo; delete m.rptN; delete m.navTxt; (m.voxes || []).forEach(v => (v || []).forEach(k => { if (!k) return;
+          delete k.accShow; delete k.dyn2; delete k.dyn2To; delete k.artic2; if (k.acc === 'n') k.acc = '';
+          (k.adds || []).forEach(a => { if (!a) return; delete a.accShow; if (a.acc === 'n') a.acc = ''; }); })); });
+        return c; };
+      const ALL = LIB.map(x => ({ id: x.id, song: strip8(/lc4985985|lc6838113/.test(x.id) ? strip(x.data) : x.data) }));
       const dump = async u => { const p2 = await ctx.newPage(); await p2.goto(u); await p2.waitForTimeout(800);
         const o = await p2.evaluate(A => A.map(x => { const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); document.body.appendChild(svg);
           renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(x.song))), target: svg, paperW: 870, crop: true }); const h = svg.innerHTML; svg.remove();

@@ -342,8 +342,13 @@ const FIX = '<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0"
       const cur = await EV(pg, SNAP, lib);
       /* v69.8 集成迁移：曲库 seed 已按本组导入重建（规格 §6 ②），曲库 10 首不再是「老谱」——L8a 只管 16 预设；曲库改由 L8c 核重建后的记数（复核 461 / 19 / 11） */
       const pre = Array.isArray(cur) ? cur.slice(0, 16) : cur;
-      const ok = Array.isArray(cur) && cur.length === 26 && pre.every(x => !x.key && !x.conn && !x.ext && !x.nsy && x.grOk);
-      T(ok, 'L8a 16 预设：没有 syl / slash 键、刻版无连字符 / 延长线、导出全写 single 无 <extend>、倚音全写 slash="yes"', Array.isArray(cur) ? J(pre.filter(x => x.key || x.conn || x.ext || x.nsy || !x.grOk).map(x => x.nm)) : J(cur));
+      /* v70.8 集成有意迁移（规格 §2.11 TB11 / P-3，版面组）：预设「两只老虎（双声部）」第二行改法文原词（Frère Jacques），西文音节的连字符走 col.syl（v69.8 字段）——
+         它不再是「无 syl 的老谱」：其余 15 个预设照旧全无；该预设改核有 syl、刻版画出连字符、导出写 begin / end 音节、仍无 <extend>、倚音照旧 slash="yes" */
+      const TB11 = Array.isArray(pre) ? pre.find(x => x.nm === '两只老虎（双声部）') : null, rest = Array.isArray(pre) ? pre.filter(x => x !== TB11) : [];
+      const ok = Array.isArray(cur) && cur.length === 26 && rest.length === 15 && rest.every(x => !x.key && !x.conn && !x.ext && !x.nsy && x.grOk)
+        && !!TB11 && TB11.key && TB11.conn > 0 && TB11.nsy > 0 && !TB11.ext && TB11.grOk;
+      T(ok, 'L8a 15 个预设：没有 syl / slash 键、刻版无连字符 / 延长线、导出全写 single 无 <extend>、倚音全写 slash="yes"；「两只老虎（双声部）」法文第二行（v70.8 TB11）有 syl、连字符与 begin / end 音节、无 <extend>',
+        Array.isArray(cur) ? J({ bad: rest.filter(x => x.key || x.conn || x.ext || x.nsy || !x.grOk).map(x => x.nm), tb11: TB11 && { key: TB11.key, conn: TB11.conn, nsy: TB11.nsy, ext: TB11.ext, gr: TB11.grOk } }) : J(cur));
       { let hy = 0, ex = 0, lg = 0; lib.forEach(({ d }) => JSON.parse(d).measures.forEach(m => (m.voxes || []).forEach(r => (r || []).forEach(c => { if (!c) return;
           (c.syl || []).forEach(v => { if (v & 1) hy++; if (v & 2) ex++; }); if (c.grace && c.grace.slash === false) lg += (c.grace.notes || []).length || 1; }))));
         const L = Array.isArray(cur) ? cur.slice(16) : [], conn = L.reduce((n, x) => n + x.conn, 0), nsy = L.reduce((n, x) => n + x.nsy, 0);
