@@ -1,7 +1,7 @@
 {
- "note": "v70.7 CI 修：仓库内谱面快照（v707_off_snap.json、v706_ref_snap.json 的 eng / int 段、v705data_base.json 的 Z2、v706_v705_base.json）的来源——生成时的被测页面 sha1 与浏览器版本（见 tests/snap_src.js）；v70.8 第 0 步补 commit（来源提交＝线上 v70.7 19d2dd7，CI 浏览器不同且被测页面变了时据此现场重生基线）与 blob（该提交 muse-tab/index.html 的 git blob，取出的页面须与之相同）",
- "page": "590f7ae2f9fc8d855ae5550e05c4e89d1b38db11",
+ "note": "v70.7 CI 修：仓库内谱面快照（v706_ref_snap.json 的 eng / int 段、v705data_base.json 的 Z2、v706_v705_base.json）的来源——生成时的被测页面 sha1 与浏览器版本（见 tests/snap_src.js）；v70.8 第 0 步补 commit（来源提交，CI 现场重生基线用）与 blob（页面 git blob）；v70.8 集成起 v707_off_snap.json 冻结、不再由本记录描述（来源＝线上 v70.7 19d2dd7，见 tests/v708/int.js N4）",
+ "page": "b01d7f4a58f61f5dbf38a9d8ebdd3fa609563426",
  "browser": "Google Chrome for Testing 158.0.8127.36",
- "commit": "19d2dd7022495bb7c554f99be8d35cd386ce3f86",
- "blob": "90cadb4ed648ea67a581a36c06c80e1b8ff8ddf5"
+ "commit": "f233be9ba7edbdb31a31b79feddbeecca68b8033",
+ "blob": "28c655092b1c41c71294cbd3996671ab78fc5a7f"
 }

@@ -151,7 +151,7 @@ const srcNow = pageF => { const f = pageF || pageFile(), blob = f ? blobOfFile(f
 if (require.main === module && process.argv.includes('--write')) {
   const b = browser(), p = pageSha(), bl = blobOfFile(PAGE);
   if (!b || !p) { console.log('❌ 取不到浏览器版本或页面'); process.exit(1); }
-  fs.writeFileSync(FILE, JSON.stringify({ note: 'v70.7 CI 修：仓库内谱面快照（v707_off_snap.json、v706_ref_snap.json 的 eng / int 段、v705data_base.json 的 Z2、v706_v705_base.json）的来源——生成时的被测页面 sha1 与浏览器版本（见 tests/snap_src.js）；v70.8 第 0 步补 commit（来源提交，CI 现场重生基线用）与 blob（页面 git blob）', page: p, browser: b, commit: commitFor(bl), blob: bl }, null, 1) + '\n');
+  fs.writeFileSync(FILE, JSON.stringify({ note: 'v70.7 CI 修：仓库内谱面快照（v706_ref_snap.json 的 eng / int 段、v705data_base.json 的 Z2、v706_v705_base.json）的来源——生成时的被测页面 sha1 与浏览器版本（见 tests/snap_src.js）；v70.8 第 0 步补 commit（来源提交，CI 现场重生基线用）与 blob（页面 git blob）；v70.8 集成起 v707_off_snap.json 冻结、不再由本记录描述（来源＝线上 v70.7 19d2dd7，见 tests/v708/int.js N4）', page: p, browser: b, commit: commitFor(bl), blob: bl }, null, 1) + '\n');
   console.log('→ ' + FILE + '：' + p + ' · ' + b);
 }
 /* 补记来源提交：node snap_src.js --stamp [提交，缺省 HEAD]——v708_off_snap.json 里 blob＝该提交 index.html、commit 为空的段补上 */

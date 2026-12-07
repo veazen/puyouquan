@@ -228,6 +228,7 @@ async function writeBase(b) {
     if (WRITE) { await writeBase(b); return; }
     if (process.argv.includes('--write-z2')) {   /* v70.7 基线前移②：用被测页（缺省本版 index.html）重写 Z2 快照，其余键不动 */
       const pz = await openEditor(b, ED);
+      await EV(pz, TB11_UNDO);   /* v70.8 集成：与比较侧 zRun 同一组谱（TB11 两个示例谱改回 v70.7 原数据），否则写出的 Z2 与比较时取的谱不是同一份 */
       const sl = await EV(pz, () => EXAMPLES.map((p, i) => ({ name: (i < 16 ? '预设' : '示例') + i + '·' + p.name, data: p.make() }))), h = {};
       for (const x of sl) { const a = await EV(pz, s => __off(s), x.data); if (typeof a !== 'string') throw new Error('Z2 离屏失败 ' + x.name); h[x.name] = sha(a) + ':' + a.length; }
       await pz._ctx.close();
