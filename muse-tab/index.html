@@ -9883,6 +9883,10 @@ function migrate(s){
     /* v70.5 同谱表双声部（规格 §1.2 / D-3）：voxLayer 不是数组或长度≠旋律声部数（旧版本页面增删过声部，不可能复原）→ 删掉它和全部见证 mixer['vox:i'].lay；
        记谱法 / 八度谱号 / 移调不一致、缺见证的不删（宿主切回五线谱要能复原，判据 PQ_KIND.voxLayerOk 读的时候当独立谱表）；hid 不碰。老谱没有这个键＝不做事 */
     if(s.voxLayer!==undefined && !(Array.isArray(s.voxLayer) && s.voxLayer.length===(s.voxVoices||[]).length)) voxLayerDrop(s);
+    /* v70.8b L5（规格 §2.7 / §1.10；v70.4 兼容审核 minor）谱面来源 song.src 只删结构性孤儿：不是普通对象（字符串 / 数字 / 布尔 / 数组 / null——任何版本都不会写出）→ 删键；
+       是对象就原样留、**不看大小**——不按大小裁值（以后版本在 src 里写大一些的子键，旧缓存的本版载入时不删），也**不跑 srcNorm**（它丢未知 via，以后版本新加的来源会被本版删掉）；
+       sw 是自由文本（SD_FREE 口径）：超过 40 字不截，导出 / 显示时 srcNorm 再取前 40 字。大小只由服务端兜底（api/scoredata.js 序列化超过 4096 字拒收，自家写的 src 只有几十字）。老谱没有 src＝不做事 */
+    if(s.src!==undefined && !(s.src && typeof s.src==='object' && !Array.isArray(s.src))) delete s.src;
     /* v70.8（规格 §1.10 / D-29）：新可选字段只删结构性孤儿（v70.7 及更早的编辑器清掉 dyn / artic / volta / repeatEnd 后留下的）；值域外的值不删不截，读时当没写。
        老谱没有这些键＝不做事（逐字节不变） */
     v708Orphans(s);
@@ -11502,7 +11506,9 @@ function tupLabel(n, m){ if(!m) return ''+n; let p=1; while(p*2<n) p*=2; return 
    成对条件：本列与下一列都是有音高的音、都是 2:1；不成对（缺第二个音、被删改过）的 trem2 当没写，退回 v70.3 的连音「2」显示（旧版本打开新谱也是这个样子）。
    trem2Roles(cols)：每列 0（不在对里）/ 1（一对的第一个）/ 2（第二个）；本小节没有任何 trem2 时返回 null（调用方据此走老路径，老谱逐字节不变） */
 function trem2N(c){ const n = c? +c.trem2 : 0; return (n>=1 && n<=4 && n===Math.round(n))? n : 0; }
-function trem2Ok(a, b){ const t21 = c=> !!(c && c.deg>0 && c.tup===2 && c.tupM===1); return !!(trem2N(a) && t21(a) && t21(b)); }
+/* v70.8b L5（规格 §2.7；v70.4 兼容审核 minor）一对的第二个音不能带 trem2——它带着就是下一对的开头：一对被拆散（删列 / 粘贴 / v70.3 删列后 v70.4 打开）后，
+   剩下那个带 trem2 的音此前会和下一对的第一个音错配（3↔1 按 2 杠画 / 播 / 导出，原 1↔3 的 trem2 在 MusicXML 里丢）。导入只写在 start 上，合法数据零影响 */
+function trem2Ok(a, b){ const t21 = c=> !!(c && c.deg>0 && c.tup===2 && c.tupM===1); return !!(trem2N(a) && t21(a) && t21(b) && !trem2N(b)); }
 function trem2Roles(cols){
   if(!cols || !cols.some(c=> c && c.trem2)) return null;
   const R = new Array(cols.length).fill(0);
@@ -18453,7 +18459,9 @@ function showClefMenu(cx, cy){
     /* v70.5 §1.4 R-clef：同谱表另一行（一致对）按小节内起拍对齐写 / 删同值；那一拍没有起拍写在同小节其后第一列，没有就不写 */
     const rows=voxStaffRows(song, vi), mi0=sel.mi, q=colOnsetQ(mi0, vi, sel.ci);
     mutate(()=>{ if(d) col.clef=d; else delete col.clef;
-      rows.forEach(r=>{ if(r===vi) return; const j=staffColAt(mi0, r, q), c2=j>=0? song.measures[mi0].voxes[r][j] : null; if(!c2) return; if(d) c2.clef=d; else delete c2.clef; }); });
+      rows.forEach(r=>{ if(r===vi) return;
+        if(rows.length>1 && r===rows[1]){ layClefPut(mi0, q, d, r); return; }   /* v70.8b L3 写到层行：layClefPut（切开隐形休止 / 下一小节第 0 列）；写到宿主照旧 */
+        const j=staffColAt(mi0, r, q), c2=j>=0? song.measures[mi0].voxes[r][j] : null; if(!c2) return; if(d) c2.clef=d; else delete c2.clef; }); });
     closePop();
     toastSay(d? '已自该音起切换为'+(d==='bass'?'低音':d==='alto'?'中音':'高音')+'谱号（再选「恢复」可清除）' : '已清除该列谱号切换', {t: d? '已切到'+(d==='bass'?'低音':d==='alto'?'中音':'高音')+'谱号' : '已清除谱号切换', k:'res', act:'undo'});
     voxSyncSay(rows, vi);
@@ -21287,7 +21295,7 @@ function voxLayerNew(vi){
     if(Array.isArray(song.voxDual) && song.voxDual[host]){ while(song.voxDual.length<at) song.voxDual.push(false); song.voxDual[at]=song.voxDual[host]; }
     ['voxClefOct', 'voxTransp'].forEach(k=>{ const v=(Array.isArray(song[k])? song[k] : [])[host]; if(v!=null && v!=='' && v!==0) voxArrSet(song, k, at, v); });
     /* 曲中谱号：宿主列的 col.clef 按起拍落到层列（R-clef 同口径：该拍没有起拍落在同小节其后第一列） */
-    flat(host, (c, mi, ci, t)=>{ if(!c.clef) return; const j=staffColAt(mi, at, t); if(j>=0) song.measures[mi].voxes[at][j].clef=c.clef; });
+    flat(host, (c, mi, ci, t)=>{ if(c.clef) layClefPut(mi, t, c.clef, at); });   /* v70.8b L3：该拍没有起拍的列时切开隐形休止，本小节其后没有列写到下一小节第 0 列 */
     /* 八度线：宿主的每一段（首列 ottTo 起，或连续同值 ott 的一段）→ 层上起拍落在 [段首起拍, 段末起拍] 的列写 ott，首列 ottTo 指末列（R-ott 同口径） */
     const segs=[]; let cur=null;
     flat(host, (c, mi, ci, t)=>{ if(!c.ott){ cur=null; return; } if(!cur || c.ottTo || cur.v!==c.ott){ cur={v:c.ott, a:{mi, q:t}, b:{mi, q:t}}; segs.push(cur); } else cur.b={mi, q:t}; });
@@ -21330,6 +21338,43 @@ function voxLayerSplit(vi){
 function colOnsetQ(mi, vi, ci){ const cols=(((song.measures[mi]||{}).voxes)||[])[vi]||[], u=meaMeter(mi).unit; let t=0; for(let j=0;j<ci && j<cols.length;j++) t+=beatsOf(cols[j], u); return t; }
 function staffColAt(mi, vj, q){ const cols=(((song.measures[mi]||{}).voxes)||[])[vj]||[], u=meaMeter(mi).unit; let t=0;
   for(let j=0;j<cols.length;j++){ if(t>=q-1e-6) return j; t+=beatsOf(cols[j], u); } return -1; }
+/* v70.8b L3（规格 §2.7；v70.6 审核② 遗留「层行谱号副本缺失 / 被吸收丢掉时的回落形态」）层行（同谱表第二声部）的谱号副本按起拍落列。
+   刻版只认宿主——新外壳叠放时层按宿主让位（vlLayClef 不读副本），副本只给旧外壳、旧版本、拆成独立一行时回落用。第 mi 小节第 vj 行（层）、起拍 beat（拍，同 colOnsetQ）写 clef：
+   ① 恰在该拍起拍的列 → 写在它上面（它就是这一拍的副本，照写）；
+   ② 没有时，覆盖该拍的是隐形休止 hid（不是连音、不带音高）→ 在该拍切开（v70.5 D-18 拆法：前后两段各按 voxGapCut 拍位拆，都仍是 hid；跨列引用随之后移；
+      八度线标记 ott 随段、终点 ottTo 留在原列），写在后一段的第一列；拆不成整时值的不切；
+   ③ 再不行（覆盖它的是看得见的音 / 休止，或拆不开）→ 同小节其后第一列（v70.5 R-clef 原口径：那一列起的音按新谱号）；本小节其后没有列 → 下一小节第 0 列
+      （此前不写，副本就丢了，旧外壳里层从下一小节起谱号不对）；③ 的两处已有谱号不写（那是它自己那一拍的副本）。
+   clef 为空＝删除（R-clef「恢复」）：① 的列照删；③ 的那一列只在宿主同一起拍上没有自己的换谱号时才删（不误删别处的副本）。② 删除时不切。
+   返回落到的 {mi, ci}（没落列＝null）。调用方在 mutate 里调：voxLayerNew（宿主曲中谱号落到新层）、R-clef 同步（宿主改谱号 → 层）、absorbRestsAfter（层上吃掉带副本的隐形休止） */
+function layClefPut(mi, beat, clef, vj){
+  const M=(song.measures||[])[mi], cols=M && (M.voxes||[])[vj]; if(!Array.isArray(cols)) return null;
+  const u=meaMeter(mi).unit, len=c=> c? beatsOf(c, u) : 0, on=[]; let t=0;
+  cols.forEach(c=>{ on.push(t); t+=len(c); });
+  const q=+beat||0, eq=(a, b)=> Math.abs(a-b)<1e-6;
+  const hostAt=(m, x)=>{ const H=((((song.measures||[])[m]||{}).voxes)||[])[vj-1]||[]; let h=0; for(const c of H){ if(eq(h, x)) return !!(c && c.clef); h+=len(c); if(h>x+1e-6) break; } return false; };
+  const j1=cols.findIndex((c, k)=> c && eq(on[k], q));
+  if(j1>=0){ if(clef) cols[j1].clef=clef; else delete cols[j1].clef; return {mi, ci:j1}; }
+  if(clef){
+    const k=cols.findIndex((c, kk)=> c && on[kk]<q-1e-6 && q<on[kk]+len(c)-1e-6), c0=k>=0? cols[k] : null;
+    if(c0 && c0.hid===1 && !c0.deg && !c0.tup){
+      const {beats}=meaMeter(mi), U=4/u, A=voxGapCut(on[k]*U, q*U, beats, u), B=voxGapCut(q*U, (on[k]+len(c0))*U, beats, u);
+      if(A.cols.length && !(A.rem>1e-6) && B.cols.length && !(B.rem>1e-6)){
+        const mk=d=>{ const x=Object.assign(vcol(), {dur:d.dur, dotted:d.dotted, hid:1}); if(c0.ott) x.ott=c0.ott; return x; };
+        const pcs=A.cols.map((d, i)=> i? mk(d) : Object.assign(c0, {dur:d.dur, dotted:d.dotted})).concat(B.cols.map(mk));
+        cols.splice(k, 1, ...pcs); colRefShift(mi, 'vox', vj, k+1, pcs.length-1);
+        const jb=k+A.cols.length; cols[jb].clef=clef; return {mi, ci:jb};
+      }
+    }
+  }
+  const j3=cols.findIndex((c, kk)=> c && on[kk]>q+1e-6);
+  const tg = j3>=0? {m:mi, c:cols[j3], x:on[j3]} : (()=>{ const N=((((song.measures||[])[mi+1]||{}).voxes)||[])[vj]; return N && N[0]? {m:mi+1, c:N[0], x:0} : null; })();
+  if(!tg) return null;
+  const ci = tg.m===mi? j3 : 0;
+  if(clef){ if(tg.c.clef) return null; tg.c.clef=clef; return {mi:tg.m, ci}; }
+  if(tg.c.clef && !hostAt(tg.m, tg.x)){ delete tg.c.clef; return {mi:tg.m, ci}; }
+  return null;
+}
 /* 新外壳在层行上改谱表级属性：提示「两个声部一起改」（data-k=sync；结果提示之后出，盖住它）。旧外壳不提示（零差异）；没有生效层的谱 rows 恒为一行、不走 */
 function voxSyncSay(rows, vi){ try{ if(!(rows && rows.length>1 && rows[1]===vi) || !flowOn()) return; setTimeout(()=>{ try{ toastSay('两个声部一起改', {t:'两个声部一起改', k:'sync'}); }catch(_){} }, 0); }catch(_){} }
 /* v69.8 C 组：按旋律声部下标的可选数组（voxClefOct / voxTransp / voxShort，恒与 voxVoices 等长）随增删行同步（同 voxDual 写法）；插入的行补 null，
@@ -22095,7 +22140,7 @@ const chipHandler = e=>{
       lastChipClick = {k:null, idx:-1, t:0};
       const list = k==='tv'? song.tabVoices : song.voxVoices;
       askText('声部名称', list[idx], nm=>{
-        if(nm!=null && nm.trim()){ mutate(()=>{ list[idx]=nm.trim(); }); }
+        if(nm!=null && nm.trim()){ if(k==='vv') voxRename(idx, nm.trim()); else mutate(()=>{ list[idx]=nm.trim(); }); }   /* v70.8b L4 旋律声部经 voxRename（层随宿主改名） */
       });
       return;
     }
@@ -22132,9 +22177,20 @@ const chipRename = e=>{
   const k = chip.dataset.k, i = +chip.dataset.idx;
   const list = k==='tv'? song.tabVoices : song.voxVoices;
   askText('声部名称', list[i], nm=>{
-    if(nm!=null && nm.trim()){ mutate(()=>{ list[i]=nm.trim(); }); }
+    if(nm!=null && nm.trim()){ if(k!=='tv') voxRename(i, nm.trim()); else mutate(()=>{ list[i]=nm.trim(); }); }   /* v70.8b L4 旋律声部经 voxRename（层随宿主改名） */
   });
 };
+/* v70.8b L4（规格 §2.7；v70.6 复核旁见「宿主改名后层仍是旧默认名，叠放合并名印成『短笛 / 长笛·2』」）三个改名入口（旧外壳 chipHandler 连击 / chipRename 双击、
+   新外壳 FLOW.tree 改名）的旋律声部一律经它：改第 i 个旋律声部的名字；i 是宿主（PQ_KIND.voxLayerLinks 结构链接：第 i+1 行是它的层）、层名还是派生的默认名
+  （「旧名·2」或「旋律N·2」）时，同一次 mutate 把层名改成「新名·2」（撤销一步回到两个旧名）。不加字段；层名早已不是默认名（含 v70.8b 之前留下的错名）的不动 */
+function voxRename(i, name){
+  const list = song && song.voxVoices; if(!list || list[i]==null) return false;
+  const old = String(list[i]); let L = null; try{ L = PQ_KIND.voxLayerLinks(song); }catch(_){}
+  const li = (L && L[i+1])? i+1 : -1;
+  mutate(()=>{ list[i] = name;
+    if(li>0){ const ln = list[li]==null? '' : String(list[li]); if(ln===old+'·2' || /^旋律\d+·2$/.test(ln)) list[li] = name+'·2'; } });
+  return true;
+}
 ['left-dock','top'].forEach(id=>{
   const el=document.getElementById(id); if(!el) return;
   el.addEventListener('click', chipHandler);
@@ -22489,14 +22545,20 @@ function absorbRestsAfter(cols, ci, mi, row, vi){
      本小节没有了就不留，同 staffColAt＝-1）；部分吃掉时这一格起拍后移，副本留在它上面（同一口径） */
   let lay=false; if(row==='vox'){ try{ const L=PQ_KIND.voxLayerOk(song); lay=!!(L && L[vi]); }catch(_){} }
   const blank = c=> restBlank(c, row) || (lay && c && c.hid===1 && c.clef && restBlank(Object.assign({}, c, {clef:''}), row));
-  let i=ci+1;
+  let i=ci+1; const pend=[];
   while(over>1e-4 && i<cols.length && blank(cols[i]) && !cols[i].tup && !tg.has(i)){
     const b=beatsOf(cols[i],unit);
-    if(b<=over+1e-4){ const cf=cols[i].clef; cols.splice(i,1); if(cf && cols[i] && !cols[i].clef) cols[i].clef=cf; colRefShift(mi, row, vi, i+1, -1); tg=new Set([...tg].map(x=>x>i? x-1 : x)); over-=b; continue; }
+    if(b<=over+1e-4){ const cf=cols[i].clef;
+      /* v70.8b L3：层上整格吃掉带谱号副本的隐形休止——记下它原来的起拍（此刻本格之前多出 over 拍：所改列长出来、尚未扣完的那部分），吃完再按原起拍重落 */
+      if(cf && lay) pend.push({cf, q: cols.slice(0, i).reduce((a, c)=>a+beatsOf(c, unit), 0)-over});
+      cols.splice(i,1); if(cf && !lay && cols[i] && !cols[i].clef) cols[i].clef=cf; colRefShift(mi, row, vi, i+1, -1); tg=new Set([...tg].map(x=>x>i? x-1 : x)); over-=b; continue; }
     const hit=fitDurTo(b-over, true, unit);
     if(hit && Math.abs(beatsOf(hit,unit)-(b-over))<1e-4){ cols[i].dur=hit.dur; cols[i].dotted=hit.dotted; over=0; }
     break;
   }
+  /* v70.8b L3：吃掉的副本按原起拍重落 layClefPut（该拍被所改列盖住＝其后第一列；本小节其后没有列＝下一小节第 0 列，此前就丢了）；
+     后面的先落——同一列只留最晚的那个谱号（其后的音按它记谱），与此前逐格挪的结果相同 */
+  for(let k=pend.length-1; k>=0; k--) layClefPut(mi, pend[k].q, pend[k].cf, vi);
 }
 /* v68.8 收尾 R1 空白列：休止（简谱 / 五线谱 deg 为 0；TAB 没有品位、扫弦、打击），并且没有任何用户录入的列级内容。
    只有时值、附点、连音标记、休止的音高残留（acc / oct / tie）与 8va 段内标记 ott 算「空」；其余字段只要有值（和弦名 chord、拍位和弦 chords、
@@ -33865,7 +33927,7 @@ FLOW.tree = (function(){
   function rename(k, i){
     const list = k==='tab'? song.tabVoices : song.voxVoices;
     if(!list || list[i]==null) return;
-    askText('声部名称', list[i], nm=>{ if(nm!=null && nm.trim()){ mutate(()=>{ list[i]=nm.trim(); }); } });   /* 同 chipRename */
+    askText('声部名称', list[i], nm=>{ if(nm!=null && nm.trim()){ if(k!=='tab') voxRename(i, nm.trim()); else mutate(()=>{ list[i]=nm.trim(); }); } });   /* 同 chipRename（v70.8b L4 旋律声部经 voxRename） */
   }
   /* 一个用户动作要连点两枚旧按钮（vn-st＋vn-dual、vn-dual＋vn-jp）时，两次 mutate 各压一张撤销快照，Ctrl+Z 一次会落到没见过的中间态（验收 TRK-3）：
      只留第一张（＝操作前的 song），一次撤销回到操作前。仍只委托旧按钮，不另写记谱法逻辑；只压了一张或没压就不动 */
@@ -48771,19 +48833,39 @@ function parseSMF(u8){
       if(t1.tick===bar0 && bar0<bar1){ pickup=bar0; ts={beats:t1.beats, unit:t1.unit}; } } }
   return {format, division, tracks, tempo:tempo||120, ts:ts||{beats:4,unit:4}, keySf, title, textEnc:plan.enc, pickup};
 }
-/* 量化：notes[{midi,start,dur}(ticks)] → {measures:[voxCol[]], skipped}；ref=keyRef 基准 midi */
+/* 量化：notes[{midi,start,dur}(ticks)] → {measures:[voxCol[]], skipped}；ref=keyRef 基准 midi
+   v70.8b S2-17（规格 §2.17；基石方案 §1.1 互通「MIDI 再导入，三连音不错位」）两个只给 MIDI 导入开的选项（哼唱照旧只传 legato，逐字节不变）：
+   (a) opt.led：导入台账——量化改动的音计数点名，结果多带 led＝{chord, trunc, shift, at:{类:{n 涉及几个小节, m 首处小节号（从 1 起）}}}（同 MusicXML 导入 skip.at 口径）：
+       chord＝并成和音：起点与同一列先到的音相差 ≥1/16 拍（六十四分）却被量化到同一格（真和弦、几毫秒内的人性化和弦不算）；
+       trunc＝截短的重叠音：自己的量化终点越过下一列起点、被单声部化截短；
+       shift＝量化位移超过半格：起点或终点与原文件相差超过半格（1/8 拍）——终点按写出来的时值算（含 clean 补齐 / 吸附、最短一格、并进和音被拉长），
+              截短的不重复算，终点接上下一音（连奏，中间没有休止）的不算终点位移。
+   (b) opt.tup（只 MIDI 导入路径开；哼唱、MIDI 转 TAB、raw 档都不开；只认 x/4、x/2 拍）：按拍比较十六分网格与三连网格的误差（tupGridPlan），
+       三连更优的拍按八分三连（每拍 3 格）或十六分三连（每半拍 3 格）量化，写 col.tup=3（既有字段），分解见 tupDecompose。
+       没有一拍判成三连＝走原路径，输出逐字节同 v70.8 */
 function quantizeToCols(notes, tpq, beats, unit, ref, opt){
   const legato=(opt&&opt.legato)||0;   // 连奏容差（拍）：短于此的空隙并入前音（哼唱用；MIDI 不传保持精确）
   const beatTicks = tpq*4/unit, grid=0.25;
   const qz=v=>Math.round(v/grid)*grid;
+  /* v70.8b S2-17 (b)：三连拍表 TG（拍号 → 3 八分三连 / 6 十六分三连）；表空＝整段走原路径 */
+  const TG = (opt && opt.tup && !opt.raw && (unit===4 || unit===2))? tupGridPlan(notes, beatTicks) : null;
+  const TRIP = !!(TG && TG.size);
+  const qzP = v=>{ if(!TRIP) return qz(v); const b=Math.floor(v+1/24), g=TG.get(b); return g? b+Math.round((v-b)*g)/g : qz(v); };
+  const stepAt = p=>{ if(!TRIP) return grid; const g=TG.get(Math.floor(p+1e-6)); return g? 1/g : grid; };
   let skipped=0;
+  /* v70.8b S2-17 (a) 台账：ledHit(类, 量化后的起点拍) */
+  const LED = opt && opt.led? {chord:0, trunc:0, shift:0, at:{}} : null, ledSeen={};
+  const ledHit=(k, pos)=>{ LED[k]++; const mi=Math.floor(pos/beats+1e-9), S=ledSeen[k]||(ledSeen[k]=new Set()); if(S.has(mi)) return; S.add(mi);
+    const e=LED.at[k]; if(!e) LED.at[k]={n:1, m:mi+1}; else { e.n++; if(mi+1<e.m) e.m=mi+1; } };
   const evs=[];
   notes.forEach(n=>{
-    const s2=qz(n.start/beatTicks);
-    const e2=Math.max(s2+grid, qz((n.start+n.dur)/beatTicks));
+    const r0=n.start/beatTicks, r1=(n.start+n.dur)/beatTicks;
+    const s2=qzP(r0);
+    const e2=Math.max(s2+stepAt(s2), qzP(r1));
     const last=evs[evs.length-1];
-    if(last && Math.abs(last.s-s2)<1e-6){ last.ms.push(n.midi); last.e=Math.max(last.e,e2); }
-    else evs.push({s:s2, e:e2, ms:[n.midi]});
+    if(last && Math.abs(last.s-s2)<1e-6){ last.ms.push(n.midi); last.e=Math.max(last.e,e2);
+      if(LED){ last.ns.push({r0, r1, e2}); if(Math.abs(r0-last.ns[0].r0)>=1/16-1e-9) ledHit('chord', s2); } }
+    else evs.push(LED? {s:s2, e:e2, ms:[n.midi], ns:[{r0, r1, e2}]} : {s:s2, e:e2, ms:[n.midi]});
   });
   if(legato) evs.forEach((ev,i)=>{                     // 连奏：音尾延到下一音起点
     if(i+1<evs.length && evs[i+1].s-ev.e>0 && evs[i+1].s-ev.e<legato) ev.e=evs[i+1].s;
@@ -48792,7 +48874,8 @@ function quantizeToCols(notes, tpq, beats, unit, ref, opt){
     /* v65.5 B3b ②（P1-39）AI 转谱产物 / 真人演奏 MIDI 清洗（MIDI 导入各路都开；哼唱走 legato 不变）：
        · 音长占到下一起音间隔 ≥72% → 补满到下一起音（AI 输出的音普遍偏短，85% 的二分音此前碎成「4.~ 16 0:16」）
        · 否则把长度吸附到最近的干净时值（基础值优先于附点值；容差 = max(一格, 该值 18%)），宁可补齐不出 16 分碎片
-       · 音尾越过小节线不足一格的收回到小节线（±40 tick 抖动此前多出一小节） */
+       · 音尾越过小节线不足一格的收回到小节线（±40 tick 抖动此前多出一小节）
+       v70.8b (b)：起点或终点落在三连拍的音不吸附直拍时值（终点已在三连格上）；终点落进三连拍的再按那一拍的网格取整 */
     const base=[], dots=[]; [1,2,4,8,16].forEach(d=>{ base.push(unit/d); dots.push(unit/d*1.5); });
     const snap=len=>{ const pick=vs=>{ let best=null; vs.forEach(v=>{ const tol=Math.max(grid, 0.18*v);
         if(Math.abs(len-v)<=tol+1e-9 && (best==null || Math.abs(len-v)<Math.abs(len-best))) best=v; }); return best; };
@@ -48800,20 +48883,24 @@ function quantizeToCols(notes, tpq, beats, unit, ref, opt){
       const b2=pick(base); if(b2!=null) return b2; const d2=pick(dots); return d2!=null? d2 : len; };
     evs.forEach((ev,i)=>{
       const nx = i+1<evs.length? evs[i+1].s : null;
+      const tr = TRIP && !!(TG.get(Math.floor(ev.s+1e-6)) || TG.get(Math.floor(ev.e-1e-6)));
       if(nx!=null && ev.e<nx && (ev.e-ev.s) >= 0.72*(nx-ev.s)) ev.e = nx;
-      else { ev.e = ev.s+snap(ev.e-ev.s); if(nx!=null && ev.e>nx) ev.e=nx; }
+      else { if(!tr) ev.e = ev.s+snap(ev.e-ev.s); if(nx!=null && ev.e>nx) ev.e=nx; }
+      if(TRIP){ const e1=qzP(ev.e); if(Math.abs(e1-ev.e)>1e-9){ ev.e=Math.max(ev.s+stepAt(ev.s), e1); if(nx!=null && ev.e>nx) ev.e=nx; } }
       const bEnd=(Math.floor(ev.s/beats+1e-9)+1)*beats;
       if(ev.e>bEnd && ev.e-bEnd<grid+1e-6 && (nx==null || nx>=ev.e)) ev.e=bEnd;
       if(nx==null && ev.e<bEnd && bEnd-ev.e<=grid+1e-6) ev.e=bEnd;   // 末音离小节线不足一格也补满
     });
   }
-  const segs=[];
-  evs.forEach((ev,i)=>{
-    const cap = i+1<evs.length? Math.min(ev.e, evs[i+1].s) : ev.e;
-    if(cap>ev.s+1e-6) segs.push({len:cap-ev.s, ms:ev.ms});
-    if(i+1<evs.length && evs[i+1].s-cap>grid-1e-6) segs.push({len:evs[i+1].s-cap, ms:null});
+  /* v70.8b S2-17 (a) 截短 / 位移按写出来的位置算（终点＝下面 segs 的 cap 同一口径） */
+  if(LED) evs.forEach((ev,i)=>{
+    const nx = i+1<evs.length? evs[i+1].s : null, cap = nx!=null? Math.min(ev.e, nx) : ev.e, link = nx!=null && Math.abs(cap-nx)<1e-6;
+    ev.ns.forEach(o=>{
+      if(nx!=null && o.e2>nx+1e-6){ ledHit('trunc', ev.s); return; }
+      if(Math.abs(ev.s-o.r0)>grid/2+1e-6 || (!link && Math.abs(cap-o.r1)>grid/2+1e-6)) ledHit('shift', ev.s);
+    });
+    delete ev.ns;
   });
-  if(evs.length && evs[0].s>grid-1e-6) segs.unshift({len:evs[0].s, ms:null});
   /* 时值分解表（拍长，降序）：附点+基础值；v52.4 64分为最小网格 */
   const VALS=[];
   [1,2,4,8,16,32,64].forEach(d=>{ VALS.push([d,true,unit/d*1.5]); VALS.push([d,false,unit/d]); });
@@ -48840,6 +48927,15 @@ function quantizeToCols(notes, tpq, beats, unit, ref, opt){
   const measures=[]; let cols=[], fill=0;
   const push=(col,len)=>{ cols.push(col); fill+=len;
     if(fill>=beats-1e-6){ measures.push(cols); cols=[]; fill=0; } };
+  if(TRIP) skipped+=tupDecompose(evs, beats, unit, TG, VALS, toCol, push);
+  else {
+  const segs=[];
+  evs.forEach((ev,i)=>{
+    const cap = i+1<evs.length? Math.min(ev.e, evs[i+1].s) : ev.e;
+    if(cap>ev.s+1e-6) segs.push({len:cap-ev.s, ms:ev.ms});
+    if(i+1<evs.length && evs[i+1].s-cap>grid-1e-6) segs.push({len:evs[i+1].s-cap, ms:null});
+  });
+  if(evs.length && evs[0].s>grid-1e-6) segs.unshift({len:evs[0].s, ms:null});
   segs.forEach(seg=>{
     let rem=seg.len;
     while(rem>minLen/2){
@@ -48852,6 +48948,7 @@ function quantizeToCols(notes, tpq, beats, unit, ref, opt){
       rem-=v[2];
     }
   });
+  }
   if(cols.length){                                      // 末小节补休止
     let room=beats-fill;
     while(room>minLen/2){
@@ -48861,7 +48958,71 @@ function quantizeToCols(notes, tpq, beats, unit, ref, opt){
     }
     if(cols.length) measures.push(cols);
   }
-  return {measures, skipped};
+  return LED? {measures, skipped, led:LED} : {measures, skipped};
+}
+/* v70.8b S2-17 (b) 按拍判三连（quantizeToCols 的 opt.tup 用）：每拍收起点（离下一拍不足 1/24 拍的算下一拍；同一拍内相差 ≤1/48 拍的起点算一个——和弦 / 人性化和弦不重复计），
+   比三种网格的误差和（每个起点到最近格点的距离之和）：e4 十六分（每拍 4 格，缺省）、e3 八分三连（3 格）、e6 十六分三连（6 格）：
+   八分三连＝e3 最大偏差 ≤0.06 拍，且 e3＋0.03 ＜ e4（有起点落在 1/3、2/3 拍上、明显比十六分网格贴合；比差不比率——拍头那个起点两种网格误差相同，比率会被它冲淡）；
+   十六分三连＝e6 最大偏差 ≤0.05 拍，至少 2 个起点落在十六分以外的六分格点（1/6、1/3、2/3、5/6，±0.05）且其中有 1/6 或 5/6，e6＋0.03 ＜ e4，
+   并且比八分三连明显更贴合（八分三连不成立，或 e6＋0.03 ＜ e3）。起点只在 0、1/4、1/2、3/4 上的拍两种都不成立。返回 Map(拍号 → 3 | 6)，只含判成三连的拍 */
+function tupGridPlan(notes, beatTicks){
+  const by=new Map();
+  (notes||[]).forEach(n=>{ const r=n.start/beatTicks, b=Math.floor(r+1/24); if(!by.has(b)) by.set(b, []); by.get(b).push(r-b); });
+  const fit=(xs, g)=>{ let s=0, mx=0; xs.forEach(x=>{ const d=Math.abs(x-Math.round(x*g)/g); s+=d; if(d>mx) mx=d; }); return {s, mx}; };
+  const near=(x, p)=> Math.abs(x-p)<=0.05;
+  const out=new Map();
+  by.forEach((xs0, b)=>{
+    const xs=[]; xs0.slice().sort((p, q)=>p-q).forEach(x=>{ if(!xs.length || x-xs[xs.length-1]>1/48) xs.push(x); });
+    const e4=fit(xs, 4), e3=fit(xs, 3), e6=fit(xs, 6);
+    const ok3 = e3.mx<=0.06 && e3.s+0.03<e4.s;
+    const n6 = xs.filter(x=>near(x, 1/6) || near(x, 1/3) || near(x, 2/3) || near(x, 5/6)).length, h6 = xs.some(x=>near(x, 1/6) || near(x, 5/6));
+    const ok6 = e6.mx<=0.05 && n6>=2 && h6 && e6.s+0.03<e4.s && (!ok3 || e6.s+0.03<e3.s);
+    if(ok6) out.set(b, 6); else if(ok3) out.set(b, 3);
+  });
+  return out;
+}
+/* v70.8b S2-17 (b) 含三连拍时的时值分解（quantizeToCols 的 TRIP 分支）：事件排成时间线（音 / 休止段），按「区」切开——
+   T 区＝八分三连拍：3 列，每列 1/3 拍（dur＝unit×2，tup 3）；Q 区＝同一小节里相邻两个八分三连拍、区内边界都在 2/3 拍上＝四分三连：3 列（dur＝unit）；
+   X 区＝十六分三连拍里有内部边界的半拍：3 列，每列 1/6 拍（dur＝unit×4）；其余（直拍、十六分三连拍里没有内部边界的半拍）并成直拍区，照原贪心分解（VALS，不越过小节线）。
+   每个连音块恰好 3 列（拍内同值，长音用连音线接）——刻版 / 符杠按「同标连续段每 3 列一块」给连音分组，混时值的块会错组。
+   同一段（同一个音 / 休止）跨列用连音线接（除最后一列）。位置按 1/48 拍的整数算（十六分与两种三连的格点都在上面）。返回贪心分解不下去的段数（计入 skipped） */
+function tupDecompose(evs, beats, unit, TG, VALS, toCol, push){
+  const Z=48, I=x=>Math.round(x*Z), MZ=I(beats);
+  const tl=[];
+  if(evs.length && evs[0].s>1e-6) tl.push({a:0, b:I(evs[0].s), ms:null});
+  evs.forEach((ev,i)=>{
+    const nx = i+1<evs.length? evs[i+1].s : null, cap = nx!=null? Math.min(ev.e, nx) : ev.e;
+    if(cap>ev.s+1e-6) tl.push({a:I(ev.s), b:I(cap), ms:ev.ms});
+    if(nx!=null && nx-cap>1e-6) tl.push({a:I(cap), b:I(nx), ms:null});
+  });
+  if(!tl.length) return 0;
+  const end=tl[tl.length-1].b, bnd=[...new Set(tl.flatMap(g=>[g.a, g.b]))].sort((x, y)=>x-y);
+  const inner=(a, b)=>{ let lo=0, hi=bnd.length; while(lo<hi){ const m=(lo+hi)>>1; if(bnd[m]<=a) lo=m+1; else hi=m; } const r=[]; for(let i=lo; i<bnd.length && bnd[i]<b; i++) r.push(bnd[i]); return r; };
+  const zones=[];
+  const addS=(a, b)=>{ const z=zones[zones.length-1]; if(z && !z.sl && z.b===a) z.b=b; else zones.push({a, b, sl:0}); };
+  for(let b=0; b*Z<end; b++){
+    const a=b*Z, g=TG.get(b);
+    if(g===3){
+      const ins = TG.get(b+1)===3 && Math.floor(b/beats)===Math.floor((b+1)/beats)? inner(a, a+2*Z) : null;
+      if(ins && ins.length && ins.every(x=>(x-a)%32===0)){ zones.push({a, b:a+2*Z, sl:32, dur:unit}); b++; continue; }
+      zones.push({a, b:a+Z, sl:16, dur:unit*2}); continue;
+    }
+    if(g===6){ [0, 24].forEach(h=>{ const a2=a+h, b2=a2+24; if(inner(a2, b2).length) zones.push({a:a2, b:b2, sl:8, dur:unit*4}); else addS(a2, b2); }); continue; }
+    addS(a, a+Z);
+  }
+  const VZ=VALS.map(v=>[v[0], v[1], v[2], I(v[2])]);
+  let bad=0, zi=0;
+  tl.forEach(g=>{
+    const pcs=[];   /* 本段的列：[dur, 附点, 长（拍）, 连音] */
+    while(zi<zones.length && zones[zi].b<=g.a) zi++;   /* 时间线与区都按时间排好：从上一段停下的区往后找 */
+    for(let k=zi; k<zones.length && zones[k].a<g.b; k++){ const z=zones[k], x=Math.max(g.a, z.a), y=Math.min(g.b, z.b); if(y<=x) continue;
+      if(z.sl){ const n=Math.max(1, Math.round((y-x)/z.sl)); for(let j=0; j<n; j++) pcs.push([z.dur, false, z.sl/Z, 3]); continue; }
+      let p=x;
+      while(y-p>0){ const take=Math.min(y-p, MZ-(p%MZ)), v=VZ.find(w=>w[3]<=take); if(!v){ bad++; break; } pcs.push([v[0], v[1], v[2], 0]); p+=v[3]; }
+    }
+    pcs.forEach((c, j)=>{ const col=toCol(g.ms, c[0], c[1], g.ms && j<pcs.length-1); if(c[3]) col.tup=3; push(col, c[2]); });
+  });
+  return bad;
 }
 /* ===== v60.25 MIDI→TAB：音高→弦/品指派（束搜索 DP）=====
    MusicXML/GP 导入的弦品都来自文件自带标记（string/fret 权威）——MIDI 没有，这是全项目
@@ -48936,7 +49097,7 @@ function tabAssignSeq(chords, tuning, capo, fretMax){
 function buildTabColsFromMIDI(notes, tpq, beats, unit, opt){
   opt=opt||{};
   const tuning=opt.tuning||TUNING, capo=opt.capo||0, fretMax=opt.fretMax||24;
-  const q=quantizeToCols(notes, tpq, beats, unit, 0, {raw:true, clean:true});   /* v65.5 B3b ② MIDI→TAB 同样清洗 */
+  const q=quantizeToCols(notes, tpq, beats, unit, 0, {raw:true, clean:true, led:true});   /* v65.5 B3b ② MIDI→TAB 同样清洗；v70.8b S2-17 (a) 台账（三连识别不开） */
   const flat=[]; q.measures.forEach(cols=>cols.forEach(c=>flat.push(c)));
   /* 发声事件分组：前一列 tie=true 说明本列是同一事件的延续（quantizeToCols 的 tie 语义） */
   const events=[]; const evOf=new Array(flat.length).fill(-1);
@@ -48964,7 +49125,7 @@ function buildTabColsFromMIDI(notes, tpq, beats, unit, opt){
     });
     out.push(m2);
   });
-  return {measures:out, skipped:q.skipped, octShift:asg.octShift, dropped:asg.dropped+restDrop};
+  return {measures:out, skipped:q.skipped, octShift:asg.octShift, dropped:asg.dropped+restDrop, led:q.led};
 }
 const MIDI_F2K={0:'C',1:'G',2:'D',3:'A',4:'E',5:'B',6:'F#',7:'C#','-1':'F','-2':'Bb','-3':'Eb','-4':'Ab','-5':'Db','-6':'Gb','-7':'B'};
 /* v65.5 B3b ④ 事件级比对（导入成品率 / AI 产物回归用）：两份谱的第 vi 旋律声部按「小节:拍位:MIDI」展开成事件集
@@ -48997,31 +49158,33 @@ function buildSongFromMIDI(smf, sel){
   let voices=[], notations, names;
   let skipped=0;
   let octShift=0, dropped=0, tabVoxs=null;
+  /* v70.8b S2-17：MIDI 导入各路量化都记台账（a）；旋律 / 钢琴各路开三连识别（b，MIDI 转 TAB 不开）。led＝各路台账合计（midiLedSum），随结果交给导入提示 */
+  const QO={clean:true, tup:true, led:true}; let led=null;
   if(sel.mode==='guitar' || sel.mode==='uku'){
     /* v60.25 吉他/尤克里里独奏：MIDI → TAB（弦/品束搜索指派）。独奏谱形态 = TAB+五线联排 */
     const uku=sel.mode==='uku';
     const r2=buildTabColsFromMIDI(trkN(sel.a), smf.division, beats, unit,
       {tuning: uku? UKU_TUNING:TUNING, capo:0, fretMax: uku? 15:24});
-    skipped=r2.skipped; octShift=r2.octShift; dropped=r2.dropped;
+    skipped=r2.skipped; octShift=r2.octShift; dropped=r2.dropped; led=midiLedSum(led, r2.led);
     tabVoxs=r2.measures; names=[]; voices=[];
   }else if(sel.mode==='piano' || sel.mode==='split'){
     let hi,lo;
     const sp=sel.split||60;                          /* v60.25 分手点可调（默认中央C） */
     if(sel.mode==='piano'){ hi=trkN(sel.a); lo=trkN(sel.b); }
     else{ const ns=trkN(sel.a); hi=ns.filter(n=>n.midi>=sp); lo=ns.filter(n=>n.midi<sp); }
-    const qh=quantizeToCols(hi, smf.division, beats, unit, ref, {clean:true});   /* v65.5 B3b ② */
-    const ql=quantizeToCols(lo, smf.division, beats, unit, ref, {clean:true});
-    skipped=qh.skipped+ql.skipped;
+    const qh=quantizeToCols(hi, smf.division, beats, unit, ref, QO);   /* v65.5 B3b ②；v70.8b S2-17 台账＋三连识别（QO） */
+    const ql=quantizeToCols(lo, smf.division, beats, unit, ref, QO);
+    skipped=qh.skipped+ql.skipped; led=midiLedSum(midiLedSum(led, qh.led), ql.led);
     voices=[qh.measures, ql.measures]; notations=['staff','bass']; names=['右手','左手'];
   }else if(sel.mode==='vocal' && sel.tracks && sel.tracks.length>1){
     /* v60.25 多声部歌谱：每条选中音轨一个旋律声部（≤4） */
     const ts2=sel.tracks.slice(0,4);
-    voices=ts2.map(ti=>{ const q1=quantizeToCols(trkN(ti), smf.division, beats, unit, ref, {clean:true});
-      skipped+=q1.skipped; return q1.measures; });
+    voices=ts2.map(ti=>{ const q1=quantizeToCols(trkN(ti), smf.division, beats, unit, ref, QO);
+      skipped+=q1.skipped; led=midiLedSum(led, q1.led); return q1.measures; });
     notations=undefined; names=ts2.map((_,i)=>'旋律'+(i+1));
   }else{
-    const q1=quantizeToCols(trkN(sel.a), smf.division, beats, unit, ref, {clean:true});   /* v65.5 B3b ② */
-    skipped=q1.skipped;
+    const q1=quantizeToCols(trkN(sel.a), smf.division, beats, unit, ref, QO);   /* v65.5 B3b ②；v70.8b S2-17 */
+    skipped=q1.skipped; led=midiLedSum(led, q1.led);
     voices=[q1.measures]; notations=undefined; names=['旋律1'];
   }
   const nMea=Math.max(1, ...voices.map(v=>v.length), tabVoxs?tabVoxs.length:1);
@@ -49045,7 +49208,22 @@ function buildSongFromMIDI(smf, sel){
     const kv=m0.voxes.map(v=>cut(v, c=>!c.deg)), kt=(m0.tabs||[]).map(v=>cut(v, c=>!(c.notes && c.notes.length)));
     if(kv.every(k=>k!=null) && kt.every(k=>k!=null)){ m0.voxes=m0.voxes.map((v,i)=>v.slice(kv[i])); m0.tabs=(m0.tabs||[]).map((v,i)=>v.slice(kt[i])); out.pickup=true; }
   }
-  return {song:migrate(out), skipped, octShift, dropped, keyDefaulted:smf.keySf==null};
+  return {song:migrate(out), skipped, octShift, dropped, keyDefaulted:smf.keySf==null, led};
+}
+/* v70.8b S2-17 (a) MIDI 导入台账：几路量化的 led 合计（类计数相加；首处小节号取最小，涉及小节数相加——几路各自数，同一小节可能重复计）；都没有＝null */
+function midiLedSum(a, b){
+  if(!b) return a || null; if(!a) return JSON.parse(JSON.stringify(b));
+  ['chord', 'trunc', 'shift'].forEach(k=>{ a[k]=(a[k]||0)+(b[k]||0); const x=(b.at||{})[k]; if(!x) return; a.at=a.at||{}; const y=a.at[k];
+    if(!y) a.at[k]={n:x.n, m:x.m}; else { y.n+=x.n; if(x.m<y.m) y.m=x.m; } });
+  return a;
+}
+/* 导入提示里的台账一句（新外壳提示条短文用；旧外壳原文不加）：没有计数＝''。返回 {t 文字, m 首处小节（0 起）} */
+function midiLedSay(led){
+  if(!led) return {t:'', m:null};
+  const L=[['chord', '并成和音'], ['trunc', '截短重叠音'], ['shift', '位移超半格']].filter(([k])=>led[k]>0);
+  if(!L.length) return {t:'', m:null};
+  const n=L.reduce((a, [k])=>a+led[k], 0), m=Math.min(...L.map(([k])=>((led.at||{})[k]||{m:1}).m));
+  return {t:'；近似 '+n+' 个音：'+L.map(([k, nm])=>nm+' '+led[k]).join('、')+'（首处第 '+m+' 小节）', m:m-1};
 }
 /* ===== v60.25 MIDI 独立导入界面 =====
    选谱类 → 音轨映射到对应声部 → 导入。三类目标（产品负责人指定：旋律/吉他谱/钢琴谱）：
@@ -49151,11 +49329,13 @@ function showMidiImport(smf){
     addDoc(r.song, ()=>{
       setRibbon(r.song.tabVoices.length? 'tab':'vox');
       pyqImportDone('mid');
+      /* v70.8b S2-17 (a) 台账进新外壳提示条（flowNx：量化近似的音计数点名、「第 M 小节」可点跳转）；旧外壳 / ?next=0 原文不动 */
+      const ls = flowNx()? midiLedSay(r.led) : {t:'', m:null};
       toastSay('已导入 MIDI 草稿：'+r.song.measures.length+' 小节'
         +(r.skipped? '；量化简化 '+r.skipped+' 处（和音超限/超细时值）':'')
         +(r.octShift? '；'+r.octShift+' 个音超出指板音域按八度折入':'')
         +(r.dropped? '；'+r.dropped+' 个音无法落指板已略去':'')
-        +keyChoiceToast(r.song, kc, det), {t:'已导入 '+r.song.measures.length+' 小节', k:'res', act:'close', prev:d0});
+        +keyChoiceToast(r.song, kc, det), Object.assign({t:'已导入 '+r.song.measures.length+' 小节'+ls.t, k:'res', act:'close', prev:d0}, ls.t? {jump:{m1:ls.m}, ms:6000} : {}));
     });
   };
 }
@@ -49218,7 +49398,7 @@ function pvMidiApply(smf, ti){
     if(r.octShift) extra+='；'+r.octShift+' 个音超出指板音域按八度折入';
     if(r.dropped)  extra+='；'+r.dropped+' 个音无法落指板已略去';
   }else{
-    q=quantizeToCols(notes, smf.division, song.beats, song.unit, keyRef(), {clean:true});   /* v65.5 B3b ② */
+    q=quantizeToCols(notes, smf.division, song.beats, song.unit, keyRef(), {clean:true, tup:true, led:true});   /* v65.5 B3b ②；v70.8b S2-17 台账＋三连识别 */
   }
   if(q.skipped) extra+='；量化简化 '+q.skipped+' 处';
   const nMea=q.measures.length;
@@ -49233,7 +49413,8 @@ function pvMidiApply(smf, ti){
   });
   const names = row==='tab'? song.tabVoices : song.voxVoices;
   pyqImportDone('voice');
-  toastSay('已导入到「'+((names&&names[vi])||'声部')+'」：'+nMea+' 小节'+extra+'（Ctrl+Z 或顶栏 ↶ 可撤销）', {t:'已覆盖 '+nMea+' 小节', k:'res', act:'undo'});
+  const ls = flowNx()? midiLedSay(q.led) : {t:'', m:null};   /* v70.8b S2-17 (a) 台账进新外壳提示条；旧外壳 / ?next=0 原文不动 */
+  toastSay('已导入到「'+((names&&names[vi])||'声部')+'」：'+nMea+' 小节'+extra+'（Ctrl+Z 或顶栏 ↶ 可撤销）', Object.assign({t:'已覆盖 '+nMea+' 小节'+ls.t, k:'res', act:'undo'}, ls.t? {jump:{m1:ls.m}, ms:6000} : {}));
 }
 /* ===== MIDI 导出（P0-D）=====
    song v3 → SMF format1（TPQ=480）。轨0=meta（曲名/速度/拍号/调号）；
@@ -49768,7 +49949,7 @@ function qrModules(text, ecc) {
 function shareCardURL(){
   try{ if(typeof viewerMode!=='undefined' && viewerMode && viewerCtx && viewerCtx.pubId) return "https://puku.puyouquan.com/pub/"+viewerCtx.pubId+"?f=card"; }catch(_){}   // v63.4 A7 ?f= 渠道
   try{ const rec=circlePubs().find(p=>p&&p.online&&p.cloudId&&p.libId===song.id); if(rec) return "https://puku.puyouquan.com/pub/"+rec.cloudId+"?f=card"; }catch(_){}
-  return "https://puyouquan.com";
+  return "https://www.puyouquan.com";   /* v70.8b：裸域 12-07 起整站 301 到 www——未发布时二维码直接指 www，少一跳 */
 }
 function buildShareCardSVG(){
   let vb=null, sys=[];

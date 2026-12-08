@@ -16,10 +16,21 @@ const SD_CODE = new Set(['acc', 'bAmt', 'chord', 'dyn', 'inst', 'key', 'keyTo', 
    服务端 String()/+ 取值会抛「Cannot convert object to primitive value」，此前存得进库、过审后整页谱库 500。只查顶层（嵌套里同名键如织体型 s:[…] 是合法数组）
    v70.0 P2a：intent 同理（顶层值是对象 / 数组拒收，防 String() 抛错） */
 const SD_TOP_SCALAR = new Set(['v', 'beats', 'unit', 'tempo', 'capo', 'lyricLines', 'key', 'keyTo', 'mode', 'rowNames', 'intent', 'accCour']);   /* v70.8 song.accCour（新建谱提示记号开关，1＝开）：顶层值是对象 / 数组拒收 */
+/* v70.8b L5（规格 §2.7；v70.4 兼容审核 minor）谱面来源 song.src 只查类型与大小：有值（非 null）就得是对象（不是字符串 / 数组 / 数字 / 布尔），序列化不超过 SRC_MAX 字。
+   编辑器 migrate 只删「不是对象」的 src（结构性孤儿，之后的保存不会因此被拒）；对象不看大小、原样保留（不按大小裁值：以后版本在 src 里写大一些的子键，
+   旧缓存的编辑器载入时不删）——这里的大小上限只作危险兜底，自家写的 src 只有几十字，合法数据碰不到。
+   **不按值域拒收**——未知 via、多出来的子键、超过 40 字的 sw 一律照收（拒绝危险，不拒绝陌生；via 照旧走 SD_CODE 只拒尖括号）。
+   trem2 照旧只在 SD_NUM 里查「数字有限」，不限 1–4 */
+const SRC_MAX = 4096;
 function scoreDataDanger(v, key, path, depth) {
   if (depth > 40) return path + '（嵌套过深）';
   if (depth === 0 && v && typeof v === 'object' && !Array.isArray(v)) {
     for (const k of Object.keys(v)) if (SD_TOP_SCALAR.has(k) && v[k] !== null && typeof v[k] === 'object') return path + '.' + k + '（应为' + (SD_NUM.has(k) ? '数字' : '文字') + '）';
+    if (Object.prototype.hasOwnProperty.call(v, 'src') && v.src !== null && v.src !== undefined) {
+      if (typeof v.src !== 'object' || Array.isArray(v.src)) return path + '.src（应为对象）';
+      let n = Infinity; try { n = JSON.stringify(v.src).length; } catch (_) {}
+      if (!(n <= SRC_MAX)) return path + '.src（过大）';
+    }
   }
   if (Array.isArray(v)) { for (let i = 0; i < v.length; i++) { const r = scoreDataDanger(v[i], key, path + '[' + i + ']', depth + 1); if (r) return r; } return null; }
   if (v && typeof v === 'object') {
@@ -39,4 +50,4 @@ function scoreDataDanger(v, key, path, depth) {
   return null;
 }
 
-module.exports = { scoreDataDanger, SD_NUM, SD_FREE, SD_KEEP, SD_CODE, SD_TOP_SCALAR };
+module.exports = { scoreDataDanger, SD_NUM, SD_FREE, SD_KEEP, SD_CODE, SD_TOP_SCALAR, SRC_MAX };

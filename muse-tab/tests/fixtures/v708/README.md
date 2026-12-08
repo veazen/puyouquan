@@ -3,6 +3,7 @@
 v70.8 第 0 步建立（`docs/spec-2026-12-v708.md` §5.3 第 5 项）。放**不对应 `docs/notation-coverage.md` 某一行**、只给 v70.8 新套件（§4.1 `tv_v708mark` / `tv_v708rpt` / `tv_v708int`，v70.8b 起加 `tv_v708fn`）用的小样；对应覆盖行的夹具在 `../notation/`。
 
 - 全部由 `../notation/gen.js` 生成（`--check` 只比对），不手改；**例外**：审核修补的两份第三方写法样本 `dyn_expr_next.musicxml`（第 1 轮）、`dyn_expr_next_h.musicxml`（第 2 轮）是手写的 MuseScore 写法，不经 gen.js（`--check` 不管它们）。 v70.8b 和弦引擎组 C2 的四份 `fn_*.musicxml`（`tests/v708/fn.js` F4 / I1 / I2）同为手写，不经 gen.js（过 MusicXML 4.0 XSD、music21 10.5.2 可读）。
+- **v70.8b 互通并行线**：`midi_trip_human.mid`（人性化三连：八分 / 四分 / 十六分三连与直拍混排，±10 tick 抖动、时值 80–95%）与 `midi_ledger.mid`（MIDI 导入台账三类：并成和音 2、截短的重叠音 1、量化位移超过半格 2）由同目录 `gen_midi.js` 生成（固定种子，`node gen_midi.js --check` 只比对；gen.js 不管它们），给 `tv_v708fn` 的 I3 / I4 / I5（`tests/v708/io.js`，规格 §2.17 S2-17）用；期望值写在 gen_midi.js 文件头与 io.js。
 - `.json` 是「用例包」：`{fixture, spec, cases:[{id, desc, song, expect…}]}`，`song` 是一首完整的 v:3 谱（与 `../notation/` 同口径：`deg / acc / oct` 相对调主音）。`expect` 里的 `mi / ci / vi` 都从 0 起，`add` 是 `adds` 下标。
 - 每个 `song` 在 v70.7（`323b1c8`）上 `loadSong(migrate(…))`＋`render()` 无页面错误、`beatErrors()` 为空；v70.7 忽略 v70.8 新字段，所以下面写的「v70.7」就是修前红的样子。
 

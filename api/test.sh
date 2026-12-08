@@ -48,7 +48,13 @@ chk 危险键名被拒 '键名含尖括号' "$(J -X PUT http://127.0.0.1:3199/ap
 chk 楔形与歌词尖括号放行 '"saved":true' "$(J -X PUT http://127.0.0.1:3199/api/scores/song_xss00002 -d '{"title":"<3","updated_at":10,"data":{"v":3,"title":"a<b","measures":[{"voxes":[[{"deg":1,"dyn":"<","lyrics":["<3"]},{"deg":2,"dyn":">"}]]}]}}')"
 chk 旧版数字串放行 '"saved":true' "$(J -X PUT http://127.0.0.1:3199/api/scores/song_xss00003 -d '{"title":"t","updated_at":10,"data":{"v":3,"tempo":"90","measures":[]}}')"
 chk 未知字段透传 '"futureField":"<x>"' "$(J -X PUT http://127.0.0.1:3199/api/scores/song_xss00004 -d '{"title":"t","updated_at":10,"data":{"v":3,"futureField":"<x>","measures":[]}}' >/dev/null; J http://127.0.0.1:3199/api/scores/song_xss00004)"
-for X in song_xss00002 song_xss00003 song_xss00004; do J -X DELETE http://127.0.0.1:3199/api/scores/$X >/dev/null; done
+# v70.8b L5（规格 §2.7）song.src 只查类型与大小、trem2 只查数字有限：不按值域拒收（未知 via、超过 40 字的 sw、trem2=9 照收）
+chk v70.8b-src非对象被拒 'src（应为对象）' "$(J -X PUT http://127.0.0.1:3199/api/scores/song_xss00005 -d '{"title":"t","updated_at":10,"data":{"v":3,"src":"midi","measures":[]}}')"
+chk v70.8b-src未知via与trem2越界照收 '"saved":true' "$(J -X PUT http://127.0.0.1:3199/api/scores/song_xss00005 -d '{"title":"t","updated_at":10,"data":{"v":3,"src":{"via":"omr","sw":"Some Future Transcriber 2027 — model build 0123456789abcdef","conf":0.9},"measures":[{"voxes":[[{"deg":1,"tup":2,"tupM":1,"trem2":9},{"deg":3,"tup":2,"tupM":1}]]}]}}')"
+# v70.8b L5 集成收窄：编辑器 migrate 不再按大小删 src 对象，序列化超过 4096 字只由这里拒收（危险兜底；自家写的 src 只有几十字）
+SRCBIG=$(head -c 5000 /dev/zero | tr '\0' y)
+chk v70.8b-src过大被拒 'src（过大）' "$(J -X PUT http://127.0.0.1:3199/api/scores/song_xss00006 -d '{"title":"t","updated_at":10,"data":{"v":3,"src":{"via":"mxl","sw":"'"$SRCBIG"'"},"measures":[]}}')"
+for X in song_xss00002 song_xss00003 song_xss00004 song_xss00005 song_xss00006; do J -X DELETE http://127.0.0.1:3199/api/scores/$X >/dev/null; done
 
 chk 加入谱架 '"ok":true' "$(J -X PUT http://127.0.0.1:3199/api/shelf/song_abc12345 -d '{"progress":"练到第8小节"}')"
 chk 谱架列表含进度 '练到第8小节' "$(J http://127.0.0.1:3199/api/shelf)"

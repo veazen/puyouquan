@@ -14,7 +14,7 @@ const F = process.env.MUSETAB_URL || 'file://' + require('path').resolve(__dirna
     for(let r=0;r<n;r++)for(let c=0;c<n;c++){ if(!mat[r][c])continue; for(let dy=0;dy<scale;dy++)for(let dx=0;dx<scale;dx++){ const y=(r+quiet)*scale+dy,x=(c+quiet)*scale+dx,i=(y*S+x)*4; data[i]=data[i+1]=data[i+2]=0; }}
     return jsQR(data,S,S);
   };
-  const urls=['https://zhipu.puyouquan.com/?pub=sz82bbxr0','https://puyouquan.com','https://zhipu.puyouquan.com/?pub='+'x'.repeat(24)];
+  const urls=['https://zhipu.puyouquan.com/?pub=sz82bbxr0','https://www.puyouquan.com','https://zhipu.puyouquan.com/?pub='+'x'.repeat(24)];   // v70.8b 未发布回落地址改指 www（裸域 12-07 起 301 到 www）
   for(const u of urls){
     const mat = await pg.evaluate(url=>{ const m=qrModules(url); return m.map(row=>row.map(v=>v?1:0)); }, u);
     const res=decode(mat,u);
@@ -26,7 +26,7 @@ const F = process.env.MUSETAB_URL || 'file://' + require('path').resolve(__dirna
     const url=shareCardURL(); const svg=buildShareCardSVG();
     return { url, hasCap: /微信扫码看谱|扫码上谱友圈制谱/.test(svg), rects:(svg.match(/<rect/g)||[]).length };
   });
-  T(r2.url==='https://puyouquan.com', 'shareCardURL 未发布→官网', r2.url);
+  T(r2.url==='https://www.puyouquan.com', 'shareCardURL 未发布→官网（www，少一跳）', r2.url);
   T(r2.hasCap && r2.rects>100, '分享卡集成真码', 'rects='+r2.rects);
   T(errs.length===0, '无报错', errs.join('|')||'none');
   console.log('PASS '+pass+'/'+total);
