@@ -315,6 +315,65 @@ T('v70.5 上传口径：voxLayer:["x"] / hid:"a" / lay:Infinity 拒收；[null,1
   const pg = q.pubGet.get('v705s0001x'); assert.ok(pg && pg.data === j, '公开详情的 data 改了字节');
 });
 
+/* ---------- 平台方案期 1a（docs/spec-2026-12-admin-1a.md §2.1 / §6.2）DB1–DB3 ---------- */
+const NEW1A_COLS = ['takedown_by', 'takedown_note', 'takedown_at', 'takedown_lock', 'purge_at', 'kind_pz', 'kind_sub', 'src_kind', 'kind_ovr', 'sub_at'];
+const NEW1A_IDX = { idx_scores_upd: ['updated_at'], idx_scores_kind: ['kind_pz', 'updated_at'], idx_scores_kindpub: ['kind_pz', 'pub_at'], idx_scores_takedown: ['takedown_by', 'updated_at'],
+  idx_scores_purge: ['purge_at'], idx_scores_sub: ['status', 'sub_at'], idx_scores_rev: ['rev_status', 'status', 'sub_at'], idx_fav_score: ['score_id'], idx_adminlogs_target: ['target', 'created_at'] };
+/* 子进程里加载 db.js（迁移在模块加载时跑），回传结构摘要：三张表的列（名 / 类型 / 非空 / 缺省）、全部索引的列、行数、在审行的 sub_at */
+function schemaOf(dbPath) {
+  const code = `const {db}=require('./db');const t=n=>db.prepare('PRAGMA table_info('+n+')').all().map(c=>[c.name,c.type,c.notnull,c.dflt_value]);
+    const ix=db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map(r=>[r.name,db.prepare('PRAGMA index_info('+r.name+')').all().map(c=>c.name)]);
+    console.log('OUT'+JSON.stringify({scores:t('scores'),logs:t('admin_logs'),settings:t('admin_settings'),ix,n:db.prepare('SELECT COUNT(*) n FROM scores').get().n,
+      sub:db.prepare("SELECT id,sub_at FROM scores WHERE id LIKE 'old_%' ORDER BY id").all().map(r=>[r.id,r.sub_at])}))`;
+  const out = require('node:child_process').execFileSync(process.execPath, ['-e', code], { cwd: __dirname, env: { ...process.env, DB_PATH: dbPath }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  return JSON.parse(/OUT(\{.*\})/.exec(out)[1]);
+}
+T('DB1 期 1a 迁移：新库连跑两次结构不变；期 0 形状的老库连跑两次＝新库结构，在审行 sub_at 用 updated_at 补齐、私有不补', () => {
+  const fs = require('node:fs'), { DatabaseSync } = require('node:sqlite');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pyq_db1a_')), fresh = path.join(dir, 'fresh.db'), old = path.join(dir, 'old.db');
+  try {
+    const f1 = schemaOf(fresh), f2 = schemaOf(fresh);
+    assert.deepStrictEqual(f2, f1, '新库第二次迁移改了结构');
+    assert.ok(NEW1A_COLS.every(c => f1.scores.some(x => x[0] === c)) && f1.logs.length === 13 && f1.settings.map(x => x[0]).join() === 'k,v,by,at', '新库缺期 1a 的列 / 表');
+    /* 老库：同一份 db.js 建好后删掉期 1a 的索引 / 列 / 表（＝期 0 的结构），放三首谱 */
+    schemaOf(old);
+    const o = new DatabaseSync(old);
+    Object.keys(NEW1A_IDX).forEach(i => o.exec('DROP INDEX ' + i));
+    NEW1A_COLS.forEach(c => o.exec('ALTER TABLE scores DROP COLUMN ' + c));
+    o.exec('ALTER TABLE admin_logs DROP COLUMN perm'); o.exec('ALTER TABLE admin_logs DROP COLUMN req_id'); o.exec('DROP TABLE admin_settings');
+    o.prepare("INSERT INTO users(id,phone,nickname,created_at) VALUES('oldu0001','13100000002','老库',1)").run();
+    const ins = o.prepare('INSERT INTO scores(id,user_id,title,status,data,updated_at,created_at,rev_status) VALUES(?,?,?,?,?,?,?,?)');
+    ins.run('old_pend0001', 'oldu0001', '待审', 'pending', '{"v":3}', 1700000101, 1700000000, '');
+    ins.run('old_rev00001', 'oldu0001', '更新审核', 'published', '{"v":3}', 1700000202, 1700000000, 'pending');
+    ins.run('old_priv0001', 'oldu0001', '私有', 'private', '{"v":3}', 1700000303, 1700000000, '');
+    o.close();
+    const o1 = schemaOf(old), o2 = schemaOf(old);
+    assert.deepStrictEqual(o2, o1, '老库第二次迁移改了结构或数据');
+    assert.deepStrictEqual([o1.scores, o1.logs, o1.settings, o1.ix], [f1.scores, f1.logs, f1.settings, f1.ix], '老库迁移后的结构与新库不同');
+    assert.deepStrictEqual(o1.sub, [['old_pend0001', 1700000101], ['old_priv0001', null], ['old_rev00001', 1700000202]], '在审行 sub_at 回填不对：' + JSON.stringify(o1.sub));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+T('DB2 期 1a 的 9 个新索引都在、列与顺序对（排序键进索引）', () => {
+  const { db } = require('./db');
+  for (const [name, cols] of Object.entries(NEW1A_IDX)) assert.deepStrictEqual(db.prepare('PRAGMA index_info(' + name + ')').all().map(c => c.name), cols, name);
+});
+T('DB3 后台曲谱列表各 status（含带谱种）的 SQL：EXPLAIN QUERY PLAN 不全表扫 scores、不为 ORDER BY 整体建临时 B 树；SQL 不选大字段', () => {
+  const { db, adminScoreSql } = require('./db');
+  const bad = [];
+  for (const st of ['all', 'queue', 'published', 'rejected', 'private', 'platform', 'owner', 'recycle'])
+    for (const kind of [null, { pz: 'jita', sub: '' }, { pz: 'jita', sub: 'tanchang' }])
+      for (const cursor of [null, { k: 1700000000, r: 5 }])
+        for (const v of st === 'published' ? ['pub_at', 'updated'] : st === 'queue' ? [undefined, 'new', 'revision', 'resubmit'] : [undefined]) {
+          const o = { status: st, kind, cursor, limit: 51, officialId: 'official0000' };
+          if (st === 'published') o.sort = v; else o.type = v;
+          const { sql, params } = adminScoreSql(o);
+          const plan = db.prepare('EXPLAIN QUERY PLAN ' + sql).all(...params).map(r => r.detail);
+          const scan = plan.filter(d => /^SCAN (s|scores)\b/.test(d) && !/USING (COVERING )?INDEX/.test(d)), sort = plan.filter(d => /USE TEMP B-TREE FOR ORDER BY/.test(d));
+          if (scan.length || sort.length || /\bs\.(data|pub_data|thumb|pub_thumb)\b/.test(sql)) bad.push(JSON.stringify({ st, kind, cursor: !!cursor, v, plan }));
+        }
+  assert.ok(!bad.length, bad.slice(0, 3).join('\n'));
+});
+
 setTimeout(() => {
   try { require('node:fs').unlinkSync(process.env.DB_PATH); } catch {}
   console.log('PASS ' + pass + '/' + total);

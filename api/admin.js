@@ -30,7 +30,7 @@
    都写审计——admin_id＝系统账号 sys0000、via='cli'、actor＝执行人（SUDO_USER，没有则 USER），target＝目标用户或谱；
    业务写与审计写同一事务（tx），审计写不进去就整体回滚。打开库带 5 秒锁等待（db.js），与 pyq-api 同时写时等锁而不是报错。 */
 const crypto = require('node:crypto');
-const { db, q, now, tx, audit, SYS_ID, seedDemoScores } = require('./db');
+const { db, q, now, tx, audit, SYS_ID, seedDemoScores, genRedeemCodes } = require('./db');
 const ACTOR = String(process.env.SUDO_USER || process.env.USER || process.env.LOGNAME || 'unknown').slice(0, 64);
 const cliAudit = (action, target, detail) => audit({ admin_id: SYS_ID, via: 'cli', actor: ACTOR, action, target, detail });
 const { scoreDataDanger } = require('./scoredata');
@@ -43,10 +43,7 @@ const findUser = phone => {
   if (!u) { console.error('用户不存在：' + phone); process.exit(1); }
   return u;
 };
-/* 兑换码：PYQ-XXXX-XXXX-XXXX，字母表剔除易混淆字符(0O1I) */
-const AB = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const genCode = () => 'PYQ-' + Array.from({ length: 3 }, () =>
-  Array.from(crypto.randomBytes(4)).map(b => AB[b % AB.length]).join('')).join('-');
+/* 兑换码：PYQ-XXXX-XXXX-XXXX，字母表剔除易混淆字符(0O1I)——期 1a 起生成逻辑在 db.js genRedeemCodes（与后台 POST /api/admin/codes 共用，方案 §4.5） */
 
 const cmds = {
   /* v63.3 A5（P2-69 / D-05）：种子谱只在空库时写入，线上存量要靠这条命令修订（评审团：「发版后需负责人在后台逐项确认，
@@ -71,6 +68,7 @@ const cmds = {
     if (apply) tx(() => {   /* 期 0：修订与审计同一事务 */
       for (const { d, r, want } of todo) {
         db.prepare('UPDATE scores SET data = ? WHERE id = ?').run(want, r.id);
+        q.scoreKindClear.run(r.id);   /* 期 1a §2.2：内容换了，谱种 / 来源缓存置 NULL 交给 API 进程的回填任务（CLI 不现场算、不抢写锁） */
         if (r.status === 'published') q.scoreSnap.run(r.pub_at || now(), r.id);   // 刷新外发快照，保持原上架时间与排序
         cliAudit('cli:seed-fix', r.id, '修订官方示例谱《' + d.title + '》' + (force ? '（--force）' : ''));
         done++; console.log(`《${d.title}》 ${r.id}：已修订${r.status === 'published' ? '并刷新发布快照' : ''}`);
@@ -155,14 +153,9 @@ const cmds = {
   'gen-codes'(n, kind, days) {
     n = Math.max(1, Math.min(1000, +n || 0));
     if (!kind) { console.error('用法：gen-codes <数量> <kind> [天数]'); process.exit(1); }
-    const t = now(), out = [];
+    let out = [];
     tx(() => {
-      for (let i = 0; i < n; i++) {
-        let code;
-        do { code = genCode(); } while (q.redeemGet.get(code));
-        q.redeemAdd.run(code, kind, +days > 0 ? +days : 0, t);
-        out.push(code);
-      }
+      out = genRedeemCodes(kind, +days > 0 ? +days : 0, n);   /* 期 1a：与后台接口同一个函数 */
       cliAudit('cli:gen-codes', '', kind + ' ×' + n + '（' + (+days > 0 ? days + ' 天' : '永久') + '）');
     });
     console.log(`已生成 ${n} 个兑换码（kind=${kind} 天数=${+days > 0 ? days : '永久'}）：`);

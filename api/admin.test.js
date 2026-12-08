@@ -104,7 +104,7 @@ const safe = async (name, fn) => { try { await fn(); } catch (e) { T(false, name
     /* 迁移幂等：新库连跑两次 db.js（子进程），第二次不报错、列不重复 */
     const fresh = path.join(DIR, 'mig.db');
     const r1 = await runNode(['-e', "require('./db')"], { DB_PATH: fresh }), r2 = await runNode(['-e', "require('./db'); const {db}=require('./db'); console.log('COLS', db.prepare('PRAGMA table_info(admin_logs)').all().length, db.prepare(\"SELECT COUNT(*) n FROM users WHERE id='sys0000'\").get().n)"], { DB_PATH: fresh });
-    T(r1.code === 0 && r2.code === 0 && /COLS 11 1/.test(r2.out), 'M3 迁移幂等：新库连跑两次，admin_logs 11 列、系统账号 1 个', r1.out + r2.out);
+    T(r1.code === 0 && r2.code === 0 && /COLS 13 1/.test(r2.out), 'M3 迁移幂等：新库连跑两次，admin_logs 13 列（期 1a 只增 perm / req_id）、系统账号 1 个', r1.out + r2.out);
   });
 
   /* ---- A Host / Origin / Content-Type 矩阵 ---- */
