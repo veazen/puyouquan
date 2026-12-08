@@ -22,6 +22,7 @@
      node admin.js seed-fix [--apply] [--force]     v63.3 官方示例谱（小星星/欢乐颂）按仓库新内容修订：默认只列计划；
                                                     --apply 写入并刷新发布快照；只动官方账号、从未被人改过的同名谱（--force 连改过的也覆盖）
      node admin.js drill <restore|decrypt|other> <ok|fail> [RTO秒] [备注]   期 0 登记一次恢复演练（后台系统状态读它）
+     node admin.js unlock <曲谱id> <原因>            期 1a 版权投诉申诉成立后解除锁定（含作者删掉后以同一 id 重建的；写审计 cli:unlock）
      node admin.js scan-xss [--quarantine]          v62.5 扫描全部云端谱面的危险字段（与 PUT 校验同口径）；
                                                     加 --quarantine 把命中的已发布/待审谱打回「驳回」并写明原因（谱主在个人中心可见）
    kind 约定：vip=会员(配额2000) / pack_kaobian=考编内容包 / 其他自定义。
@@ -190,6 +191,24 @@ const cmds = {
     });
     console.log(`已登记演练 #${id}：${kind} ${result}${sec != null ? ' RTO ' + sec + ' 秒' : ''}${txt ? ' · ' + txt : ''}`);
   },
+  /* 期 1a 审核修第 2 轮（R1-LOCK-STUCK）：版权投诉申诉成立后解除锁定（后台不给按钮：锁定只能走申诉）。锁定在两处——行上 takedown_lock＝1；
+     作者删掉云端行再以同一 id 重建后按该 id 的审计判（与 server.js admHist 同口径：最近一次「平台下架 / 通过 / 恢复上架 / 同时下架的退回 / 解锁」
+     是带「 · 锁定」的平台下架、且不晚于这一行建立；还没重建的 id 一律算）。清行上的锁 ＋ 同一事务写一行 cli:unlock（admHist 认它为解锁）；
+     平台下架记录保留——作者重新发布照常进待审，队列标「重提」并带原下架原因 */
+  unlock(id, ...why) {
+    const reason = why.join(' ').trim(), n = Array.from(reason).length;
+    if (!/^[A-Za-z0-9_-]{8,40}$/.test(String(id || '')) || n < 2 || n > 200) { console.error('用法：unlock <曲谱id> <原因（2–200 字，记入审计）>'); process.exit(1); }
+    const s = db.prepare('SELECT title, created_at, takedown_lock FROM scores WHERE id = ?').get(id);
+    const ev = q.admDecisive.all(id).find(l => ['approve', 'content:takedown', 'cli:unlock'].includes(l.action)
+      || (l.action === 'content:restore' && !/ · 移出回收站$/.test(l.detail)) || (l.action === 'content:return' && / · 同时下架( · 预览内)?$/.test(l.detail)));
+    const hist = !!ev && ev.action === 'content:takedown' && / · 锁定$/.test(ev.detail) && (!s || ev.created_at <= s.created_at);
+    if (!(s && s.takedown_lock) && !hist) { console.error(id + '：没有锁定（行上与审计里都没有生效的锁定），不用解锁'); process.exit(1); }
+    tx(() => {
+      if (s && s.takedown_lock) db.prepare('UPDATE scores SET takedown_lock = 0 WHERE id = ?').run(id);
+      cliAudit('cli:unlock', id, [s && s.title, reason].filter(Boolean).join(' · '));
+    });
+    console.log(`${id}：已解除锁定${s ? '' : '（库里还没有这一行，作者重传后生效）'}。作者重新发布后进待审，队列标「重提」并带原下架原因`);
+  },
   reserves() { const r = q.reserveCount.all(); if (!r.length) console.log('还没有预约'); r.forEach(x => console.log(`${x.kind}  ${x.n} 人`)); },
   reports(n) {
     q.reportOpen.all(Math.min(500, +n || 50)).forEach(r => console.log(`${fmtTs(r.created_at)}  ${r.score_id}  《${r.title || ''}》  ${r.reason}  ${r.note || ''}  （该谱未处理 ${r.n} 条）`));
@@ -250,7 +269,7 @@ const cmds = {
 };
 
 if (!cmds[cmd]) {
-  console.log('可用命令：user / users / set-role / admins / logs / grant / revoke / gen-codes / codes / orders / stats / sold / reserves / reports / scan-xss / seed-fix / drill（详见文件头注释）');
+  console.log('可用命令：user / users / set-role / admins / logs / grant / revoke / gen-codes / codes / orders / stats / sold / reserves / reports / scan-xss / seed-fix / drill / unlock（详见文件头注释）');
   process.exit(cmd ? 1 : 0);
 }
 cmds[cmd](...args);

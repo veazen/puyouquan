@@ -16,7 +16,7 @@
   /* 审计动作中文名（详情页「审核与处置历史」；旧页 admin.html 的 AD_ACT 同步只增） */
   const AD_ACT = { approve: '审核通过', reject: '驳回', unpublish: '下架', 'rev-approve': '通过更新', 'rev-reject': '驳回更新', 'report-close': '处理举报',
     'review-ticket': '签发预览', 'content:return': '退回修改', 'content:takedown': '平台下架', 'content:restore': '恢复', 'content:delete': '平台删除',
-    'content:purge': '到期清除', 'content:kind': '改谱种', 'view:score': '查看私有草稿', 'sys:setting': '改后台设置', deny: '被拒请求' };
+    'content:purge': '到期清除', 'content:kind': '改谱种', 'view:score': '查看私有草稿', 'sys:setting': '改后台设置', deny: '被拒请求', 'cli:unlock': '解除锁定' };
   const RP_CN = { copyright: '侵犯版权', wrong: '谱面错误多', spam: '广告/无关', illegal: '违法违规', other: '其他' };
   const DEF_TPL = {
     reject: ['谱面音符/节拍错误较多', '歌词与旋律对位有误', '曲谱信息不完整（标题/演唱者/调号）', '与谱库已有曲谱重复', '涉嫌侵权风险，请确认授权'],

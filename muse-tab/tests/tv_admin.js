@@ -12,7 +12,7 @@ const fs = require('fs'), path = require('path'), os = require('os');
 const { execFileSync } = require('child_process');
 const H = require('./fixtures/admin1a/harness.js');
 const { FX, ROOT, SITE, API, REAL, ADM, RS, J, sleep, until, call, realStart, realReset, realQ, mkCtx, closeCtx,
-  adminReady, listReady, afterList, ids, writes, openAdmin, dlgFill, dlgOk, dlgGone, toastText, rowAct, stubRow, rvState } = H;
+  adminReady, listReady, navTo, gotoHash, afterList, ids, writes, openAdmin, dlgFill, dlgOk, dlgGone, toastText, rowAct, stubRow, rvState } = H;
 const ADMIN_DIR = path.join(SITE, 'admin');
 const ONLY = process.env.ADMIN1A_ONLY ? new Set(process.env.ADMIN1A_ONLY.split(',').map(s => s.trim().toUpperCase())) : null;
 const seg = k => !ONLY || ONLY.has(k);
@@ -78,12 +78,12 @@ const rvGeo = pg => pg.evaluate(() => {
       'N2 其余模块指回旧页（概览 / 举报 / 用户 / 审计与系统 → ../admin.html 标「旧版后台」，课程 → ../kcadmin.html），同标签页打开；1b 以后的模块不出现', J(nav));
     T(!nav.cntHidden && nav.cnt === String(REAL ? realQ("SELECT COUNT(*) n FROM scores WHERE status='pending' OR (status='published' AND rev_status='pending')")[0].n : S.stub.meta().counts.queue),
       'N3 审核队列徽标＝meta.counts.queue', J(nav));
-    await pg.click('#adx-nav a[data-nav="content/scores"]');
-    await listReady(pg);
+    /* 审核修第 2 轮（R1-N4-FLAKY）：hashchange 是异步派发的——点完 / 后退 / 前进先等 hash 与 h1 都变成目标页、主区已重绘，再等列表（原先立即 listReady，旧页已就绪就读到旧 h1） */
+    await navTo(pg, () => pg.click('#adx-nav a[data-nav="content/scores"]'), '#/content/scores', '全部曲谱', true);
     const h1 = await pg.evaluate(() => ({ hash: location.hash, on: (document.querySelector('#adx-nav a.on') || {}).textContent, h1: document.querySelector('#adx-main h1').textContent }));
-    await pg.goBack(); await listReady(pg);
+    await navTo(pg, () => pg.goBack(), '#/content/queue', '审核队列', true);
     const h2 = await pg.evaluate(() => ({ hash: location.hash, h1: document.querySelector('#adx-main h1').textContent }));
-    await pg.goForward(); await listReady(pg);
+    await navTo(pg, () => pg.goForward(), '#/content/scores', '全部曲谱', true);
     const h3 = await pg.evaluate(() => ({ hash: location.hash, h1: document.querySelector('#adx-main h1').textContent }));
     T(h1.hash === '#/content/scores' && /全部曲谱/.test(h1.on) && h1.h1 === '全部曲谱' && h2.hash === '#/content/queue' && h2.h1 === '审核队列' && h3.h1 === '全部曲谱',
       'N4 hash 路由：点导航换页并高亮，浏览器后退 / 前进复原', J([h1, h2, h3]));
@@ -144,7 +144,7 @@ const rvGeo = pg => pg.evaluate(() => {
     T(rtChips.c.length === 4 && rtChips.c[0] === '标题或演唱者填写有误' && !rtChips.td && w3.body && w3.body.action === 'return' && w3.body.note === rtChips.c[0] && w3.body.takedown === undefined,
       'Q7 退回修改：退回模板芯片、必填意见 → POST {action:"return", note}（更新审核不给「同时下架」）', J({ rtChips, w3 }));
     /* 对比（更新审核 → /diff 两列；新发布 → 只给当前稿 ＋ 安全检查 ＋ 来源软件） */
-    await pg.goto(ADM + '#/content/queue?type=revision'); await listReady(pg);
+    await gotoHash(pg, '#/content/queue?type=revision', '审核队列', true);
     const S2 = S;   // 已退回的 q3 不在队列里了：换一份干净数据看对比
     if (!REAL) { const rr = stubRow(S2, 'song_q3rev001'); rr.rev_status = 'pending'; } else realQ("UPDATE scores SET rev_status='pending' WHERE id='song_q3rev001'");
     await pg.reload(); await adminReady(pg); await listReady(pg);
@@ -157,7 +157,7 @@ const rvGeo = pg => pg.evaluate(() => {
     await dlgOk(pg); await dlgGone(pg);
     T(qf.query && qf.query.status === 'queue' && qf.query.type === 'revision' && J(typeIds) === J(['song_q3rev001']) && df.cols === 3 && df.chg.includes('title') && df.chg.includes('notes') && /未发现危险内容/.test(df.danger),
       'Q8 筛选写进 hash（type=revision → 请求带 status=queue&type=revision）；更新对比三列、改动项高亮、安全检查', J({ q: qf.query, typeIds, df }));
-    await pg.goto(ADM + '#/content/queue'); await listReady(pg);
+    await gotoHash(pg, '#/content/queue', '审核队列', true);
     await rowAct(pg, 'song_q7new003', 'diff');
     await until(() => pg.evaluate(() => !!document.querySelector('.adx-dlg .adx-dtable')), 4000);
     const dn = await pg.evaluate(() => ({ cols: document.querySelectorAll('.adx-dlg .adx-dtable thead th').length, src: (document.querySelector('.adx-dlg .adx-dsrc') || {}).textContent || '' }));
@@ -231,7 +231,7 @@ const rvGeo = pg => pg.evaluate(() => {
       const lim = await p4.evaluate(() => ({ dis: document.querySelector('[data-bulk="reject"]').disabled, over: !document.querySelector('.adx-bover').hidden, t: document.querySelector('.adx-bover').textContent }));
       T(lim.dis && lim.over && /一次最多 2 首/.test(lim.t), 'Q13 勾选超过 limits.bulk → 批量按钮置灰并提示「一次最多 N 首」（桩把上限调成 2）', J(lim));
       /* 空态 */
-      await p4.goto(ADM + '#/content/queue?q=' + encodeURIComponent('不存在的关键词zz')); await listReady(p4);
+      await gotoHash(p4, '#/content/queue?q=' + encodeURIComponent('不存在的关键词zz'), '审核队列', true);
       const em = await p4.evaluate(() => (document.querySelector('#adx-main .adx-empty') || {}).textContent || '');
       const qq = S4.reqs.filter(x => x.path === '/api/admin/scores').pop() || {};
       T(em === '队列已清空' && qq.query && qq.query.q === '不存在的关键词zz', 'Q14 关键词筛选进请求；没有结果 →「队列已清空」', J({ em, q: qq.query }));
@@ -268,7 +268,7 @@ const rvGeo = pg => pg.evaluate(() => {
     T(J(fq.query) === J({ status: 'platform', kind: 'jianpu.gequ', src: 'mxl', official: '0', q: '平台' }) && /status=platform/.test(fh) && /kind=jianpu.gequ/.test(fh) && J(fl) === J(['song_plt00001']),
       'S2 筛选（状态 / 谱种 / 来源 / 官方 / 关键词）写进 hash 并生成正确查询串，换条件不带 cursor', J({ q: fq.query, fh, fl }));
     /* 全部状态：推断中、按 acts 出按钮 */
-    await pg.goto(ADM + '#/content/scores?status=all'); await adminReady(pg); await listReady(pg);
+    await gotoHash(pg, '#/content/scores?status=all', '全部曲谱', true);
     for (let i = 0; i < 4 && await pg.evaluate(() => !!document.querySelector('.adx-more')); i++) await afterList(pg, S, () => pg.click('.adx-more'));
     const acts = await pg.evaluate(() => Object.fromEntries([...document.querySelectorAll('#adx-main .adx-list > .adx-row')].map(r => [r.dataset.id,
       { a: [...r.querySelectorAll('[data-act]')].map(b => b.dataset.act), v: (x => x && x.tagName === 'A' ? x.getAttribute('href') + '|' + x.getAttribute('rel') + '|' + x.getAttribute('target') : '')(r.querySelector('[data-act="view"]')),
@@ -346,11 +346,11 @@ const rvGeo = pg => pg.evaluate(() => {
     T(ow.query && ow.query.owner === uid1 && ow.query.status === 'all' && /只看作者：小谱/.test(oc) && owIds.length > 0 && owIds.every(id => (stubRow(S, id) || {}).user_id === uid1),
       'S9 点作者名＝按 owner 筛选（hash 与请求都带 owner），页头显示「只看作者：昵称」', J({ q: ow.query, oc, n: owIds.length }));
     /* 回收站空态 */
-    await pg.goto(ADM + '#/content/scores?status=recycle&q=' + encodeURIComponent('没有这个')); await adminReady(pg); await listReady(pg);
+    await gotoHash(pg, '#/content/scores?status=recycle&q=' + encodeURIComponent('没有这个'), '全部曲谱', true);
     const re = await pg.evaluate(() => (document.querySelector('#adx-main .adx-empty') || {}).textContent || '');
     T(re === '回收站是空的', 'S10 空态：回收站「回收站是空的」', re);
     /* 详情：history ＋ diff */
-    await pg.goto(ADM + '#/content/queue'); await adminReady(pg); await listReady(pg);
+    await gotoHash(pg, '#/content/queue', '审核队列', true);
     await pg.click('.adx-row[data-id="song_q2rsb001"] a.adx-title');
     await until(() => pg.evaluate(() => /#\/content\/score\/song_q2rsb001$/.test(location.hash) && document.querySelectorAll('.adx-hist li').length >= 2 && !!document.querySelector('.adx-sec .adx-dtable')), 6000);
     const dt = await pg.evaluate(() => ({ h1: (document.querySelector('.adx-dtitle') || {}).textContent, logs: [...document.querySelectorAll('.adx-sec')][1] ? [...document.querySelectorAll('.adx-sec')][1].textContent : '',
@@ -375,7 +375,7 @@ const rvGeo = pg => pg.evaluate(() => {
     T(!s12.dlg && /私有草稿/.test(s12.h1) && lq >= 1 && gr === 0 && J(dr) === J(['处理版权投诉']) && /私有草稿《私有草稿/.test(dlgT) && tbl,
       'S12 直接打开私有草稿详情：按 id 取列表项定位（不读谱面、不弹原因框、标题是谱名）；谱面对比点「填写原因后查看」只弹一次原因框 → /diff 带 reason', J({ s12, lq, gr, dr, dlgT }));
     /* 批量下架（只对已上架行可勾） */
-    await pg.goto(ADM + '#/content/scores'); await adminReady(pg); await listReady(pg);
+    await gotoHash(pg, '#/content/scores', '全部曲谱', true);
     const selable = await pg.evaluate(() => [...document.querySelectorAll('#adx-main .adx-row')].filter(r => r.querySelector('input.adx-sel')).length);
     await pg.check('.adx-row[data-id="song_pub0050"] input.adx-sel'); await pg.check('.adx-row[data-id="song_pub0051"] input.adx-sel');
     await pg.click('[data-bulk="takedown"]');
@@ -703,22 +703,20 @@ const rvGeo = pg => pg.evaluate(() => {
     const chk = async tag => { const r = await pg.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth })); seen.push(tag + ':' + r.sw); if (r.sw > r.iw) bad.push(tag + ' ' + J(r)); };
     for (const h of ['#/content/queue', '#/content/scores', '#/content/scores?status=all', '#/content/scores?status=recycle', '#/content/scores?status=platform',
       '#/content/score/song_q2rsb001', '#/content/score/song_q3rev001', '#/ops/bcast', '#/ops/codes', '#/nope']) {
-      await pg.goto(ADM + h); await adminReady(pg);
-      if (/queue|scores|codes/.test(h)) await listReady(pg);
+      await gotoHash(pg, h, null, /queue|scores|codes/.test(h));   /* 同一页换 hash：等主区重绘再取样（审核修第 2 轮） */
       if (/score\//.test(h)) await until(() => pg.evaluate(() => document.querySelectorAll('.adx-hist').length > 0), 5000);
       await sleep(150);
       await chk(h);
     }
-    await pg.goto(ADM + '#/content/queue'); await adminReady(pg); await listReady(pg);
+    await gotoHash(pg, '#/content/queue', '审核队列', true);
     const menu = await pg.evaluate(() => ({ btn: getComputedStyle(document.getElementById('adx-menu')).display !== 'none', nav: getComputedStyle(document.getElementById('adx-nav')).display }));
     await pg.click('#adx-menu');
     const menu2 = await pg.evaluate(() => ({ nav: getComputedStyle(document.getElementById('adx-nav')).display, exp: document.getElementById('adx-menu').getAttribute('aria-expanded') }));
     await chk('菜单展开');
-    /* 先等 hashchange 派发到新页（h1 换成「兑换码」）再等列表：只等列表会读到旧页（队列）的行，负载高时 hashchange 还没派发就取样（集成复跑抓到的竞态） */
-    await pg.click('#adx-nav a[data-nav="ops/codes"]');
-    await until(() => pg.evaluate(() => (document.querySelector('#adx-main h1') || {}).textContent === '兑换码'), 8000); await listReady(pg);
+    /* 先等 hashchange 派发到新页（hash 与 h1 换成「兑换码」、主区已重绘）再等列表：只等列表会读到旧页（队列）的行，负载高时 hashchange 还没派发就取样（集成复跑抓到的竞态） */
+    await navTo(pg, () => pg.click('#adx-nav a[data-nav="ops/codes"]'), '#/ops/codes', '兑换码', true);
     const menu3 = await pg.evaluate(() => ({ nav: getComputedStyle(document.getElementById('adx-nav')).display, hash: location.hash }));
-    await pg.goto(ADM + '#/content/queue'); await adminReady(pg); await listReady(pg);
+    await gotoHash(pg, '#/content/queue', '审核队列', true);
     await rowAct(pg, 'song_q6new002', 'reject'); await until(() => pg.evaluate(() => !!document.querySelector('.adx-dlg')), 3000);
     await chk('驳回弹窗');
     await pg.keyboard.press('Escape'); await dlgGone(pg);

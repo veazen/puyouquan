@@ -13,6 +13,8 @@
    K  系统接口：/api/admin/sys/*（health / backups / deploys / drills），响应里没有任何密钥值；/api/health 带 db
    L  异地备份加密往返：上传对象不是 SQLite 明文；测试私钥解密后 integrity_check=ok；db-restore-s3 --key 能取回
    M  迁移幂等（新库连跑两次）；ip_quota 7 天前的行启动即清
+   N  管理写接口每人每分钟限流
+   O  期 1a 审核修第 2 轮：版权锁定申诉成立后 CLI unlock 解锁（带审计、必填原因；含作者删掉后以同一 id 重建的行）
    用法：node api/admin.test.js（ADMIN_TEST_API=<另一份 api 目录> 可对旧代码复跑——期 0 之前应大面积红） */
 const http = require('node:http');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
@@ -444,6 +446,37 @@ const safe = async (name, fn) => { try { await fn(); } catch (e) { T(false, name
     const st2 = JSON.parse(fs.readFileSync(path.join(DIR, 'bsL2.json'), 'utf8'));
     T(o2.code === 0 && store.get('pyq-db/pyq-' + today + '.db') && !store.has(k) && st2.offsite.encrypted === false && st2.offsite.ok, 'L8 未配公钥：保持现状（明文上传，状态 encrypted=false，后台标红）', J({ keys: [...store.keys()], st2: st2.offsite }));
     s3.close();
+  });
+
+  /* ---- O 期 1a 审核修第 2 轮（R1-LOCK-STUCK）：版权锁定申诉成立后的解锁走 CLI unlock（带审计、必填原因）——
+     含作者删掉云端行再以同一 id 重建的行（锁定只按审计史推出，后台「重新上架」对它 409）。另任命一位管理员来写（A、B 的每分钟写额度留给前后几段） ---- */
+  await safe('O', async () => {
+    await login('13500002468'); await cli('set-role', '13500002468', 'admin');
+    const AB = { ...ADM, cookie: (await login('13500002468')).cookie };
+    const id = 'song_unlk0001', mk = () => req('PUT', '/api/scores/' + id, { cookie: C.cookie, body: { title: '锁定后申诉', singer: '', updated_at: Math.floor(Date.now() / 1000), data: { v: 3, title: '锁定后申诉', measures: [] } } });
+    const pub = () => req('POST', '/api/scores/' + id + '/publish', { cookie: C.cookie, body: {} });
+    await mk(); await pub();
+    const td = await req('POST', '/api/admin/scores/' + id + '/takedown', { ...AB, body: { note: '版权投诉成立', lock: true } });
+    const p0 = await pub(), dl = await req('DELETE', '/api/scores/' + id, { cookie: C.cookie }), u0 = await mk(), p1 = await pub();
+    const rs = await req('POST', '/api/admin/scores/' + id + '/restore', { ...AB, body: {} });
+    T(td.status === 200 && p0.json.code === 'locked' && dl.status === 200 && u0.json.saved && p1.status === 403 && p1.json.code === 'locked' && rs.status === 409,
+      'O1 锁定的谱作者删掉再以同一 id 重建：发布仍 403 locked，后台「重新上架」409（行上没有下架记录）——没有网页解锁途径', J([td.status, p0.json.code, p1.json.code, rs.status]));
+    const d0 = sdb(), max0 = d0.prepare('SELECT COALESCE(MAX(id),0) AS m FROM admin_logs').get().m; d0.close();
+    const c0 = await cli('unlock', id), c1 = await cli('unlock', id, '申诉成立：已取得授权'), c2 = await cli('unlock', id, '再解一次');
+    const rows = logRows('id > ?', max0), p2 = await pub();
+    T(c0.code !== 0 && c1.code === 0 && /已解除锁定/.test(c1.out) && c2.code !== 0 && rows.length === 1 && rows[0].action === 'cli:unlock' && rows[0].target === id && rows[0].via === 'cli'
+      && rows[0].admin_id === 'sys0000' && rows[0].actor === 'tester' && / · 申诉成立：已取得授权$/.test(rows[0].detail) && p2.status === 200 && p2.json.status === 'pending',
+      'O2 CLI unlock <曲谱id> <原因>：不给原因 / 已不再锁定 → 拒绝、不写审计；解锁写一行 cli:unlock（via=cli、系统账号、执行人、原因）→ 作者重新发布进待审', J({ c: [c0.code, c1.code, c2.code, c1.out.slice(-120)], rows, p2: p2.body }));
+    /* 行一直在的锁定谱（takedown_lock=1）：清行上的锁，平台下架记录保留 → 作者重新发布照常进待审 */
+    const id2 = 'song_unlk0002';
+    await req('PUT', '/api/scores/' + id2, { cookie: C.cookie, body: { title: '行上锁定', singer: '', updated_at: Math.floor(Date.now() / 1000), data: { v: 3, title: '行上锁定', measures: [] } } });
+    await req('POST', '/api/scores/' + id2 + '/publish', { cookie: C.cookie, body: {} });
+    await req('POST', '/api/admin/scores/' + id2 + '/takedown', { ...AB, body: { note: '版权投诉成立二', lock: true } });
+    const c3 = await cli('unlock', id2, '申诉成立二');
+    const d = sdb(), r2 = d.prepare('SELECT status, takedown_by, takedown_note, takedown_lock FROM scores WHERE id = ?').get(id2); d.close();
+    const p3 = await req('POST', '/api/scores/' + id2 + '/publish', { cookie: C.cookie, body: {} });
+    T(c3.code === 0 && r2.takedown_lock === 0 && r2.takedown_by === 'platform' && r2.takedown_note === '版权投诉成立二' && p3.status === 200 && p3.json.status === 'pending',
+      'O3 行上锁定（没删过）的谱：CLI 解锁只清锁、保留平台下架记录（原因仍给审核员看）→ 作者重新发布进待审', J([c3.code, r2, p3.body]));
   });
 
   /* ---- N 管理写接口单独限流（§5.6：每人每分钟 60 次写）：用另一位管理员的新计数连打 125 次（跨分钟最多吃掉 120 次），必有 429 ---- */

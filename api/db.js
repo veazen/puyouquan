@@ -227,16 +227,19 @@ db.exec(`UPDATE scores SET sub_at = updated_at WHERE sub_at IS NULL
 /* 期 1a 审核修（兼容 D1）：期 0 旧后台「下架」（/review unpublish）时还没有 takedown_* 列——迁移后补成平台下架，原因与时间取那条审计，
    这样「平台下架」筛选 / 计数、重新上架、创作者中心的原因、作者重发时队列的「重提 · 原下架原因」都对得上（D4）。
    条件：该 id 最近一次「下架 / 通过 / 恢复上架」审计是 unpublish、现在不在架、下架方还空着；原因去掉开头的「标题 · 」（期 0 detail＝标题 · 原因，没填原因时只有标题）。
-   幂等（补过的不再是空串）；每次启动都跑——回滚到旧 api 期间旧后台新做的下架，再升级时同样补上。只碰有 unpublish 审计的 id（走 idx_adminlogs_action / idx_adminlogs_target） */
+   幂等（补过的不再是空串）；每次启动都跑——回滚到旧 api 期间旧后台新做的下架，再升级时同样补上。只碰有 unpublish 审计的 id（走 idx_adminlogs_action / idx_adminlogs_target）。
+   审核修第 2 轮（R1-D1-EDGE）：与 server.js admHist() 同口径——「最近一次平台处置」也算新后台的下架 / 删除 / 清除（content:takedown / delete / purge），
+   且这一行建立不晚于那次 unpublish 才补：「旧页下架 → 平台删除 → 到期清除 → 作者同 id 重传」或删掉重建的新草稿不是被下架的那一行（重发时队列照样按审计标「重提」） */
 {
-  const LAST = c => `(SELECT l.${c} FROM admin_logs l WHERE l.target = scores.id AND l.ok <> 0 AND l.action IN ('unpublish', 'approve', 'rev-approve', 'content:restore')
+  const LAST = c => `(SELECT l.${c} FROM admin_logs l WHERE l.target = scores.id AND l.ok <> 0
+    AND l.action IN ('unpublish', 'approve', 'rev-approve', 'content:restore', 'content:takedown', 'content:delete', 'content:purge')
     ORDER BY l.created_at DESC, l.id DESC LIMIT 1)`;
   db.exec(`UPDATE scores SET takedown_by = 'platform',
     takedown_note = substr(COALESCE((SELECT CASE WHEN d = t THEN '' WHEN substr(d, 1, length(t) + 3) = t || ' · ' THEN substr(d, length(t) + 4) ELSE d END
       FROM (SELECT ${LAST('detail')} AS d, COALESCE(scores.title, '') AS t)), ''), 1, 200),
     takedown_at = ${LAST('created_at')}
     WHERE id IN (SELECT target FROM admin_logs WHERE action = 'unpublish' AND ok <> 0)
-      AND +takedown_by = '' AND +status <> 'published' AND ${LAST('action')} = 'unpublish'`);   /* 一元 + ：按 unpublish 名单逐个主键查，不去扫 takedown_by='' 的大半张表 */
+      AND +takedown_by = '' AND +status <> 'published' AND ${LAST('action')} = 'unpublish' AND +created_at <= ${LAST('created_at')}`);   /* 一元 + ：按 unpublish 名单逐个主键查，不去扫 takedown_by='' 的大半张表 */
 }
 /* 期 1a 审核修（兼容 D2）：回滚到旧 api 期间旧代码写过的行，再升级时纠正——
    ① 已上架的行不该带下架 / 锁定 / 回收站记录（新代码里上架一律清掉它们；只有旧后台在回滚期间把下架、锁定或回收站里的谱重新通过才会留下），
@@ -653,8 +656,9 @@ const q = {
   reportsByScore: db.prepare('SELECT reason, note, status, created_at AS at FROM reports WHERE score_id = ? ORDER BY created_at DESC, id DESC LIMIT 50'),
   /* 期 1a 审核修（F2 / SEC-1 / D3；取代原先只认「到期清除 / 审核通过」的 lastPurgeApprove）：该 id 的平台处置类审计（新到旧）——作者删掉云端行再以同一 id 重传时，行上的下架 / 锁定 / 回收站记录已随旧行删除，
      server.js admHist() 据此判当初的处置（锁定 / 回收站里不能重新发布、平台下架过的重提标「重提」）。退回修改只认「同时下架」的；走 idx_adminlogs_target */
+  /* 审核修第 2 轮（R1-LOCK-STUCK）：另取 cli:unlock（申诉成立后服务器命令行解锁，admin.js unlock）——admHist 认它为解锁 */
   admDecisive:  db.prepare(`SELECT action, detail, created_at FROM admin_logs WHERE target = ? AND ok <> 0
-                              AND action IN ('unpublish', 'content:takedown', 'content:delete', 'content:purge', 'content:return', 'content:restore', 'approve')
+                              AND action IN ('unpublish', 'content:takedown', 'content:delete', 'content:purge', 'content:return', 'content:restore', 'approve', 'cli:unlock')
                               AND (action <> 'content:return' OR detail LIKE '% · 同时下架' OR detail LIKE '% · 同时下架 · 预览内')
                             ORDER BY created_at DESC, id DESC LIMIT 20`),
   /* 期 1a 审核修（SEC-2）：这位管理员在某时刻之后有没有为这首谱填过原因（view:score）——预览令牌签发后谱变成私有，读取时要它 */
@@ -744,10 +748,11 @@ function retractBroadcast(id) {
 
 /* 期 0 §5.7 审计写：admin_id 缺省＝系统账号；via 缺省 http；ok 缺省 1。**不吞错**——调用方放在 tx 里，审计失败＝业务回滚。
    被拒请求的 ok=0 记录由调用方 try/catch（记录拒绝本身不能变成 500）。 */
-/* 期 1a：另带 perm（期 3 权限点，被拒行也写）与 req_id（请求 id，批量各行共享）——HTTP 侧由 server.js 从请求上下文自动填，CLI / 定时任务为空 */
+/* 期 1a：另带 perm（期 3 权限点，被拒行也写）与 req_id（请求 id，批量各行共享）——HTTP 侧由 server.js 从请求上下文自动填，CLI / 定时任务为空。
+   o.at（审核修第 2 轮）：调用方已取好的时间点（秒）——要与同一请求里别的行对齐时用（审核预览令牌与它的 view:score），缺省现取 */
 function audit(o) {
   return q.adminLogAdd1a.run(o.admin_id || SYS_ID, String(o.action || ''), String(o.target == null ? '' : o.target), String(o.detail == null ? '' : o.detail).slice(0, 2000),
-    now(), o.via || 'http', o.actor ? String(o.actor).slice(0, 64) : null, o.ok === 0 ? 0 : 1, o.ip ? String(o.ip).slice(0, 64) : null, o.ua ? String(o.ua).slice(0, 120) : null,
+    Number.isInteger(o.at) ? o.at : now(), o.via || 'http', o.actor ? String(o.actor).slice(0, 64) : null, o.ok === 0 ? 0 : 1, o.ip ? String(o.ip).slice(0, 64) : null, o.ua ? String(o.ua).slice(0, 120) : null,
     o.perm ? String(o.perm).slice(0, 40) : null, o.req_id ? String(o.req_id).slice(0, 40) : null);
 }
 

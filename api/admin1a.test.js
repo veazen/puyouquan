@@ -20,6 +20,8 @@
    M5/M6（审核修 D1 / D2）期 0 旧后台下架的谱迁移后补成平台下架；回滚期间旧代码留下的残留再升级时纠正
    X  审核修（第 1 轮）：同 id 删掉重传仍锁定 / 仍在回收站 / 重提带原因（F2 / SEC-1 / D3）；令牌签发后变私有要原因（SEC-2）；带原因的 GET 要同源标记（SEC-4）；
       旧页 need_reason 文案（D4）；官方谱不能退回修改（F7）；列表按 id 取一项（F5）
+   审核修（第 2 轮）：X11 私有谱签令牌时 view:score 与令牌同一时间点（另起一份预加载可控时钟的服务，两次取值之间跨秒）＋ SEC-2 主流程不回归；
+      M5b / M7 D1 迁移与 admHist 同口径（最近一次平台处置含新后台的下架 / 删除 / 清除、行建立不晚于那次 unpublish 才补）
    用法：node api/admin1a.test.js（ADMIN1A_TEST_LOG=1：失败时打印服务端日志尾部） */
 const http = require('node:http');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
@@ -48,7 +50,8 @@ let srv = null, srvLog = '';
 function req(method, p, o = {}) {
   return new Promise(res => {
     const data = o.body === undefined ? null : (typeof o.body === 'string' ? o.body : J(o.body));
-    const h = { Host: o.host || ('127.0.0.1:' + PORT) };
+    const port = o.port || PORT;   /* o.port：X11 另起的可控时钟服务 */
+    const h = { Host: o.host || ('127.0.0.1:' + port) };
     if (o.origin) h.Origin = o.origin;
     if (o.ct !== null && (data !== null || o.ct)) h['Content-Type'] = o.ct || 'application/json';
     if (o.cookie) h.Cookie = o.cookie;
@@ -56,7 +59,7 @@ function req(method, p, o = {}) {
     if (o.headers) Object.assign(h, o.headers);
     if (data !== null) h['Content-Length'] = Buffer.byteLength(data);
     const t0 = process.hrtime.bigint();
-    const r = http.request({ host: '127.0.0.1', port: PORT, method, path: p, headers: h }, rs => {
+    const r = http.request({ host: '127.0.0.1', port, method, path: p, headers: h }, rs => {
       const ch = []; rs.on('data', c => ch.push(c));
       rs.on('end', () => { const buf = Buffer.concat(ch), s = buf.toString('utf8'); let j = null; try { j = JSON.parse(s); } catch { /* 非 JSON */ }
         res({ status: rs.statusCode, body: s, buf, json: j || {}, headers: rs.headers, ms: Number(process.hrtime.bigint() - t0) / 1e6 }); });
@@ -77,9 +80,9 @@ function startSrv(extra) {
   return waitUp();
 }
 function stopSrv() { return new Promise(r => { if (!srv || srv.exitCode !== null) return r(); srv.once('exit', () => r()); srv.kill(); }); }
-async function login(phone) {
-  const s = await req('POST', '/api/auth/sms/send', { body: { phone } });
-  const v = await req('POST', '/api/auth/sms/verify', { body: { phone, code: s.json.dev_code } });
+async function login(phone, port) {
+  const s = await req('POST', '/api/auth/sms/send', { body: { phone }, port });
+  const v = await req('POST', '/api/auth/sms/verify', { body: { phone, code: s.json.dev_code }, port });
   const m = /pyq_token=([^;]+)/.exec([].concat(v.headers['set-cookie'] || []).join(';'));
   return { cookie: m ? 'pyq_token=' + m[1] : '', user: v.json.user || {} };
 }
@@ -213,6 +216,14 @@ const listAll = async (who, qs, limit) => {   /* cursor 走全 */
     lg.run('unpublish', 'old_ptk00005', '原标题 · 标题不符', 1700000350, 1);
     ins.run('old_ptk00006', 'oldu0002', '被拒的下架', 'private', '{"v":3}', 1700000100, 1700000000, '');
     lg.run('unpublish', 'old_ptk00006', '被拒的下架 · x', 1700000360, 0);
+    /* 审核修第 2 轮（R1-D1-EDGE）：最近一次平台处置是新后台的下架 / 删除 / 清除，或这一行建立在那次 unpublish 之后（删掉重建 / 清除后重传）→ 不补 */
+    ins.run('old_ptk00007', 'oldu0002', '清除后重传', 'private', '{"v":3}', 1700000700, 1700000650, '');
+    lg.run('approve', 'old_ptk00007', '清除后重传', 1700000400, 1); lg.run('unpublish', 'old_ptk00007', '清除后重传 · 旧页下架原因', 1700000410, 1);
+    lg.run('content:delete', 'old_ptk00007', '清除后重传 · 后来删除 · 清除日 2023-12-14', 1700000420, 1); lg.run('content:purge', 'old_ptk00007', '清除后重传 · 后来删除', 1700000600, 1);
+    ins.run('old_ptk00008', 'oldu0002', '又被新后台下架', 'private', '{"v":3}', 1700000100, 1700000000, '');
+    lg.run('unpublish', 'old_ptk00008', '又被新后台下架 · 旧原因', 1700000430, 1); lg.run('content:takedown', 'old_ptk00008', '又被新后台下架 · 新原因', 1700000440, 1);
+    ins.run('old_ptk00009', 'oldu0002', '下架后删掉重建', 'private', '{"v":3}', 1700000600, 1700000500, '');
+    lg.run('unpublish', 'old_ptk00009', '下架后删掉重建 · 旧原因', 1700000450, 1);
     o.close();
     const probe = "const {db}=require('./db'); console.log('OUT'+JSON.stringify(db.prepare(\"SELECT id, status, takedown_by, takedown_note, takedown_at FROM scores WHERE id LIKE 'old_ptk%' ORDER BY id\").all()))";
     const r1 = await runNode(['-e', probe], { DB_PATH: old }), r2 = await runNode(['-e', probe], { DB_PATH: old });
@@ -224,9 +235,13 @@ const listAll = async (who, qs, limit) => {   /* cursor 走全 */
       { id: 'old_ptk00004', status: 'published', takedown_by: '', takedown_note: '', takedown_at: null },
       { id: 'old_ptk00005', status: 'private', takedown_by: 'platform', takedown_note: '原标题 · 标题不符', takedown_at: 1700000350 },
       { id: 'old_ptk00006', status: 'private', takedown_by: '', takedown_note: '', takedown_at: null }];
-    T(J(p1) === J(want) && J(p2) === J(p1),
+    T(p1 && J(p1.slice(0, 6)) === J(want) && J(p2) === J(p1),
       'M5 期 0 旧后台下架（/review unpublish，当时没有下架列）的谱：迁移后补成平台下架，原因取审计 detail 去掉「标题 · 」、时间取审计时间；已重新通过 / 被拒请求不算；第二次是空操作（审核修 D1）',
       J({ p1, out: r1.out.slice(-300) }));
+    const want7 = ['old_ptk00007', 'old_ptk00008', 'old_ptk00009'].map(id => ({ id, status: 'private', takedown_by: '', takedown_note: '', takedown_at: null }));
+    T(p1 && J(p1.slice(6)) === J(want7) && p2 && J(p2.slice(6)) === J(want7),
+      'M5b D1 与 admHist 同口径：最近一次平台处置是新后台的删除 / 清除 / 下架（不是 unpublish），或这一行建立晚于那次 unpublish（清除后重传、删掉重建）→ 不补平台下架；第二次仍是空操作（审核修第 2 轮 R1-D1-EDGE）',
+      J({ got: p1 && p1.slice(6), p2: p2 && p2.slice(6) }));
     const o2 = new DatabaseSync(old);
     o2.exec("UPDATE scores SET takedown_by = 'platform', takedown_note = '锁定', takedown_at = 1, takedown_lock = 1, purge_at = 1900000000 WHERE id = 'old_ptk00004'");
     o2.exec("INSERT INTO scores(id,user_id,title,status,data,updated_at,created_at,rev_status,pub_data,pub_at,sub_at) VALUES('old_rev00002','oldu0002','回滚期提交更新','published','{\"v\":3}',1700009000,1700000000,'pending','{\"v\":2}',1700005000,1700001000)");
@@ -835,6 +850,57 @@ const listAll = async (who, qs, limit) => {   /* cursor 走全 */
       'X10 列表按 id 取一项（详情页直接打开时定位）：私有草稿也不要原因、不出谱面；id 不合法 400（审核修 F5）', J([one.status, one.json.items && one.json.items.length, bad.status]));
   });
 
+  /* ================= X11 审核修（第 2 轮 R1-SEC2-RACE）：私有谱签预览令牌，view:score 与令牌跨秒 ================= */
+  await safe('X11', async () => {
+    /* 另起一份服务（独立库、端口），预加载一段可控时钟：每写完一行 view:score 审计就把 Date.now 拨到下一秒开头——
+       确定地复现「同一请求里先写 view:score、再取时间写令牌，两次取值跨秒」（线上约万分之一）：修前令牌签出后第一次读取被误拒 403 */
+    const P2 = PORT + 1, DB2 = path.join(DIR, 'clock.db'), CK = path.join(DIR, 'clock.js');
+    fs.writeFileSync(CK, "'use strict';const {StatementSync}=require('node:sqlite');const real=Date.now.bind(Date);let off=0;Date.now=()=>real()+off;"
+      + 'const run=StatementSync.prototype.run;StatementSync.prototype.run=function(...a){const r=run.apply(this,a);'
+      + "if(/^INSERT INTO admin_logs\\b/.test(this.sourceSQL||'')&&a[1]==='view:score'){const t=Date.now();off+=1000-t%1000;process.stderr.write('[clock] +1s\\n');}return r;};");
+    let log2 = '';
+    const s2 = spawn(process.execPath, ['--require', CK, path.join(API, 'server.js')], { env: { ...process.env, ...SRV_ENV, PORT: String(P2), DB_PATH: DB2, BACKUP_DIR: path.join(DIR, 'bk2') },
+      cwd: API, stdio: ['ignore', 'pipe', 'pipe'] });
+    s2.stdout.on('data', d => { log2 += d; }); s2.stderr.on('data', d => { log2 += d; });
+    try {
+      const r2 = (m, p, o = {}) => req(m, p, { ...o, port: P2 });
+      for (let i = 0; i < 200 && (await r2('GET', '/api/health')).status !== 200; i++) await sleep(50);
+      const C2 = await login(PHONES[0], P2); await r2('POST', '/api/me/creator', { cookie: C2.cookie, body: {} });
+      await login(PHONES[3], P2); await runNode([path.join(API, 'admin.js'), 'set-role', PHONES[3], 'admin'], { DB_PATH: DB2, USER: 'tester', SUDO_USER: '' });
+      const A2 = await login(PHONES[3], P2);
+      const a2 = (m, p, body) => r2(m, p, { ...ADMH, cookie: A2.cookie, body, headers: { 'X-PYQ-Admin': '1' } });
+      const q2 = (sql, ...a) => { const d = new DatabaseSync(DB2, { timeout: 5000 }); try { return d.prepare(sql).all(...a); } finally { d.close(); } };
+      const putS = (id, t) => r2('PUT', '/api/scores/' + id, { cookie: C2.cookie, body: { title: t, singer: '', updated_at: ++UT, data: song(t) } });
+      const rtOf = r => (/rt=([A-Za-z0-9_-]+)/.exec(r.json.url || '') || [])[1] || '';
+      /* ① 私有草稿：填原因签令牌（两次取时间之间时钟跨秒）→ 第一次读取 */
+      await putS('song_xclk0001', '跨秒私有草稿');
+      const l0 = log2.length;
+      const tk = await a2('POST', '/api/admin/review-ticket', { id: 'song_xclk0001', reason: '核实私有草稿' });
+      const rd = await r2('GET', '/api/review/scores/song_xclk0001?rt=' + rtOf(tk), { cookie: A2.cookie });
+      const lg = q2("SELECT action, created_at, req_id FROM admin_logs WHERE target = 'song_xclk0001' AND action IN ('view:score', 'review-ticket') ORDER BY id");
+      const tr = q2("SELECT created_at, uses FROM review_tickets WHERE score_id = 'song_xclk0001'")[0] || {};
+      const jumped = /\[clock\] \+1s/.test(log2.slice(l0));
+      T(tk.status === 200 && jumped && rd.status === 200 && rd.json.score && rd.json.score.status === 'private' && lg.length === 2 && lg[0].action === 'view:score'
+        && lg[0].created_at === tr.created_at && lg[1].created_at === tr.created_at && !!lg[0].req_id && lg[0].req_id === lg[1].req_id && tr.uses === 1,
+        'X11 私有草稿签预览令牌：view:score、review-ticket 两行与令牌用同一个时间点（可控时钟在两次取值之间跨秒）→ 签出后第一次读取 200，不再误拒（审核修第 2 轮 R1-SEC2-RACE）',
+        J({ tk: tk.status, jumped, rd: [rd.status, rd.json.error], lg, tr }));
+      /* ② SEC-2 主流程不回归（同一份可控时钟服务）：签发时不是私有 → 读一次 → 作者撤回成私有 → 没填原因 403、不出内容、不记 view:score、不扣次数；签发后填过原因再读 → 200 */
+      await putS('song_xclk0002', '签发后撤回'); await r2('POST', '/api/scores/song_xclk0002/publish', { cookie: C2.cookie, body: {} });
+      const tk2 = await a2('POST', '/api/admin/review-ticket', { id: 'song_xclk0002' });
+      const uses = () => (q2("SELECT uses FROM review_tickets WHERE score_id = 'song_xclk0002'")[0] || {}).uses;
+      const nview = () => q2("SELECT COUNT(*) AS n FROM admin_logs WHERE target = 'song_xclk0002' AND action = 'view:score'")[0].n;
+      const g0 = await r2('GET', '/api/review/scores/song_xclk0002?rt=' + rtOf(tk2), { cookie: A2.cookie });
+      await r2('POST', '/api/scores/song_xclk0002/unpublish', { cookie: C2.cookie, body: {} });
+      const g1 = await r2('GET', '/api/review/scores/song_xclk0002?rt=' + rtOf(tk2), { cookie: A2.cookie });
+      const nv1 = nview(), u1 = uses();
+      await a2('GET', '/api/admin/scores/song_xclk0002?reason=' + encodeURIComponent('核实撤回的草稿'));
+      const g2 = await r2('GET', '/api/review/scores/song_xclk0002?rt=' + rtOf(tk2), { cookie: A2.cookie });
+      T(tk2.status === 200 && g0.status === 200 && g1.status === 403 && /需填写原因/.test(g1.json.error || '') && !g1.body.includes('measures') && nv1 === 0 && u1 === 1
+        && g2.status === 200 && g2.json.score && g2.json.score.status === 'private' && uses() === 2,
+        'X11b SEC-2 主流程不回归：签发后谱变私有、没填原因 → 403（不出内容、不记 view:score、不扣次数）；签发后填过原因再读 → 200', J([g0.status, g1.status, g1.json.error, nv1, u1, g2.status, uses()]));
+    } finally { await new Promise(r => { if (s2.exitCode !== null) return r(); s2.once('exit', () => r()); s2.kill(); }); }
+  });
+
   /* ================= R 重启与种子（第一次重启）＋ K 回填 ================= */
   let L1 = '', L2 = '';
   await safe('R-prep', async () => {
@@ -842,7 +908,12 @@ const listAll = async (who, qs, limit) => {   /* cursor 走全 */
     L1 = libs[0]; L2 = libs[1];
     const t1 = await adm(A, 'POST', '/api/admin/scores/' + L1 + '/takedown', { note: '官方谱下架核查' });
     const t2 = await adm(A, 'DELETE', '/api/admin/scores/' + L2 + '?reason=' + encodeURIComponent('官方谱删除测试'));
-    dx('UPDATE scores SET purge_at = ? WHERE id IN (?, ?)', nowS() - 10, L2, 'song_purge001');
+    /* M7（审核修第 2 轮 R1-D1-EDGE，复核探针 p_d1edge 的序列）：旧页下架（/review unpublish）→ 平台删除 → 到期清除（这次重启）→ 作者同 id 重传 → 再重启 */
+    await put(C, 'song_d1edge01', song('边角谱'), '边角谱'); await pubOf(C, 'song_d1edge01'); await approve('song_d1edge01');
+    const e1 = await adm(A, 'POST', '/api/admin/scores/song_d1edge01/review', { action: 'unpublish', note: '旧页下架原因' });
+    const e2 = await adm(A, 'DELETE', '/api/admin/scores/song_d1edge01?reason=' + encodeURIComponent('后来平台删除的原因'));
+    T(e1.status === 200 && e2.status === 200, '准备 M7：边角谱旧页下架、再平台删除（进回收站）', J([e1.body, e2.body]));
+    dx('UPDATE scores SET purge_at = ? WHERE id IN (?, ?, ?)', nowS() - 10, L2, 'song_purge001', 'song_d1edge01');
     /* K3：450 首真实大小的谱面（取曲库 seed-library.json 轮换）缓存为 NULL；K4：规则版本改旧、3 首写错值；K6：一首坏谱 */
     const lib = JSON.parse(fs.readFileSync(path.join(API, 'seed-library.json'), 'utf8')).map(x => J(x.data));
     const d = sdb(), ins = d.prepare("INSERT INTO scores(id,user_id,title,status,data,updated_at,created_at) VALUES(?,?,?,'private',?,?,?)");
@@ -891,6 +962,12 @@ const listAll = async (who, qs, limit) => {   /* cursor 走全 */
     const it2 = ((await adm(A, 'GET', '/api/admin/scores?status=queue')).json.items || []).find(x => x.id === 'song_purge001') || {};
     T(ap.status === 200 && it2.type === 'new', 'Q7 重新审核通过后，作者再下架再发布不再算「重提」', J([ap.status, it2.type]));
   });
+  await safe('M7-prep', async () => {
+    const gone = !row('song_d1edge01'), pg = logRows("action = 'content:purge' AND target = 'song_d1edge01'").length;
+    const r = await put(C, 'song_d1edge01', song('边角谱'), '边角谱');
+    const b0 = row('song_d1edge01') || {};
+    T(gone && pg === 1 && r.json.saved && b0.status === 'private' && b0.takedown_by === '', '准备 M7：边角谱到期清除（重启时）后，作者以同一 id 重传（新行没有下架记录）', J({ gone, pg, b0: [b0.status, b0.takedown_by] }));
+  });
   /* K5：seed-fix --apply 把内容换了的官方示例谱缓存置 NULL，下次回填补算 */
   await safe('K5', async () => {
     const demo = d1("SELECT id FROM scores WHERE title = '小星星' AND user_id = (SELECT id FROM users WHERE phone = '00000000000') AND id NOT LIKE 'lib-%'");
@@ -903,6 +980,17 @@ const listAll = async (who, qs, limit) => {   /* cursor 走全 */
     T(/已修订/.test(o.out) && k0.kind_pz === null && k1.kind_pz && k1.kind_pz + '.' + k1.kind_sub === expKind(JSON.parse(k1.data)) && !/phase=2/.test(srvLog.slice(l1)),
       'K5 seed-fix --apply 把谱种缓存置 NULL（CLI 不现场算）→ 回填补算；规则版本没变时不全表重算', J([k0.kind_pz, k1.kind_pz, o.out.slice(-100)]));
     T(!row(L2), 'R2 删除并到期清除的官方谱，再重启也不补种（seed_log 记着）', L2);
+  });
+  /* M7（第二次重启之后）：D1 迁移不该把清除后重传的新草稿补成平台下架（修前：带着旧下架原因进「平台下架」列表，重发时队列显示旧原因、purged=0） */
+  await safe('M7', async () => {
+    const r = row('song_d1edge01') || {};
+    const plat = (await adm(A, 'GET', '/api/admin/scores?status=platform')).json.items || [];
+    const p = await pubOf(C, 'song_d1edge01');
+    const it = ((await adm(A, 'GET', '/api/admin/scores?status=queue')).json.items || []).find(x => x.id === 'song_d1edge01') || {};
+    T(r.status === 'private' && r.takedown_by === '' && r.takedown_note === '' && r.takedown_at === null && !plat.some(x => x.id === 'song_d1edge01')
+      && p.json.status === 'pending' && it.type === 'resubmit' && it.resubmit && it.resubmit.purged === 1 && it.resubmit.note === '后来平台删除的原因',
+      'M7 旧页下架 → 平台删除 → 到期清除 → 作者同 id 重传 → 再重启：D1 迁移不把新草稿补成平台下架（最近一次平台处置是清除）；重发进待审标「重提」、取清除前的删除原因（审核修第 2 轮 R1-D1-EDGE）',
+      J({ r: [r.status, r.takedown_by, r.takedown_note], plat: plat.map(x => x.id), it: [it.type, it.resubmit] }));
   });
   /* B5 写额度按条数扣（第二次重启后 ADMIN_WRITE_RPM=60） */
   await safe('B5', async () => {

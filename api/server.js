@@ -384,9 +384,9 @@ const reqCtx = new AsyncLocalStorage();
 const ctxPerm = () => { const st = reqCtx.getStore(); return st && st.perm || null; };
 const ctxReqId = () => { const st = reqCtx.getStore(); return st && st.reqId || null; };
 function admPerm(p) { const st = reqCtx.getStore(); if (st) st.perm = p; }
-function adminLog(adminId, action, target, detail) {
+function adminLog(adminId, action, target, detail, at) {   /* at：调用方取好的时间点（秒，缺省现取；审核修第 2 轮） */
   const st = reqCtx.getStore(), req = st && st.req;
-  audit({ admin_id: adminId, action, target, detail, via: 'http',
+  audit({ admin_id: adminId, action, target, detail, at, via: 'http',
     ip: req ? ipOf(req) : null, ua: req ? String(req.headers['user-agent'] || '') : null, perm: ctxPerm(), req_id: ctxReqId() });
 }
 /* 被拒的后台请求记 ok=0（跨站 / Content-Type 不对 / 越权）：只记已登录用户（匿名的 401 不落库，免得被刷表），
@@ -1016,14 +1016,14 @@ const admReason = v => admText(v, REASON_MIN, REASON_MAX, '查看私有草稿需
    · D4 旧版后台（admin.html）不带原因、也不带新后台的请求标记 X-PYQ-Admin——完全没给原因时提示去新后台（新后台按 code 弹原因框，看不到这句）；
    · SEC-4 带原因的 GET 会写一行审计（有副作用）：不发 Fetch Metadata 的旧浏览器跨站顶层导航带得上 Lax cookie、又没有 Origin，闸放行——
      所以 GET 还要 Sec-Fetch-Site: same-origin 或 X-PYQ-Admin: 1（自定义头，跨站导航带不上，跨源 fetch 要预检、服务端不应答）之一，否则 403 */
-function admViewPrivate(u, s, reason) {
+function admViewPrivate(u, s, reason, at) {
   const st = reqCtx.getStore(), req = st && st.req;
   const mark = !!req && req.headers['x-pyq-admin'] === '1';
   if (!mark && (reason == null || String(reason).trim() === '')) throw new ApiError(400, '查看私有草稿需要填写原因（会记入审计）。旧版后台不能填写原因，请到新后台 www.puyouquan.com/admin/ 查看', 'need_reason');
   const r = admReason(reason);
   if (req && req.method === 'GET' && !mark && req.headers['sec-fetch-site'] !== 'same-origin') throw new ApiError(403, '跨站请求已拒绝（请在后台页面里查看私有草稿）');
   admPerm('content.review');
-  adminLog(u.id, 'view:score', s.id, r);
+  adminLog(u.id, 'view:score', s.id, r, at);
 }
 const ST_CN = { published: '已上架', pending: '待审核', rejected: '已驳回', private: '私有' };
 function admStLabel(s) {
@@ -1060,7 +1060,8 @@ function admActs(r, mine) {
    行上的下架 / 锁定 / 回收站记录已随旧行删除——按该 id 的审计（q.admDecisive，新到旧）判当初的处置，与 db.js ADM_RESUB 同一口径：
    · 只认「这一行建立之时或之前」的事件（created_at ≤ 行的 created_at）：之后的事件本来就写在行上；行上被未审计的路径清掉的（如管理员本人直发），以行为准；
    · resub：最近一次「下架 / 删除 / 清除 / 同时下架的退回」比「审核通过 / 恢复上架」新 → 重提，带原因（去掉「标题 · 」前缀与固定后缀）；「移出回收站」不算；
-   · lock：最近一次「平台下架 / 审核通过 / 恢复上架 / 同时下架的退回」是带「 · 锁定」的平台下架 → 仍锁定（删除、清除都不解锁：版权投诉成立只能走申诉）；
+   · lock：最近一次「平台下架 / 审核通过 / 恢复上架 / 同时下架的退回 / 命令行解锁」是带「 · 锁定」的平台下架 → 仍锁定（删除、清除都不解锁：版权投诉成立只能走申诉，
+     申诉成立后在服务器上 admin.js unlock 写一行 cli:unlock——删掉重建的行、还没重建的 id 都管用；审核修第 2 轮 R1-LOCK-STUCK）；
    · del：最近一次「删除 / 恢复 / 清除 / 通过」是平台删除、且还没到清除日 → 仍在回收站（过了清除日按「已清除」处理：可重提，purged=1） */
 const RX_LOCK = / · 锁定$/, RX_RET_TD = / · 同时下架( · 预览内)?$/, RX_RECYC = / · 移出回收站$/;
 function admEvNote(l, title) {
@@ -1085,7 +1086,7 @@ function admHist(r) {
         out.resub = { note: admEvNote(l, r.title), at: l.created_at, purged: gone ? 1 : 0 };
       }
     }
-    if (!fL && (clear || a === 'content:takedown' || (a === 'content:return' && RX_RET_TD.test(d)))) {
+    if (!fL && (clear || a === 'content:takedown' || a === 'cli:unlock' || (a === 'content:return' && RX_RET_TD.test(d)))) {
       fL = true;
       if (a === 'content:takedown' && RX_LOCK.test(d) && mine) out.lock = { note: admEvNote(l, r.title), at: l.created_at };
     }
@@ -1943,11 +1944,14 @@ const routes = [
   ['POST', /^\/api\/admin\/review-ticket$/, true, (m, b, u) => {
     requireAdmin(u);
     const s = admState(String(b.id || ''));
-    /* 期 1a §2.7 / §3.14：私有谱签预览令牌前必须给原因——view:score 与 review-ticket 两行同一事务提交 */
-    if (s.status === 'private') admViewPrivate(u, s, b.reason);
-    const rt = crypto.randomBytes(16).toString('base64url'), t = now();
+    /* 期 1a §2.7 / §3.14：私有谱签预览令牌前必须给原因——view:score 与 review-ticket 两行同一事务提交。
+       审核修第 2 轮（R1-SEC2-RACE）：先取时间点 t，view:score、令牌、review-ticket 三行同一个 t——读取侧按「签发之后（含同一秒）填过原因」判，
+       原先先写 view:score 再取 t，两次取值跨秒时令牌签出后第一次读取就被误拒 403 */
+    const t = now();
+    if (s.status === 'private') admViewPrivate(u, s, b.reason, t);
+    const rt = crypto.randomBytes(16).toString('base64url');
     q.rtAdd.run(sha256(rt), s.id, u.id, t + RT_TTL, t);
-    adminLog(u.id, 'review-ticket', s.id, s.title || '');
+    adminLog(u.id, 'review-ticket', s.id, s.title || '', t);
     return { rt, exp: t + RT_TTL, url: ZHIPU_ORIGIN + '/?review=' + encodeURIComponent(s.id) + '&rt=' + rt };
   }, 'content.review'],
   ['GET', /^\/api\/review\/scores\/([A-Za-z0-9_-]+)$/, true, (m, b, u, req) => {

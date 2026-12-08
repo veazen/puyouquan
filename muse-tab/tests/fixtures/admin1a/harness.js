@@ -8,6 +8,7 @@ const ROOT = path.resolve(__dirname, '../../../..');
 /* ADMIN1A_API＝另一份 api 目录（集成前拿服务端组的分支复跑真服务端模式：git archive <分支> api 解到临时目录再指过去）；缺省本仓库 api/ */
 const SITE = path.join(ROOT, 'muse-tab/site'), INDEX = path.join(ROOT, 'muse-tab/index.html'), API = path.resolve(process.env.ADMIN1A_API || path.join(ROOT, 'api'));
 const REAL = process.env.ADMIN1A_REAL === '1';
+const SLOW_HASH = Math.max(0, +process.env.ADMIN1A_SLOW_HASH || 0);
 const J = o => JSON.stringify(o);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const until = async (f, ms) => { const t0 = Date.now(); while (Date.now() - t0 < (ms || 6000)) { try { if (await f()) return true; } catch (_) { /* 页面在导航 */ } await sleep(60); } return false; };
@@ -120,6 +121,15 @@ async function mkCtx(b, o) {
     document.addEventListener('securitypolicyviolation', e => { (window.__cspv = window.__cspv || []).push(e.violatedDirective + ' ' + e.blockedURI); });
     window.addEventListener('message', e => { try { (window.__rvlog = window.__rvlog || []).push({ origin: e.origin, data: JSON.parse(JSON.stringify(e.data)) }); } catch (_) { /* */ } });
   });
+  /* ADMIN1A_SLOW_HASH=<毫秒>：后台页的 hashchange 晚这么久才派发（模拟负载高时换路由慢半拍）——确定地复现「点导航后立刻取样读到旧页」的竞态（审核修第 2 轮 R1-N4-FLAKY） */
+  if (SLOW_HASH > 0) await ctx.addInitScript(ms => {
+    if (location.hostname !== 'www.puyouquan.com') return;
+    const add = window.addEventListener;
+    window.addEventListener = function (type, fn, opt) {
+      if (type === 'hashchange' && typeof fn === 'function') { const f = fn; fn = function (e) { setTimeout(() => f.call(window, e), ms); }; }
+      return add.call(this, type, fn, opt);
+    };
+  }, SLOW_HASH);
   ctx.on('page', pg => {
     pg.on('pageerror', e => S.errs.push(pg.url().slice(0, 70) + ' ' + e.message));
     pg.on('dialog', d => { S.dialogs.push(d.type() + ':' + d.message()); d.dismiss().catch(() => {}); });
@@ -165,6 +175,21 @@ async function closeCtx(S) {
 }
 const adminReady = pg => until(() => pg.evaluate(() => document.body.dataset.gate === 'ok' && !!document.querySelector('#adx-main > *')), 10000);
 const listReady = pg => until(() => pg.evaluate(() => !!document.querySelector('#adx-main .adx-row, #adx-main .adx-empty') && !document.querySelector('#adx-main .adx-loading')), 10000);
+/* 换路由后等新页（审核修第 2 轮 R1-N4-FLAKY）：hashchange 是异步派发的——点导航、后退 / 前进、同一页 goto 换 hash 之后，旧页的列表此刻还「就绪」，
+   直接 listReady 会读到旧页。先给旧主区打记号再触发 go()，等 location.hash 是目标（字符串全等或正则）、h1 是目标页标题（给了才比）、
+   且主区已重绘（dispatch 先清空主区，记号随旧节点消失），list 为真再等列表渲染完。返回是否等到 */
+async function navTo(pg, go, hash, h1, list) {
+  await pg.evaluate(() => { const m = document.querySelector('#adx-main > *'); if (m) m.setAttribute('data-stale', '1'); }).catch(() => {});
+  await go();
+  const w = hash instanceof RegExp ? { re: hash.source, fl: hash.flags } : { eq: hash };
+  const ok = await until(() => pg.evaluate(([w, t]) => (w.re != null ? new RegExp(w.re, w.fl).test(location.hash) : location.hash === w.eq)
+    && document.body.dataset.gate === 'ok' && !!document.querySelector('#adx-main > *') && !document.querySelector('#adx-main [data-stale]')
+    && (!t || ((document.querySelector('#adx-main h1') || {}).textContent || '') === t), [w, h1 || '']), 10000);
+  if (list) await listReady(pg);
+  return ok;
+}
+/* 同一页 goto 换 hash（同文档导航，不重载；页面还没打开时就是普通打开）：同 navTo */
+const gotoHash = (pg, h, h1, list) => navTo(pg, () => pg.goto(ADM + h), h, h1, list);
 const ids = pg => pg.evaluate(() => [...document.querySelectorAll('#adx-main .adx-list > .adx-row')].map(r => r.dataset.id));
 const writes = (S, re) => S.reqs.filter(r => r.method !== 'GET' && re.test(r.path));
 async function openAdmin(S, hash) {
@@ -211,4 +236,4 @@ const rvState = pop => pop.evaluate(() => {
 });
 
 module.exports = { FX, ROOT, SITE, INDEX, API, REAL, ADM, RS, J, sleep, until, call, realStart, realReset, realQ, serveSite, mkCtx, closeCtx,
-  adminReady, listReady, afterList, ids, writes, openAdmin, dlgFill, dlgOk, dlgGone, toastText, rowAct, stubRow, rvState };
+  adminReady, listReady, navTo, gotoHash, afterList, ids, writes, openAdmin, dlgFill, dlgOk, dlgGone, toastText, rowAct, stubRow, rvState };
