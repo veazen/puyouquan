@@ -12,7 +12,7 @@ const path = require('node:path');
 const CORE = [
   'tv_matrix', 'tv_presets', 'tv_safety', 'tv_head', 'tv_sign',
   'tv_mxl', 'tv_midi', 'tv_meter', 'tv_types', 'tv_trans',
-  'tv_pub', 'tv_viewer', 'tv_publish', 'tv_site', 'tv_admin0', 'tv_acct', 'tv_sync',
+  'tv_pub', 'tv_viewer', 'tv_publish', 'tv_site', 'tv_admin0', 'tv_admin', 'tv_admin_xss', 'tv_acct', 'tv_sync',
   'tv_acc', 'tv_arrange', 'tv_brace', 'tv_card', 'tv_combo', 'tv_qr', 'tv_mobile', 'tv_fav', 'tv_tabmxl', 'tv_member', 'tv_thumb',
   'tv_detail1', 'tv_audio',
   /* v60.26 门禁补全：以下 21 个套件长期存在于目录却不在 CORE（tv_dock 的 T1–T6 自 v55.2 起静默失效都没人知道）。
