@@ -140,6 +140,7 @@ const hasPayload = (txt, k) => (k == null ? PL : [PL[k]]).some(p => txt.includes
     const dialogs = [].concat(...all.map(x => x.dialogs)), errs = [].concat(...all.map(x => x.errs)), cspv = [].concat(...all.map(x => x.csp));
     T(!dialogs.length && !errs.length && (bypass || !cspv.length), tag('X9 全程没有原生对话框、没有页面脚本错误' + (bypass ? '' : '、没有 CSP 违规')), J({ dialogs, errs: errs.slice(0, 5), cspv: cspv.slice(0, 5) }));
   }
+  T(!H.NAVMISS.length, 'X0 每次换路由（navTo / gotoHash）都等到了目标页，要等列表的也渲染完了（复核 R2-NAVTO-RET）', J(H.NAVMISS));
   await b.close();
   if (H.RS.srv) H.RS.srv.kill();
   console.log(pass === total ? 'PASS ' + pass + '/' + total : 'FAIL ' + pass + '/' + total);

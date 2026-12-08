@@ -177,7 +177,8 @@ const adminReady = pg => until(() => pg.evaluate(() => document.body.dataset.gat
 const listReady = pg => until(() => pg.evaluate(() => !!document.querySelector('#adx-main .adx-row, #adx-main .adx-empty') && !document.querySelector('#adx-main .adx-loading')), 10000);
 /* 换路由后等新页（审核修第 2 轮 R1-N4-FLAKY）：hashchange 是异步派发的——点导航、后退 / 前进、同一页 goto 换 hash 之后，旧页的列表此刻还「就绪」，
    直接 listReady 会读到旧页。先给旧主区打记号再触发 go()，等 location.hash 是目标（字符串全等或正则）、h1 是目标页标题（给了才比）、
-   且主区已重绘（dispatch 先清空主区，记号随旧节点消失），list 为真再等列表渲染完。返回是否等到 */
+   且主区已重绘（dispatch 先清空主区，记号随旧节点消失），list 为真再等列表渲染完。返回是否等到（等不到记进 NAVMISS，套件收尾断言为空） */
+const NAVMISS = [];
 async function navTo(pg, go, hash, h1, list) {
   await pg.evaluate(() => { const m = document.querySelector('#adx-main > *'); if (m) m.setAttribute('data-stale', '1'); }).catch(() => {});
   await go();
@@ -185,8 +186,14 @@ async function navTo(pg, go, hash, h1, list) {
   const ok = await until(() => pg.evaluate(([w, t]) => (w.re != null ? new RegExp(w.re, w.fl).test(location.hash) : location.hash === w.eq)
     && document.body.dataset.gate === 'ok' && !!document.querySelector('#adx-main > *') && !document.querySelector('#adx-main [data-stale]')
     && (!t || ((document.querySelector('#adx-main h1') || {}).textContent || '') === t), [w, h1 || '']), 10000);
-  if (list) await listReady(pg);
-  return ok;
+  const lok = list ? await listReady(pg) : true;
+  /* 复核 R2-NAVTO-RET：等不到不再静默继续——记进 NAVMISS 并当场打印，各套件收尾断言它为空（N0 / X0） */
+  if (!ok || !lok) {
+    const at = await pg.evaluate(() => location.hash + ' · ' + ((document.querySelector('#adx-main h1') || {}).textContent || '')).catch(() => '?');
+    NAVMISS.push(String(hash) + (h1 ? '（' + h1 + '）' : '') + (ok ? ' 列表没渲染完' : ' 没到') + '：停在 ' + at);
+    console.log('❌ 换路由没等到目标页：' + NAVMISS[NAVMISS.length - 1]);
+  }
+  return ok && lok;
 }
 /* 同一页 goto 换 hash（同文档导航，不重载；页面还没打开时就是普通打开）：同 navTo */
 const gotoHash = (pg, h, h1, list) => navTo(pg, () => pg.goto(ADM + h), h, h1, list);
@@ -236,4 +243,4 @@ const rvState = pop => pop.evaluate(() => {
 });
 
 module.exports = { FX, ROOT, SITE, INDEX, API, REAL, ADM, RS, J, sleep, until, call, realStart, realReset, realQ, serveSite, mkCtx, closeCtx,
-  adminReady, listReady, navTo, gotoHash, afterList, ids, writes, openAdmin, dlgFill, dlgOk, dlgGone, toastText, rowAct, stubRow, rvState };
+  adminReady, listReady, navTo, gotoHash, NAVMISS, afterList, ids, writes, openAdmin, dlgFill, dlgOk, dlgGone, toastText, rowAct, stubRow, rvState };

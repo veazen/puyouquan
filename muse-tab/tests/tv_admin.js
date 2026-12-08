@@ -833,6 +833,7 @@ const rvGeo = pg => pg.evaluate(() => {
     T(!native.length && !errs.some(e => /原生 (prompt|confirm|alert) 被调用/.test(e)), 'D1 prompt / confirm / alert 换成抛错的桩，全部流程照样走完：从没弹出原生对话框（V9）', J(native));
     T(!cspv.length, 'P1 全程无 CSP 违规（securitypolicyviolation / 控制台 CSP 报错）', J(cspv));
     T(!errs.length, 'E1 全程无页面脚本错误', errs.join(' | ').slice(0, 1500));
+    T(!H.NAVMISS.length, 'N0 每次换路由（navTo / gotoHash）都等到了目标页，要等列表的也渲染完了（等不到不静默继续，复核 R2-NAVTO-RET）', J(H.NAVMISS));
   }
 
   await b.close();

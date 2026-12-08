@@ -27,7 +27,7 @@
                                                     加 --quarantine 把命中的已发布/待审谱打回「驳回」并写明原因（谱主在个人中心可见）
    kind 约定：vip=会员(配额2000) / pack_kaobian=考编内容包 / 其他自定义。
    注意：生产执行需 sudo -u pyq 或 root（DB 文件属 pyq）；本工具不经 HTTP、无认证面。
-   平台方案期 0（docs/plan-2026-12-admin.md §5.7）：所有写库的命令（set-role / grant / revoke / gen-codes / seed-fix --apply / scan-xss --quarantine）
+   平台方案期 0（docs/plan-2026-12-admin.md §5.7）：所有写库的命令（set-role / grant / revoke / gen-codes / seed-fix --apply / scan-xss --quarantine / drill；期 1a 起加 unlock）
    都写审计——admin_id＝系统账号 sys0000、via='cli'、actor＝执行人（SUDO_USER，没有则 USER），target＝目标用户或谱；
    业务写与审计写同一事务（tx），审计写不进去就整体回滚。打开库带 5 秒锁等待（db.js），与 pyq-api 同时写时等锁而不是报错。 */
 const crypto = require('node:crypto');
