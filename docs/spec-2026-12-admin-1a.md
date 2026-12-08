@@ -929,6 +929,8 @@ S 与 F 之间没有共享文件；唯一的耦合是本契约 §3 的接口形�
 
 另：本地 nginx 1.24 套 `deploy/pyq-api.conf` ＋ `pyq-headers.conf` ＋ `pyq-ratelimit.conf` 实测——`nginx -t` 通过；www `/admin/` 与 `/admin/*.js` 200、带强制 CSP（与 meta 版只差 `frame-ancestors`）、`Cache-Control: no-cache` 与 server 级安全头（X-Frame-Options / nosniff / HSTS）；puku `/admin/`、zhipu `/site/admin/` 都 301 到 `https://www.puyouquan.com/admin/`；`publish.sh` 1b 段的 sed 把本目录 js / css 引用都加上 `?v=`。§8 P-1 仍待负责人拍板，`publish` 的管理员直发分支未动。
 
+**集成发现的残余风险（未改，交三路审核 / 负责人定）**：版权锁定（`takedown_lock=1`）只绑在这一行上。作者用自己的删除接口（`DELETE /api/scores/:id`，本期未改）删掉云端行，再让编辑器把本机副本以同一 id 同步上来并发布 → 进待审，队列显示「新发布」，不带锁定与原下架原因（探针实测：发布 403 locked → 删除 200 → 保存 200 → 发布 200 pending，队列 `type:'new'`、`takedown:null`）。仍要人工审核，不是自动绕过；但审核员在队列里看不到锁定背景（详情页的审核与处置历史按 id 仍能看到当初的 `content:takedown … · 锁定`）。可选补法：① 作者删除锁定的谱返回 403（改作者侧接口，需拍板）；② 队列「重提」判定与作者发布前置也查该 id 的审计（最近一次下架 / 通过 / 清除是带锁的下架 → 重提且 403）；③ 另建锁定 id 表（只增表）。另存为新 id 的复制本来就绑不住，属方案 §7.8 已接受范围。
+
 ## 附录 A 探针（契约人，2026-12-08，本机 4 核，热缓存，每项 7 次中位数）
 
 建库：5 千用户、2 万首谱（谱面取 `api/seed-library.json` 29 首轮换，平均 28 793 字节；非私有谱 9KB 缩图；60% 已上架带快照、10% 待审、5% 驳回、25% 私有）；库 1.1GB。新列加在表尾（排在 `data` / `pub_data` / 缩图等大字段之后）：只靠「列在索引里」才能免掉逐行跨溢出页读取。

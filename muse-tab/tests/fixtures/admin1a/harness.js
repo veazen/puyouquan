@@ -128,17 +128,22 @@ async function mkCtx(b, o) {
     const req = route.request(), u = new URL(req.url()), p = u.pathname;
     if (p.startsWith('/api/')) {
       let body = null; try { body = req.postData() ? JSON.parse(req.postData()) : null; } catch (_) { body = req.postData(); }
-      const hd = await req.allHeaders();
-      const rec = { host: u.hostname, method: req.method(), path: p, query: Object.fromEntries(u.searchParams), body, ct: hd['content-type'] || '' };
+      const hd = await req.allHeaders().catch(() => null);
+      if (!hd) return;   /* 页面已关：同上，不留未处理的拒绝 */
+      const rec ={ host: u.hostname, method: req.method(), path: p, query: Object.fromEntries(u.searchParams), body, ct: hd['content-type'] || '' };
       S.reqs.push(rec);
       if (REAL) {
         delete hd.cookie;
         const ck = S.who === 'anon' ? '' : RS.cookies[S.who === 'admin' ? 'adm00001' : 'u_c00002'] || '';
-        const r = await route.fetch({ url: 'http://127.0.0.1:' + RS.port + p + u.search, headers: Object.assign({}, hd, ck ? { cookie: ck } : {}) });
-        return route.fulfill({ response: r });
+        /* 转发途中页面关掉 / 导航走（关上下文时还在飞的后台刷新、缩图请求）→ fetch 的响应被回收，fulfill 抛错；
+           吞掉它（页面已不在了，没人等这个响应），免得未处理的 Promise 拒绝把整个测试进程打崩（集成复跑抓到） */
+        try {
+          const r = await route.fetch({ url: 'http://127.0.0.1:' + RS.port + p + u.search, headers: Object.assign({}, hd, ck ? { cookie: ck } : {}) });
+          return await route.fulfill({ response: r });
+        } catch (e) { await route.abort().catch(() => {}); return; }
       }
       const r = S.stub.handle(rec);
-      return route.fulfill({ status: r.status, contentType: r.type, headers: r.headers || {}, body: r.body });
+      return route.fulfill({ status: r.status, contentType: r.type, headers: r.headers || {}, body: r.body }).catch(() => {});
     }
     if (u.hostname === 'zhipu.puyouquan.com' || (u.hostname === 'puku.puyouquan.com' && p === '/kanpu.html')) {
       return p === '/' || p === '/index.html' || p === '/kanpu.html' ? route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: fs.readFileSync(INDEX, 'utf8') }) : route.fulfill({ status: 404, body: '' });
