@@ -7,10 +7,12 @@
        字母写法 C7+9→C7#9、C7-9→C7b9、C-maj7→Cmmaj7；三个入口（新外壳 Ctrl+K #ck-in、旧外壳构建器 #vc-custom、旧外壳 #i-chord）实点；
        dim(maj7) 名字照写、发 {0,3,6,11}（不发 dim7 的 A）、导出 kind other；「2」按 CK_X2（P-11，0＝C 只显示＝与 v70.7 相同 · 1＝sus2 · 2＝add9）分支——2026-12-08 拍板 A，发版取 1（断言 sus2）
    F4  第三方 harmony（fixtures/v708/fn_harmony_kind.musicxml）：kind＋degree 推后缀、kind@text 规范后音程集一致才采用、kind none → N.C.；
-       认不出的计数点名（台账扩到 <harmony>：numeral / inversion 按名、和弦类型 3）；再导出 N.C. 写 <kind text="N.C.">none</kind>、过 XSD、music21 读成 NoChord；自家往返名字不变、skip 0
+       认不出的计数点名（台账扩到 <harmony>：numeral / inversion 按名、和弦类型 5——v70.8.1 审核修 验收 F4：text 认得出却与 kind 不一致、按 kind 读的 2 个也计）；再导出 N.C. 写 <kind text="N.C.">none</kind>、过 XSD、music21 读成 NoChord；自家往返名字不变、skip 0
    I1  持续变拍（fixtures/v708/fn_meter_run.musicxml，JP3）：逐小节写生效拍号（与谱首不同才写）、irr 只标真正的不完整小节；再导出 music21 每小节拍长＝源谱
    I2  长音中途换和弦（fixtures/v708/fn_harmony_offset.musicxml，FN5＋FN6）落 col.chords{q}（含休止列、负 offset）、skip 0；导出带 <offset> 的 harmony、过 XSD、
-       music21 读出的（小节, 拍位, 音级）与源谱逐个相等；落不准的（fn_harmony_place.musicxml：挪拍 2、同位覆盖 1、小节末丢 1）计「和弦拍位」4
+       music21 读出的（小节, 拍位, 音级）与源谱逐个相等；落不准的（fn_harmony_place.musicxml：挪拍 2、同位覆盖 1、小节末丢 1）计「和弦拍位」4；
+       v70.8.1 审核修：I2② 拍位和弦有刚杆（engrave F1：fn_harmony_beats.musicxml 二分音符每拍换和弦，五线谱 / 简谱 870 / 600 框不相叠，弹唱谱指法图不相叠）；
+       I2③ 挪拍后又被同位覆盖的和弦只计一次（验收 F4）；F11② 「X2」按 sus2 的指法 14 个根音名 × 吉他 / 尤克里里音级＝{根, 大二, 纯五}（engrave F4：尤克里里 Asus2 2400→2402）
    修前红：MUSETAB_URL 指 v708b-base 页（git show v708b-base:muse-tab/index.html）跑本段，五条全红。变异实证：chordSufNorm 改成原样返回的副本跑，F3 / F11 / F4 红。
    music21：EXTREAD_PY（缺省 python3）没有 music21 时这几项打 ℹ️ 跳过，EXTREAD_REQUIRE=1 记红（同 tv_extread）；XSD：没有 xmllint 时同样只打 ℹ️ */
 const fs = require('fs'), path = require('path'), os = require('os');
@@ -153,6 +155,16 @@ module.exports = {
         return ((song.measures[0].voxes[0] || [])[0] || {}).chord || ''; });
       T(ui.flowK === 'Am' && ui.classicK === 'Am7' && ui.custom === 'Fmaj7' && ui.iChord === 'Bdim7',
         'F11 三个入口实点（级数直写存规范名）：新外壳 Ctrl+K「6-」→ Am、旧外壳 Ctrl+K「6-7」→ Am7、旧外壳构建器自定义框「4Δ」→ Fmaj7、旧外壳和弦框 #i-chord「7°7」→ Bdim7', J(ui));
+      /* F11② v70.8.1 审核修（engrave F4）：「X2」按 sus2（CK_X2=1）出指法——12 个根音（含 ♯ / ♭ 两种拼法 14 个名字）× 吉他 / 尤克里里，X2 与 Xsus2 同图、
+         图上音级恰是 {根, 大二, 纯五}（尤克里里 Asus2 库图原是 2400＝只有 A、E，缺 B） */
+      const sh = await EV(pg, () => { const R = ['C', 'C#', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'], o = {}, s0 = song;
+        try { for (const inst of ['guitar', 'uku']) { const s = createSong(inst, { title: 'F11②', key: 'C', beats: 4, unit: 4, nMea: 1 }); s.inst = inst; loadSong(migrate(s));
+          o[inst] = R.filter(r => { const a = chordShapeStd(r + '2'), b = chordShapeStd(r + 'sus2'), p = a ? [...shapePcSet(a)].sort((x, y) => x - y).join(',') : '';
+            const rp = KEY_PC[r], w = [rp, (rp + 2) % 12, (rp + 7) % 12].sort((x, y) => x - y).join(','); return !(a && JSON.stringify(a) === JSON.stringify(b) && p === w); }); } }
+        finally { loadSong(s0); }
+        return Object.assign(o, { x2: typeof CK_X2 !== 'undefined' ? CK_X2 : 0, ua: (() => { const s = createSong('uku', { title: 'u', key: 'C', beats: 4, unit: 4, nMea: 1 }); s.inst = 'uku'; const k = song; loadSong(migrate(s)); const a = chordShapeStd('Asus2'); loadSong(k); return a; })() }); });
+      T(!sh.err && (sh.x2 !== 1 || (sh.guitar.length === 0 && sh.uku.length === 0)) && sh.ua === '2402',
+        'F11② 「X2」按 sus2 的指法：14 个根音名 × 吉他 / 尤克里里，X2 与 Xsus2 同图、图上音级＝{根, 大二, 纯五}；尤克里里 Asus2 库图 2402（原 2400 缺 B，实为 A5）', J(sh));
     }
 
     /* ================= F4 harmony kind / N.C. ================= */
@@ -169,11 +181,13 @@ module.exports = {
       const ROWS = 'D-7 Bø7 B°7 C+|C69 N.C. N.C. Am|G7 FΔ7 Emi Bb7b9|- F|Cxyz C|C(#11) G7';
       const PCS = ['D-7:0,2,5,9', 'Bø7:2,5,9,11', 'B°7:2,5,8,11', 'C+:0,4,8', 'C69:0,2,4,7,9', 'N.C.:-', 'N.C.:-', 'Am:0,4,9', 'G7:2,5,7,11', 'FΔ7:0,4,5,9', 'Emi:4,7,11', 'Bb7b9:2,5,8,10,11', 'F:0,5,9', 'Cxyz:0,4,7', 'C:0,4,7', 'C(#11):0,4,6,7', 'G7:2,5,7,11'];
       const ok1 = !r.err && r.rows === ROWS && J(r.pcs) === J(PCS);
-      const ok2 = !r.err && r.other === 5 && J(r.by) === J({ numeral: 1, inversion: 1, '和弦类型': 3 }) && /罗马数字和弦 1/.test(r.txt) && /和弦转位 1/.test(r.txt) && /和弦类型 3/.test(r.txt);
+      /* v70.8.1 审核修（验收 F4）：text 认得出却与 kind 不一致（maj7 配 dominant、text="" 的小三）按 kind 读、名字被换——各计「和弦类型」1，3→5 */
+      const srt = o => J(Object.entries(o || {}).sort());   /* 计数表按键比（计到的先后随文件顺序） */
+      const ok2 = !r.err && r.other === 7 && srt(r.by) === srt({ numeral: 1, inversion: 1, '和弦类型': 5 }) && /罗马数字和弦 1/.test(r.txt) && /和弦转位 1/.test(r.txt) && /和弦类型 5/.test(r.txt);
       const ok3 = !r.err && r.k[5] === 'none[N.C.]' && r.k[6] === 'none[N.C.]' && r.k[0] === 'minor-seventh[-7]' && r.k[4] === 'major-sixth[69]+9/0/add' && r.rows2 === ROWS && r.other2 === 0;
       const xs = r.err ? { err: r.err } : xsd(r.x), m = r.err ? { err: r.err } : m21(r.x);
       const okX = !r.err && lintOk(xs) && extOk(m, d => d.cs.length === 17 && d.cs.filter(c => c.nc).length === 2 && d.cs[0].kind === 'minor-seventh');
-      T(ok1 && ok2 && ok3 && okX, 'F4 第三方 harmony：kind＋degree 推后缀、text 音程集一致才采用（-7 / ø7 / °7 / + / Δ7 / mi 留名，maj7 配 dominant 读 G7，6/9 读 C69，text="" 的小三读 Am，b9 / #11 变化音）、kind none → N.C.；numeral / inversion / 和弦类型 3 计数点名；再导出 N.C. 写 <kind text="N.C.">none</kind>、过 XSD、music21 读 17 个（NoChord 2）、自家往返名字不变 skip 0',
+      T(ok1 && ok2 && ok3 && okX, 'F4 第三方 harmony：kind＋degree 推后缀、text 音程集一致才采用（-7 / ø7 / °7 / + / Δ7 / mi 留名，maj7 配 dominant 读 G7，6/9 读 C69，text="" 的小三读 Am，b9 / #11 变化音）、kind none → N.C.；numeral / inversion / 和弦类型 5（v70.8.1 审核修：text 认得出却与 kind 不一致的 2 个也计）计数点名；再导出 N.C. 写 <kind text="N.C.">none</kind>、过 XSD、music21 读 17 个（NoChord 2）、自家往返名字不变 skip 0',
         J({ rows: r.rows, pcs: r.pcs, by: r.by, txt: r.txt, k: r.k, rows2: r.rows2, other2: r.other2, xsd: xs.skip || xs.err, m21: m.skip || m.err || (m.cs || []).length, err: r.err }));
     }
 
@@ -222,6 +236,33 @@ module.exports = {
       const xs = r.err ? { err: r.err } : xsd(r.x), xn = r.err ? { err: r.err } : xsd(r.nx);
       T(ok1 && ok2 && okM && lintOk(xs) && lintOk(xn), 'I2 长音中途换和弦：<offset> 换算拍位落 col.chords{q}（同一音前三个和弦、负 offset、全休止上）、skip 0；导出每个拍位和弦写带 <offset> 的 harmony（q×96）、过 XSD；music21 读出的（小节, 拍位, 音级）12 个与源谱逐个相等，自家拍位和弦＋N.C. 8 个全读到；落不准的挪拍 2 / 同位覆盖 1 / 小节末丢 1 计「和弦拍位」4',
         J({ rows: r.rows, other: r.other, k: r.k, prow: r.prow, pby: r.pby, ptxt: r.ptxt, m21src: ms.skip || ms.err || sig(ms), m21x: mx.skip || mx.err || sig(mx), m21n: mn.skip || mn.err || (mn.cs || []).map(c => c.m + '@' + c.off), xsd: [xs.skip || xs.err, xn.skip || xn.err], err: r.err }));
+      /* I2③ v70.8.1 审核修（验收 F4）：落不准的和弦挪到下一个落点（计 1）后又被同一落点的和弦覆盖——同一个和弦只计一次（修前计 2） */
+      const dc = await EV(pg, () => { const x = '<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0"><part-list><score-part id="P1"><part-name>M</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>2</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>'
+        + '<harmony><root><root-step>C</root-step></root><kind>major</kind></harmony><harmony><root><root-step>F</root-step></root><kind>dominant</kind><degree><degree-value>9</degree-value><degree-alter>1</degree-alter><degree-type>add</degree-type></degree><offset>3</offset></harmony>'
+        + '<harmony><root><root-step>G</root-step></root><kind>major</kind><offset>4</offset></harmony><note><pitch><step>C</step><octave>5</octave></pitch><duration>8</duration><voice>1</voice><type>whole</type></note></measure></part></score-partwise>';
+        const im = importMusicXML(x); return im.song ? { rows: __rows(im.song), by: im.skip.otherBy } : { err: im.error }; });
+      T(!dc.err && dc.rows === 'C[2:G]' && J(dc.by) === J({ '和弦拍位': 1 }),
+        'I2③ 全音符起拍后 1.5 拍的 F7♯9 挪到第 3 拍（计「和弦拍位」1）、又被第 3 拍的 G 覆盖：只计 1（修前计 2）', J(dc));
+      /* I2② v70.8.1 审核修（engrave F1）：拍位和弦（col.chords {q}）在排版里有刚杆——二分音符每拍换和弦（fn_harmony_beats.musicxml，32 个框）导入后，
+         五线谱 / 简谱（870 / 600 宽）框与框不相叠；弹唱谱（六线谱＋简谱旋律，和弦图随行）拍位和弦画成指法图也不相叠。修前 measureLayout 只给列头和弦留宽 */
+      const rq = await EV(pg, xml => {
+        const NS = 'http://www.w3.org/2000/svg';
+        const boxes = (s, w, inl) => { const host = document.createElement('div'); host.style.cssText = 'position:absolute;left:-30000px;top:0;width:4000px'; const svg = document.createElementNS(NS, 'svg'); host.appendChild(svg); document.body.appendChild(host);
+          try { renderOffscreen({ song: s, target: svg, pageW: w, crop: true });
+            return [...svg.querySelectorAll('[data-vchord]')].map(g => { const el = inl ? g : (g.querySelector('rect') || g), b = el.getBBox(), m = svg.getScreenCTM().inverse().multiply(el.getScreenCTM());
+              const P = (x, y) => { const q = svg.createSVGPoint(); q.x = x; q.y = y; return q.matrixTransform(m); }, a = P(b.x, b.y), c = P(b.x + b.width, b.y + b.height);
+              return [Math.min(a.x, c.x), Math.min(a.y, c.y), Math.max(a.x, c.x), Math.max(a.y, c.y)]; }); }
+          finally { host.remove(); } };
+        const hits = B => { let n = 0; for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) { const a = B[i], b = B[j]; if (Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 0.3 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 0.3) n++; } return n; };
+        const im = importMusicXML(xml); if (!im.song) return { err: im.error };
+        const o = { other: im.skip.other, q: im.song.measures.reduce((a, m) => a + (m.voxes[0] || []).reduce((b, c) => b + (c.chords || []).length, 0), 0) };
+        for (const nt of ['staff', 'jianpu']) for (const w of [870, 600]) { const s = JSON.parse(JSON.stringify(im.song)); s.voxNotations = [nt]; const B = boxes(migrate(s), w); o[nt + w] = B.length + '/' + hits(B); }
+        const g = createSong('guitar', { title: 'I2②', key: 'C', beats: 4, unit: 4, nMea: 4, nTab: 1, nVox: 1, lyr: 0 }), P2 = [['C', 'G/B'], ['Am', 'Em/G'], ['F', 'C/E'], ['Dm7', 'G7']];
+        g.measures.forEach((m, mi) => { m.voxes[0] = [__V(3, 2, { chord: P2[mi][0], chords: [{ q: 1, chord: P2[mi][1] }] }), __V(1, 2, { chord: P2[mi][1], chords: [{ q: 1, chord: P2[mi][0] }] })]; });
+        const B2 = boxes(migrate(g), 870, true); o.diag = B2.length + '/' + hits(B2);
+        return o; }, FX('fn_harmony_beats.musicxml'));
+      T(!rq.err && rq.other === 0 && rq.q === 16 && ['staff870', 'staff600', 'jianpu870', 'jianpu600'].every(k => rq[k] === '32/0') && rq.diag === '16/0',
+        'I2② 拍位和弦有刚杆：二分音符每拍换和弦（fn_harmony_beats，16 个拍位和弦）导入后五线谱 / 简谱 870 / 600 宽 32 个框两两不相叠；弹唱谱和弦图随行时拍位指法图不相叠（修前框 4–7 处、图 4 处相叠）', J(rq));
     }
   }
 };

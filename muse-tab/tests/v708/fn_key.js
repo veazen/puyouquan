@@ -9,7 +9,8 @@
        F2a 14 个调（含 ♭D ♭G）各自显示的级数串＝功能惯例；F2b 从 12 个调起连换 11 次级数不变；F2c 12 次回原调和弦名逐字节不变、C↔♭D / ♭A / F♯ 等往返名不变；
        F2d 锚点（tv_chordsys T2 的 E7/A♭＝3⁷/♭6、E7/G♯＝3⁷/♯5 不变；♭D 的 A＝♭6、G7＝♭5⁷、Gdim7＝♯4dim7、G♭m/A＝4m/♭6；C 调 G♭m/A 不出 𝄫7）；
        F2e 构建器调外行（借用 / 副属）的标签＝谱面级数（14 个调）；F2f 夹具 fixtures/notation/fn_audit_func.json：C 调级数串＝v70.7、连换 11 次与往返不变
-       （E7/A♭ 除外：♭6 要写 B𝄫 的调里它与 E7/G♯ 落成同一个名字，方案二不扩值域、保不住，只断言音高）；F2g 回滚 V708.fnDn＝0＝字母定级（连换必有不一致）。
+       （E7/A♭ 除外：♭6 要写 B𝄫 的调里它与 E7/G♯ 落成同一个名字，方案二不扩值域、保不住，只断言音高）；F2g 回滚 V708.fnDn＝0＝字母定级（连换必有不一致）；
+       F2h 取舍钉住（v70.8.1 审核修 compat M3 / 验收 F1）：按升号拼的 ♯1 / ♯4 / ♯5 非减和弦经 ♭D / ♭A 往返改写成降号写法（C 调 F♯7 → G♭7，音高不变），减 / 半减不变。
    修前红：MUSETAB_URL＝v708b-base 页跑 21 条红 19——F1e（回滚口径：修前页本来就按谱首调）与页面错误项本就成立；F1f 在修前页只因缺 fnKeyTab 而红（谱面 SVG 本就开关相同）；
    F2d 的 C 调锚点、F2f 的 C 调级数串修前也对，红在 ♭D 等调的锚点与连换上。
    变异实证：去掉 keyAt 传参（渲染 / vcDispW / measureLayout / ckKeyOf / 构建器各一处）→ F1 红；去掉 chordFnDn（chordDegree / shiftChordName 回字母级）→ F2 红。 */
@@ -193,6 +194,25 @@ module.exports = {
       const rb = await EV(pg, () => { V708.fnDn = 0; const a = [chordDegree('A', 'Db'), chordDegree('Gbm/A', 'Db'), shiftChordName('Ab', 1, 'C', 'Db'), shiftChordName('A', -1, 'Db', 'C')]; V708.fnDn = 1;
         const b = [chordDegree('A', 'Db'), chordDegree('Gbm/A', 'Db'), shiftChordName('Ab', 1, 'C', 'Db'), shiftChordName('A', -1, 'Db', 'C')]; return { a, b }; });
       T(!rb.err && J(rb.a) === J(['#5', '4m/#5', 'A', 'G#']) && J(rb.b) === J(['b6', '4m/b6', 'A', 'Ab']), 'F2g 回滚：V708.fnDn＝0 字母定级（♭D 调 A＝♯5，换回 C 写 G♯＝v70.8a）；开＝♭6、换回 C 写 A♭', J(rb));
+      /* F2h 取舍钉住（v70.8.1 审核修 compat M3 / 验收 F1）：♭D、♭A 这类调里 ♯n 与 ♭(n+1) 落成同一个字母（♭D 的 G 既是 ♯4、也是 A𝄫＝♭5 的退回写法），
+         无状态的换调两边保不住——方案二取 ♭(n+1)：按升号拼的 ♯1 / ♯4 / ♯5 非减和弦（含非和弦音的斜线低音）经 ♭D / ♭A 往返后改写成降号写法（音高不变），
+         减 / 半减和弦照旧 ♯n；♭A 调写 E / B 仍按字母显示 ♯5 / ♯2。V708.fnDn＝0 时这些都回原名（＝v70.8a）。留给 FN2 方案一（bb / ## 值域，v71.x） */
+      const th = await EV(pg, () => { const rt = (n, k0, k1) => { const d = ((KEY_PC[k1] - KEY_PC[k0]) % 12 + 12) % 12; const a = shiftChordName(n, d, k0, k1); return [a, shiftChordName(a, -d, k1, k0)]; };
+        const LL = [['F#7', 'C', 'Db'], ['F#', 'C', 'Db'], ['C#m', 'C', 'Db'], ['G#m', 'C', 'Db'], ['Am/F#', 'C', 'Db'], ['C/F#', 'C', 'Ab'], ['F#dim7', 'C', 'Db'], ['F#m7b5', 'C', 'Db']];
+        const pcs = n => { const m = /^([A-G][#b]?)[^/]*(?:\/([A-G][#b]?))?$/.exec(n) || []; return [KEY_PC[m[1]], m[2] ? KEY_PC[m[2]] : null].join(','); };
+        const on = LL.map(([n, k0, k1]) => rt(n, k0, k1).join('>')), same = LL.every(([n, k0, k1]) => pcs(rt(n, k0, k1)[1]) === pcs(n));
+        V708.fnDn = 0; const off = LL.map(([n, k0, k1]) => rt(n, k0, k1)[1]); V708.fnDn = 1;
+        return { on, same, off, ab: ['E', 'B'].map(n => chordDegree(n, 'Ab')) }; });
+      T(!th.err && J(th.on) === J(['G7>Gb7', 'G>Gb', 'Dm>Dbm', 'Am>Abm', 'Bbm/G>Am/Gb', 'Ab/D>C/Gb', 'Gdim7>F#dim7', 'Gm7b5>F#m7b5']) && th.same
+        && J(th.off) === J(['F#7', 'F#', 'C#m', 'G#m', 'Am/F#', 'C/F#', 'F#dim7', 'F#m7b5']) && J(th.ab) === J(['#5', '#2']),
+        'F2h 取舍钉住（审核 compat M3 / 验收 F1）：C 调按升号拼的 F♯7 / F♯ / C♯m / G♯m / Am/F♯ 经 ♭D、C/F♯ 经 ♭A 往返后改写成 G♭7 / G♭ / D♭m / A♭m / Am/G♭ / C/G♭（音高不变）；F♯dim7、F♯m7♭5 不变；♭A 调 E / B＝♯5 / ♯2；V708.fnDn＝0 时都回原名',
+        J(th));
+      /* F2i v70.8.1 审核修（engrave F3）：级数的重变音前缀（转调段按本小节调算后更常见：1=E 的 D♭7＝bb7⁷、1=E♭ 的 A♯m＝x4m）印成 ♭♭ / ×，不再照 ASCII 印「bb77」「x4m」 */
+      const lb = await EV(pg, () => { const t = h => { const g = document.createElementNS('http://www.w3.org/2000/svg', 'text'); g.innerHTML = h; return g.textContent; };
+        return { d: chordDegree('Db7', 'E'), e: chordDegree('A#m', 'Eb'), a: t(chordSvgLabel(chordDegree('Db7', 'E'), 14)), b: t(chordSvgLabel(chordDegree('A#m', 'Eb'), 14)),
+          c: chordHtmlLabel('bb7/x4').replace(/<[^>]+>/g, ''), s: t(chordSvgLabel('#5', 14)) + ' ' + t(chordSvgLabel('b37', 14)) }; });
+      T(!lb.err && lb.d === 'bb77' && lb.e === 'x4m' && lb.a === '♭♭77' && lb.b === '×4m' && lb.c === '♭♭7/×4' && lb.s === '♯5 ♭37',
+        'F2i 级数重变音前缀的印法：1=E 的 D♭7（bb7⁷）印 ♭♭7⁷、1=E♭ 的 A♯m（x4m）印 ×4m，HTML 预览同；单升降 ♯5 / ♭3⁷ 不变（修前照 ASCII 印「bb77」「x4m」）', J(lb));
     }
   }
 };

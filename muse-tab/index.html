@@ -8206,7 +8206,7 @@ const UKU_SHAPES = {
   'Eb':'0331','Ebm':'3321','E':'4442','E7':'1202','Em':'0432','Em7':'0202',
   'F':'2010','F7':'2313','Fmaj7':'2413','Fm':'1013','F#':'3121','Gb':'3121','F#m':'2120','F#m7':'2424',
   'G':'0232','G7':'0212','Gmaj7':'0222','Gm':'0231','Gm7':'0211','Gsus4':'0233','G6':'0202',
-  'Ab':'5343','G#m':'4342','A':'2100','A7':'0100','Am':'2000','Am7':'0000','Amaj7':'1100','Asus2':'2400','Aadd9':'2102',
+  'Ab':'5343','G#m':'4342','A':'2100','A7':'0100','Am':'2000','Am7':'0000','Amaj7':'1100','Asus2':'2402','Aadd9':'2102',
   'Bb':'3211','Bb7':'1211','Bbm':'3111','B':'4322','B7':'2322','Bm':'4222','Bm7':'2222'
 };
 /* 功能谱级数换算：按 1=song.key 把和弦根音换算为级数（非调内音用 b 前缀），后缀保留 */
@@ -12261,6 +12261,17 @@ function measureLayout(mea){
             hwL:5*hs, hwR:5*hs, hfL:3.5, hfR:3.5, left:0, gap:JP_GAP, flr:JP_FLR});
         }
       }
+      /* v70.8.1 审核修（engrave F1）：长音中途的拍位和弦（col.chords {q}，v60.30 增时线上手加、v70.8b FN5 导入 harmony offset）在该四分拍位登记刚杆——
+         此前只有列头和弦（c.chord）进列半宽，拍位和弦框与下一列列头的框、相邻拍位的框相叠（框心本身对得准）。半宽同列头和弦 vcDispW/2（五线谱 / 简谱同一口径）；
+         和弦图随行（弹唱谱）画成指法图时按图宽取半宽 31（图从锚点左 12 画到右 31，左右取同一值也护住前一列的图）。q 超出本列的不登记（渲染退回列头）。
+         曲库、示例、预设都没有拍位和弦（col.chords 0 处），版面逐字节不变 */
+      if(isVox && c.chords && c.chords.length){
+        const qbD=unit/4, cE=cum+beatsOf(c,unit), dgI=diagMode==='inline' && song.tabVoices.length && !song.tabStaff;
+        c.chords.forEach(x=>{ if(!x || !x.chord || !(x.q>0)) return;
+          const tq=cum+x.q*qbD; if(tq>=beats-1e-4 || tq>=cE-1e-4) return;
+          const bq=Math.min(beats-1, Math.floor(tq+1e-4)), h=Math.max(dgI? 31 : JP_HALF, vcDispW(x.chord, fnMi)/2);
+          evts[bq].push({t:Math.max(0,Math.min(1,tq-bq)), band:bandN, hwL:h, hwR:h, hfL:h, hfR:h, left:0, gap:JP_GAP, flr:JP_FLR}); });
+      }
       /* v69.4（复核 F10）简谱声部（含教学对照的简谱行）的长休止逐拍补写的「0」：拍位按数字半宽登记刚杆（同联排行 L 下方口径 JP_HALF / 4.6），
          版面紧时补写的 0 不与相邻数字 / 小节线相碰。只限这个声部带简谱行（纯五线谱声部不登记，版面逐字节不变） */
       if(isVox && !c.deg && c.dur<=2 && !song.chordOnly && jpRowV(+band.slice(1))){
@@ -13623,7 +13634,9 @@ function usedChords(){
 function chordSvgLabel(disp, fs){
   fs = fs||12;
   disp = ''+(disp==null?'':disp);
-  const AC = a=> a==='#'?'♯':'♭';
+  /* v70.8.1 审核修（engrave F3）：级数的重变音前缀（degOfNote 出 bb / x：转调段或调号逼出的等音拼写，如 1=E 的 D♭7＝bb7⁷）此前照 ASCII 印「bb77」「x4m」——
+     画成 ♭♭ / ×（× 是重升号的通行替代写法；与谱面上已有的 ♭ ♯ × 同一套字形，不引入音乐符号区的新字符）。框宽 vcDispW 照旧按 b 窄、x 宽估（上标字号 0.8），版面不变 */
+  const AC = a=> a==='#'?'♯': a==='x'?'×': a==='bb'?'♭♭':'♭';
   const sup = t=>`<tspan font-size="${Math.round(fs*0.8)}" dy="${(-fs*0.34).toFixed(1)}">${t}</tspan>`;
   const back= t=>`<tspan dy="${(fs*0.34).toFixed(1)}">${esc(t)}</tspan>`;
   /* v64.2 B4a ⑤（P3-01）扩展音数字上标：和弦性质字母（m / maj / sus / add / dim / aug）正常字号，
@@ -13640,7 +13653,7 @@ function chordSvgLabel(disp, fs){
   };
   const seg = part=>{
     let m; raised=false;
-    if((m=/^(#|b)([1-7])(.*)$/.exec(part))){        /* 级数：变音前置（功能记谱惯例 ♯5） */
+    if((m=/^(bb|#|b|x)([1-7])(.*)$/.exec(part))){        /* 级数：变音前置（功能记谱惯例 ♯5；v70.8.1 含重变音 bb / x） */
       const rest=m[3]||''; const k=rest.search(/[#b]?\d/);
       if(k<0) return sup(AC(m[1]))+back(m[2]+rest);
       return sup(AC(m[1]))+back(m[2]+rest.slice(0,k))+(raised=true, sup(esc(rest.slice(k).replace(/b(?=\d)/g,'♭').replace(/#(?=\d)/g,'♯'))));
@@ -13661,10 +13674,10 @@ function chordSvgLabel(disp, fs){
 /* HTML 版（弹窗/菜单预览用） */
 function chordHtmlLabel(disp){
   disp = ''+(disp==null?'':disp);
-  const AC = a=> a==='#'?'♯':'♭';
+  const AC = a=> a==='#'?'♯': a==='x'?'×': a==='bb'?'♭♭':'♭';   /* v70.8.1 审核修（engrave F3）：级数重变音前缀同 SVG 版 */
   const seg = part=>{
     let m;
-    if((m=/^(#|b)([1-7])(.*)$/.exec(part))) return `<sup class="chacc">${AC(m[1])}</sup>${esc(m[2]+(m[3]||''))}`;
+    if((m=/^(bb|#|b|x)([1-7])(.*)$/.exec(part))) return `<sup class="chacc">${AC(m[1])}</sup>${esc(m[2]+(m[3]||''))}`;
     m=/^([A-G])(#|b)(.*)$/.exec(part);
     if(!m){ const w=/^(#|b)([A-G])(.*)$/.exec(part); if(w) m=[w[0],w[2],w[1],w[3]]; }
     if(m) return `${esc(m[1])}<sup class="chacc">${AC(m[2])}</sup>${esc(m[3]||'')}`;   /* v60.31 音名变音后置 */
@@ -21345,8 +21358,9 @@ function staffColAt(mi, vj, q){ const cols=(((song.measures[mi]||{}).voxes)||[])
    ② 没有时，覆盖该拍的是隐形休止 hid（不是连音、不带音高）→ 在该拍切开（v70.5 D-18 拆法：前后两段各按 voxGapCut 拍位拆，都仍是 hid；跨列引用随之后移；
       八度线标记 ott 随段、终点 ottTo 留在原列），写在后一段的第一列；拆不成整时值的不切；
    ③ 再不行（覆盖它的是看得见的音 / 休止，或拆不开）→ 同小节其后第一列（v70.5 R-clef 原口径：那一列起的音按新谱号）；本小节其后没有列 → 下一小节第 0 列
-      （此前不写，副本就丢了，旧外壳里层从下一小节起谱号不对）；③ 的两处已有谱号不写（那是它自己那一拍的副本）。
-   clef 为空＝删除（R-clef「恢复」）：① 的列照删；③ 的那一列只在宿主同一起拍上没有自己的换谱号时才删（不误删别处的副本）。② 删除时不切。
+      （此前不写，副本就丢了，旧外壳里层从下一小节起谱号不对）；③ 写的是宿主在那一列起拍处生效的谱号，那一列已有谱号时只在宿主同一起拍也换了谱号（它就是那一拍的副本）时不动
+      （v70.8.1 审核修 compat m1：层上的长音盖住宿主两处换谱号时两次落到同一列，此前第二次写不进）。
+   clef 为空＝删除（R-clef「恢复」）：① 的列照删；③ 的那一列只在宿主同一起拍上没有自己的换谱号时才动——宿主在那里仍有更早的换谱号生效（与层此前的谱号不同）就改写成它，否则删。② 删除时不切。
    返回落到的 {mi, ci}（没落列＝null）。调用方在 mutate 里调：voxLayerNew（宿主曲中谱号落到新层）、R-clef 同步（宿主改谱号 → 层）、absorbRestsAfter（层上吃掉带副本的隐形休止） */
 function layClefPut(mi, beat, clef, vj){
   const M=(song.measures||[])[mi], cols=M && (M.voxes||[])[vj]; if(!Array.isArray(cols)) return null;
@@ -21372,8 +21386,21 @@ function layClefPut(mi, beat, clef, vj){
   const tg = j3>=0? {m:mi, c:cols[j3], x:on[j3]} : (()=>{ const N=((((song.measures||[])[mi+1]||{}).voxes)||[])[vj]; return N && N[0]? {m:mi+1, c:N[0], x:0} : null; })();
   if(!tg) return null;
   const ci = tg.m===mi? j3 : 0;
-  if(clef){ if(tg.c.clef) return null; tg.c.clef=clef; return {mi:tg.m, ci}; }
-  if(tg.c.clef && !hostAt(tg.m, tg.x)){ delete tg.c.clef; return {mi:tg.m, ci}; }
+  /* v70.8.1 审核修（compat m1）：③ 写的是宿主在目标列起拍处生效的谱号（从曲首沿宿主扫到 tg 的起拍，取最后一个），不是传进来的 clef——
+     层上一个看得见的长音盖住宿主两处换谱号时，两次都落到同一列：此前第二次因「已有谱号不写」写不进，副本停在旧谱号。
+     目标列已有谱号、且宿主在同一起拍上也换了谱号＝它就是那一拍的副本，照旧不动；否则（是早先落过来的副本）按宿主生效谱号改写 */
+  const effAt=(row, m, x, incl)=>{ let cf=null;   /* 第 row 行从曲首到第 m 小节拍位 x 生效的谱号（incl：起拍恰在 x 的列也算）；整段没换过＝null */
+    for(let i=0; i<=m; i++){ const H=((((song.measures||[])[i]||{}).voxes)||[])[row]||[], ui=meaMeter(i).unit; let h=0;
+      for(const c of H){ if(i===m && (incl? h>x+1e-6 : h>x-1e-6)) break; if(c && c.clef && CLEF_BOT[c.clef]) cf=c.clef; h+=c? beatsOf(c, ui) : 0; } }
+    return cf; };
+  if(clef){ const cf=effAt(vj-1, tg.m, tg.x, true)||clef;
+    if(tg.c.clef && (tg.c.clef===cf || hostAt(tg.m, tg.x))) return null;
+    tg.c.clef=cf; return {mi:tg.m, ci}; }
+  /* 删除（「恢复」）同理：宿主在那里仍有更早的换谱号生效、且与层自己此前的谱号不同＝改写成它，否则删 */
+  if(tg.c.clef && !hostAt(tg.m, tg.x)){
+    const cf=effAt(vj-1, tg.m, tg.x, true), nv=(song.voxNotations||[])[vj], lf=effAt(vj, tg.m, tg.x, false)||(CLEF_BOT[nv]? nv : 'staff');
+    if(cf && cf!==lf) tg.c.clef=cf; else delete tg.c.clef;
+    return {mi:tg.m, ci}; }
   return null;
 }
 /* 新外壳在层行上改谱表级属性：提示「两个声部一起改」（data-k=sync；结果提示之后出，盖住它）。旧外壳不提示（零差异）；没有生效层的谱 rows 恒为一行、不走 */
@@ -44022,6 +44049,7 @@ function toastSay(msg, o, ic){
   if(!o || !flowOn()) return arguments.length>2? toastKind(msg, ic) : toast(msg);
   toast(o.t);
   const t=document.getElementById('toast'); if(!t) return;
+  if(o.tip) t.title=o.tip;   /* v70.8.1 审核修（验收 F3）：短文之外的明细放悬停（MIDI 台账三类）；toast() 每条开头摘掉，旧外壳从不写 */
   if(o.jump) try{ toastJump(t, o.jump); }catch(_){}
   if(ic) try{ t.insertAdjacentHTML('afterbegin', pqIcon(ic, 20, 'toast-ic')); }catch(_){}
   t.dataset.k=o.k||'res';
@@ -47610,9 +47638,11 @@ function importMusicXML(xmlStr){
     const der = (base==='sus4' && toks.includes('b7'))? '7sus4'+toks.filter(t=>t!=='b7').join('')
       : (base==='6' && toks.includes('add9'))? '69'+toks.filter(t=>t!=='add9').join('')
       : base+((base==='' && toks.length && /^[b#]/.test(toks[0]))? '('+toks.join('')+')' : toks.join(''));
-    const pd=sufPcs(der);
-    if(sub || pd==null) skO('和弦类型');
-    return (tx!=null && pd!=null && sufPcs(tx)===pd)? tx : der;
+    const pd=sufPcs(der), pt=tx!=null? sufPcs(tx) : null;
+    /* v70.8.1 审核修（验收 F4）：text 认得出、但音程集与 kind 推出的不同（text="maj7" 配 dominant、"m7" 配 minor、"2" 配 major…）——照规范以 kind 为准，
+       源谱印的名字因此被换掉，计「和弦类型」点名（此前计 0、不点名；AI 产物里这种最多）。text 认不出的（别家写法）不计，同此前 */
+    if(sub || pd==null || (pt!=null && pd!=null && pt!==pd)) skO('和弦类型');
+    return (pt!=null && pd!=null && pt===pd)? tx : der;
   };
   const DYN_TEXT_RE=/^(rit|rall|accel|a tempo|cresc|dim|decresc|rubato|legato|dolce|espress|molto|poco|ten\.|marcato|sempre)/i;   /* v65.7 */
   /* v69.4 A11 换实音的 part：和弦根音 / 低音同移（字母 + diatonic、半音 + chromatic） */
@@ -48050,12 +48080,15 @@ function importMusicXML(xmlStr){
          （全音符上 C、第 3 拍 G7 导入后第 1 拍成了 G7，C 丢失且不计数）。pendH＝待挂的 {hn, t}（t＝小节内时间，divisions，含 <offset>）；
          落点＝可见列起拍 ∪ 列内整四分拍位（col.chords {q}，q＝起拍后第 q 个四分拍，同 v60.30 延长音拍位和弦）。取不早于 t 的第一个落点：恰好相等照收；
          落点晚于 t（拍位对不上，挪到下一个落点）、同一落点被后到的不同和弦覆盖、小节末仍没落下的计「和弦拍位」（同分谱 partCarry 的 exact / moved / dropped 口径） */
+      /* v70.8.1 审核修（验收 F4）：已按「挪拍」计过数的落位（拍位和弦项 / 列头和弦所在的列）再被同一落点后到的和弦覆盖时不重复计——同一个和弦只计一次 */
+      const hMv = new WeakSet();
       const hPut = (col, q, hn, exact)=>{
         if(!exact) skO('和弦拍位');
-        if(!q){ if(col.chord && col.chord!==hn) skO('和弦拍位'); col.chord=hn; return; }
+        if(!q){ if(col.chord && col.chord!==hn && !hMv.has(col)) skO('和弦拍位'); col.chord=hn; if(exact) hMv.delete(col); else hMv.add(col); return; }
         const a=(col.chords||[]).filter(x=>x && x.q!==q), o=(col.chords||[]).find(x=>x && x.q===q);
-        if(o && o.chord!==hn) skO('和弦拍位');
-        a.push({q, chord:hn}); a.sort((x, y)=>x.q-y.q); col.chords=a; };
+        if(o && o.chord!==hn && !hMv.has(o)) skO('和弦拍位');
+        const e={q, chord:hn}; if(!exact) hMv.add(e);
+        a.push(e); a.sort((x, y)=>x.q-y.q); col.chords=a; };
       /* 起拍 t0 的列上不早于 t 的第一个落点 {q, exact}；本列里没有 → null */
       const hLand = (col, t0, t)=>{ if(t0>=t-1e-6) return {q:0, exact:t0<=t+1e-6};
         const dd=beatsOf(col, 4)*div, r=(t-t0)/div, k=Math.ceil(r-1e-6);
@@ -48851,7 +48884,7 @@ function quantizeToCols(notes, tpq, beats, unit, ref, opt){
   const beatTicks = tpq*4/unit, grid=0.25;
   const qz=v=>Math.round(v/grid)*grid;
   /* v70.8b S2-17 (b)：三连拍表 TG（拍号 → 3 八分三连 / 6 十六分三连）；表空＝整段走原路径 */
-  const TG = (opt && opt.tup && !opt.raw && (unit===4 || unit===2))? tupGridPlan(notes, beatTicks) : null;
+  const TG = (MIDI_TUP && opt && opt.tup && !opt.raw && (unit===4 || unit===2))? tupGridPlan(notes, beatTicks) : null;
   const TRIP = !!(TG && TG.size);
   const qzP = v=>{ if(!TRIP) return qz(v); const b=Math.floor(v+1/24), g=TG.get(b); return g? b+Math.round((v-b)*g)/g : qz(v); };
   const stepAt = p=>{ if(!TRIP) return grid; const g=TG.get(Math.floor(p+1e-6)); return g? 1/g : grid; };
@@ -48967,21 +49000,41 @@ function quantizeToCols(notes, tpq, beats, unit, ref, opt){
    比三种网格的误差和（每个起点到最近格点的距离之和）：e4 十六分（每拍 4 格，缺省）、e3 八分三连（3 格）、e6 十六分三连（6 格）：
    八分三连＝e3 最大偏差 ≤0.06 拍，且 e3＋0.03 ＜ e4（有起点落在 1/3、2/3 拍上、明显比十六分网格贴合；比差不比率——拍头那个起点两种网格误差相同，比率会被它冲淡）；
    十六分三连＝e6 最大偏差 ≤0.05 拍，至少 2 个起点落在十六分以外的六分格点（1/6、1/3、2/3、5/6，±0.05）且其中有 1/6 或 5/6，e6＋0.03 ＜ e4，
-   并且比八分三连明显更贴合（八分三连不成立，或 e6＋0.03 ＜ e3）。起点只在 0、1/4、1/2、3/4 上的拍两种都不成立。返回 Map(拍号 → 3 | 6)，只含判成三连的拍 */
+   并且比八分三连明显更贴合（八分三连不成立，或 e6＋0.03 ＜ e3）。起点只在 0、1/4、1/2、3/4 上的拍两种都不成立。返回 Map(拍号 → 3 | 6)，只含判成三连的拍。
+   v70.8.1 审核修（compat M2：人性化直拍被判成三连，与 v70.8 不同）两道闸——
+   ① 整轨松度闸：起点（1/48 拍内去重）离「十六分＋八分三连＋十六分三连」并集网格（0、1/6、1/4、1/3、1/2、2/3、3/4、5/6）超过 1/32 拍的超过 15% ＝时值太松，
+      十六分与三连分不开（±1/16 拍的抖动能把 3/4 拍挪到 0.69、离 2/3 只差 0.02），整轨不认三连、走 v70.8 原路径；
+      脚本人性化 ±10 tick（TPQ 480）的三连谱、量化过的谱都在闸内（实测 ±15 tick 以内的三连随机谱松度 ≤6%；均匀抖动 ±0–40 tick 的直拍随机谱 1000 份全与 v70.8 同；高斯抖动 σ 20 tick 约 1% 漏过——两个相邻拍都抖到三连格上）。
+   ② 单起点拍要相邻佐证：拍内只有一个起点落在 1/3、2/3（「♩♪」三连、四分三连的每一拍、三连里带休止）的八分三连拍，要前一拍或后一拍也判成三连才保留
+      （四分三连两拍互证、连续的摇摆拍互证），孤立的一拍按直拍量化（附点八分＋十六分的十六分抖到 0.69 / 0.31 就是这种拍）；
+      拍头、半拍都没有起点的十六分三连拍（只有两个起点落在 1/6、5/6 一类：两个十六分各向外抖约 1/13 拍）同样要佐证；
+      整轨起点都在并集网格 1/96 拍内（量化过的谱、自家导出）免佐证——那里十六分不会落到三连格上。
+   MIDI_TUP＝0 关掉三连识别（回滚口径：MIDI 导入回到 v70.8 的直拍网格；台账照记） */
+const MIDI_TUP=1;
 function tupGridPlan(notes, beatTicks){
-  const by=new Map();
-  (notes||[]).forEach(n=>{ const r=n.start/beatTicks, b=Math.floor(r+1/24); if(!by.has(b)) by.set(b, []); by.get(b).push(r-b); });
+  const by=new Map(), out=new Map(), rs=[];
+  (notes||[]).forEach(n=>{ const r=n.start/beatTicks, b=Math.floor(r+1/24); if(!by.has(b)) by.set(b, []); by.get(b).push(r-b); rs.push(r); });
+  /* ① 整轨松度闸 */
+  const gd=r=>{ const f=r-Math.floor(r); return Math.min(f, Math.abs(f-1/6), Math.abs(f-1/4), Math.abs(f-1/3), Math.abs(f-1/2), Math.abs(f-2/3), Math.abs(f-3/4), Math.abs(f-5/6), 1-f); };
+  rs.sort((p, q)=>p-q);
+  let no=0, nl=0, dm=0, lr=0;
+  rs.forEach(r=>{ if(no && r-lr<=1/48) return; lr=r; no++; const d=gd(r); if(d>1/32) nl++; if(d>dm) dm=d; });
+  if(!no || nl>0.15*no) return out;
+  const exact = dm<=1/96;
   const fit=(xs, g)=>{ let s=0, mx=0; xs.forEach(x=>{ const d=Math.abs(x-Math.round(x*g)/g); s+=d; if(d>mx) mx=d; }); return {s, mx}; };
   const near=(x, p)=> Math.abs(x-p)<=0.05;
-  const out=new Map();
+  const weak=[];
   by.forEach((xs0, b)=>{
     const xs=[]; xs0.slice().sort((p, q)=>p-q).forEach(x=>{ if(!xs.length || x-xs[xs.length-1]>1/48) xs.push(x); });
     const e4=fit(xs, 4), e3=fit(xs, 3), e6=fit(xs, 6);
     const ok3 = e3.mx<=0.06 && e3.s+0.03<e4.s;
     const n6 = xs.filter(x=>near(x, 1/6) || near(x, 1/3) || near(x, 2/3) || near(x, 5/6)).length, h6 = xs.some(x=>near(x, 1/6) || near(x, 5/6));
     const ok6 = e6.mx<=0.05 && n6>=2 && h6 && e6.s+0.03<e4.s && (!ok3 || e6.s+0.03<e3.s);
-    if(ok6) out.set(b, 6); else if(ok3) out.set(b, 3);
+    if(ok6){ out.set(b, 6); if(!exact && !xs.some(x=>Math.abs(x)<=0.05 || near(x, 1/2))) weak.push(b); }   /* 拍头、半拍都没有起点的十六分三连拍同样要佐证 */
+    else if(ok3){ out.set(b, 3); if(!exact && xs.filter(x=>near(x, 1/3) || near(x, 2/3)).length<2) weak.push(b); }
   });
+  /* ② 孤立的单起点八分三连拍撤回（只看初判：撤回的拍两侧本来就没有三连拍，撤与不撤互不影响，与遍历次序无关） */
+  weak.filter(b=>!out.has(b-1) && !out.has(b+1)).forEach(b=>out.delete(b));
   return out;
 }
 /* v70.8b S2-17 (b) 含三连拍时的时值分解（quantizeToCols 的 TRIP 分支）：事件排成时间线（音 / 休止段），按「区」切开——
@@ -49013,6 +49066,10 @@ function tupDecompose(evs, beats, unit, TG, VALS, toCol, push){
     if(g===6){ [0, 24].forEach(h=>{ const a2=a+h, b2=a2+24; if(inner(a2, b2).length) zones.push({a:a2, b:b2, sl:8, dur:unit*4}); else addS(a2, b2); }); continue; }
     addS(a, a+Z);
   }
+  /* v70.8.1 审核修（compat M1）：最后一个音结束在三连区中间（其后没有音）时，时间线补一段休止到该区末尾——连音块仍是恰好 3 列；
+     其后到小节线照旧由「末小节补休止」按直拍补（同 v70.8）。不补时该区只出 1–2 列，直拍时值又补不满 1/3 拍，小节时值和≠拍号 */
+  const zt=zones.find(z=>z.sl && z.a<end && end<z.b);
+  if(zt) tl.push({a:end, b:zt.b, ms:null});
   const VZ=VALS.map(v=>[v[0], v[1], v[2], I(v[2])]);
   let bad=0, zi=0;
   tl.forEach(g=>{
@@ -49220,14 +49277,19 @@ function midiLedSum(a, b){
     if(!y) a.at[k]={n:x.n, m:x.m}; else { y.n+=x.n; if(x.m<y.m) y.m=x.m; } });
   return a;
 }
-/* 导入提示里的台账一句（新外壳提示条短文用；旧外壳原文不加）：没有计数＝''。返回 {t 文字, m 首处小节（0 起）} */
+/* 导入提示里的台账（新外壳提示条短文用；旧外壳原文不加）：没有计数＝''。返回 {t 短文后缀, m 首处小节（0 起，跳转钮用；首处是弱起小节时 null）, tip 三类明细}
+   v70.8.1 审核修：小节称呼按谱面编号（验收 F2：meaLbl——弱起谱的首小节叫「弱起小节」、其后第一个整小节才是第 1 小节；调用时 song 已是导入后的谱，
+   首处在弱起小节时不做跳转钮，免得「已导入 N 小节」被当成小节号）；短文收到「近似 N 音 · 第 M 小节」一级（验收 F3：方案 design-2026-10g P2 提示条要短），
+   三类明细（并成和音 / 截短重叠音 / 位移超半格）放进提示条悬停（toastSay 的 o.tip） */
 function midiLedSay(led){
-  if(!led) return {t:'', m:null};
+  if(!led) return {t:'', m:null, tip:''};
   const L=[['chord', '并成和音'], ['trunc', '截短重叠音'], ['shift', '位移超半格']].filter(([k])=>led[k]>0);
-  if(!L.length) return {t:'', m:null};
-  const n=L.reduce((a, [k])=>a+led[k], 0), m=Math.min(...L.map(([k])=>((led.at||{})[k]||{m:1}).m));
-  return {t:'；近似 '+n+' 个音：'+L.map(([k, nm])=>nm+' '+led[k]).join('、')+'（首处第 '+m+' 小节）', m:m-1};
+  if(!L.length) return {t:'', m:null, tip:''};
+  const n=L.reduce((a, [k])=>a+led[k], 0), m=Math.min(...L.map(([k])=>((led.at||{})[k]||{m:1}).m)), lb=meaLbl(m-1, true);
+  return {t:' · 近似 '+n+' 音 · '+lb, m:/^第 /.test(lb)? m-1 : null, tip:L.map(([k, nm])=>nm+' '+led[k]).join('、')+'（首处'+lb+'）'};
 }
+/* 台账进新外壳提示条的选项：短文后缀之外的悬停明细 / 跳转钮 / 停留时长 */
+function midiLedOpt(ls){ return ls && ls.t? Object.assign({ms:6000, tip:ls.tip}, ls.m!=null? {jump:{m1:ls.m}} : {}) : {}; }
 /* ===== v60.25 MIDI 独立导入界面 =====
    选谱类 → 音轨映射到对应声部 → 导入。三类目标（产品负责人指定：旋律/吉他谱/钢琴谱）：
    · 歌谱：勾选 1–4 条音轨，各成一个旋律声部
@@ -49338,7 +49400,7 @@ function showMidiImport(smf){
         +(r.skipped? '；量化简化 '+r.skipped+' 处（和音超限/超细时值）':'')
         +(r.octShift? '；'+r.octShift+' 个音超出指板音域按八度折入':'')
         +(r.dropped? '；'+r.dropped+' 个音无法落指板已略去':'')
-        +keyChoiceToast(r.song, kc, det), Object.assign({t:'已导入 '+r.song.measures.length+' 小节'+ls.t, k:'res', act:'close', prev:d0}, ls.t? {jump:{m1:ls.m}, ms:6000} : {}));
+        +keyChoiceToast(r.song, kc, det), Object.assign({t:'已导入 '+r.song.measures.length+' 小节'+ls.t, k:'res', act:'close', prev:d0}, midiLedOpt(ls)));
     });
   };
 }
@@ -49417,7 +49479,7 @@ function pvMidiApply(smf, ti){
   const names = row==='tab'? song.tabVoices : song.voxVoices;
   pyqImportDone('voice');
   const ls = flowNx()? midiLedSay(q.led) : {t:'', m:null};   /* v70.8b S2-17 (a) 台账进新外壳提示条；旧外壳 / ?next=0 原文不动 */
-  toastSay('已导入到「'+((names&&names[vi])||'声部')+'」：'+nMea+' 小节'+extra+'（Ctrl+Z 或顶栏 ↶ 可撤销）', Object.assign({t:'已覆盖 '+nMea+' 小节'+ls.t, k:'res', act:'undo'}, ls.t? {jump:{m1:ls.m}, ms:6000} : {}));
+  toastSay('已导入到「'+((names&&names[vi])||'声部')+'」：'+nMea+' 小节'+extra+'（Ctrl+Z 或顶栏 ↶ 可撤销）', Object.assign({t:'已覆盖 '+nMea+' 小节'+ls.t, k:'res', act:'undo'}, midiLedOpt(ls)));
 }
 /* ===== MIDI 导出（P0-D）=====
    song v3 → SMF format1（TPQ=480）。轨0=meta（曲名/速度/拍号/调号）；
@@ -53537,6 +53599,7 @@ function toast(msg, ms){   /* v68.3：可选 ms＝显示时长（缺省 2200；�
   if(TOAST_SFX){ if(Date.now()<TOAST_SFX.until) msg=String(msg)+TOAST_SFX.s; TOAST_SFX=null; }
   const t=document.getElementById('toast');
   if(t.hasAttribute('data-k')) t.removeAttribute('data-k');   /* v68.7 S1：上一条 toastSay 的种类不带到这一条（旧外壳从不写 data-k，DOM 不变） */
+  if(t.hasAttribute('title')) t.removeAttribute('title');     /* v70.8.1：上一条 toastSay 的悬停明细（o.tip）同样不带过来（旧外壳从不写 title，DOM 不变） */
   t.textContent=msg; t.style.opacity=1;
   /* v69.6（复核 F7）观看页 / 谱架：提示条抬到底部播放条（谱架条）上方——此前手机首屏提示（bottom 34）盖住 ▶ 播放与音轨钮；编辑器不写内联样式 */
   { const bc=document.body.classList;
@@ -53714,7 +53777,7 @@ document.getElementById('b-feat').onclick = ()=>{
       ${fx(svgi('loop',15),'完整反复体系','𝄆𝄇、第一/二段（开口括线）、D.C./D.S./𝄋/Fine/⊕ Coda、段落终止线——谱面标准绘制，播放全识别。')}
       ${fx(svgi('play',15),'练习级播放','物理建模音色（吉他双弦失谐＋琴体共鸣）、小节格选段循环、暂停/从头、力度记号实时生效、混音摆位。')}
       ${fx(svgi('save',15),'创作者工具','本机实时保存、我的曲谱、SHA-256 版权时间戳存证与谱友圈发布管理。')}
-    <li><span class="v">v70.8.1</span><div><b>和弦级数跟着转调走 · 和弦写法按标准发声 · 导入 MusicXML / MIDI 更全</b><br>① <b>转调后的级数</b>：中途转调（包括只标「转1=X」、不换调号的写法）之后，和弦级数、和弦框宽度、级数构建器、调内功能条和级数直写都按新调算——比如转到 1=G 后，G 和弦显示为 1，不再是 5；旧外壳的构建器在转调小节也一样。<br>② <b>降号调的借用和弦</b>：♭D、♭G、♭A 等调里的借用和弦按惯例显示 ♭2、♭3、♭5、♭6，减和弦显示 ♯n（♭D 调的 A 显示 ♭6，不再是 ♯5）。换调时遇到要重升、重降才拼得出的和弦，写法会变：♭D 调的 A 换回 C 调写成 A♭（以前写 G♯）；现在来回换调多少次，级数都不变，换回原调和弦名也不走样。<br>③ <b>和弦写法按标准和弦发声</b>：A-、A-7、Am7-5、CΔ7、C°7 这类写法，现在按标准的小三、小七、半减七、大七、减七和弦发声、出指法、导出，谱上照原样印你写的名字。<b>C2、D2 这类写法改按挂二和弦（sus2，不含三音）发声、出指法、导出</b>，新写的 C2 存成 Csus2。级数直写多认 6-、6-7、4Δ、7°7、♯4°7、5+、6m7-5（存成 Am、Am7、Fmaj7 等）；C7+9、C7-9 存成 C7♯9、C7♭9；Cdim(maj7) 不再被改成 Cdim7。<br>④ <b>导入 MusicXML</b>：D-7、Bø7、C+ 这类和弦不再发错音；无和弦记号（N.C.）不再变成「CN.C.」；长音中间换的和弦不再丢，导出时也写出来；持续几个小节的变拍不再退回 4/4；读不了的和弦记进导入报告。<br>⑤ <b>导入 MIDI</b>：三连音按三连记（八分、四分、十六分三连），不再错位成十六分音符，没有三连的谱结果不变；新外壳导入后，提示条点名被近似处理的音（并成和音的、截短的重叠音、位置挪了超过半格的），点「第 N 小节」跳到第一处。<br>⑥ <b>同一张谱表上的第二声部</b>：上面那个声部换谱号时，第二声部的谱号落在正确的拍上（用旧外壳、旧版本打开或拆成独立一行时不再错位），编辑时可能把第二声部里看不见的休止切成两段；上面那个声部改名时，第二声部的默认名「原名·2」跟着改，自己改过的名字不动。<br>⑦ <b>其他</b>：被拆散的双音震音不再和下一对错配；还没发布的谱，分享卡上的二维码直接指向 www.puyouquan.com。<br>⑧ <b>老谱会变的地方</b>：转调段里的和弦级数、降号调里借用和弦的级数写法、C2 / D2 与 A-、CΔ7、C°7 这类写法的播放和导出、拆散过的双音震音的播放；谱上印的和弦名和存的数据都不变。</div></li>
+    <li><span class="v">v70.8.1</span><div><b>和弦级数跟着转调走 · 和弦写法按标准发声 · 导入 MusicXML / MIDI 更全</b><br>① <b>转调后的级数</b>：中途转调（包括只标「转1=X」、不换调号的写法）之后，和弦级数、和弦框宽度、级数构建器、调内功能条和级数直写都按新调算——比如转到 1=G 后，G 和弦显示为 1，不再是 5；旧外壳的构建器在转调小节也一样。<br>② <b>降号调的借用和弦</b>：♭D、♭G、♭A 等调里，要重升、重降才拼得出的借用和弦按惯例显示 ♭2、♭3、♭5、♭6，减和弦显示 ♯n（♭D 调的 A 显示 ♭6，不再是 ♯5）。换调时这类和弦的写法会变：♭D 调的 A 换回 C 调写成 A♭（以前写 G♯）；按惯例拼写的借用和弦来回换调多少次，级数都不变，换回原调和弦名也不走样。按升号拼的 ♯1、♯4、♯5 大三、属七、小三和弦（如 C 调的 F♯7、C♯m）经 ♭D、♭G 等调换回来会改写成降号写法（G♭7、D♭m），音高不变；♭A 调里写 E、B 仍按字母显示 ♯5、♯2。级数里的重升、重降印成 ×、♭♭（以前印成字母 x、bb）。<br>③ <b>和弦写法按标准和弦发声</b>：A-、A-7、Am7-5、CΔ7、C°7 这类写法，现在按标准的小三、小七、半减七、大七、减七和弦发声、出指法、导出，谱上照原样印你写的名字。<b>C2、D2 这类写法改按挂二和弦（sus2，不含三音）发声、出指法、导出</b>，新写的 C2 存成 Csus2。级数直写多认 6-、6-7、4Δ、7°7、♯4°7、5+、6m7-5（存成 Am、Am7、Fmaj7 等）；C7+9、C7-9 存成 C7♯9、C7♭9；Cdim(maj7) 不再被改成 Cdim7。<br>④ <b>导入 MusicXML</b>：D-7、Bø7、C+ 这类和弦不再发错音；无和弦记号（N.C.）不再变成「CN.C.」；长音中间换的和弦不再丢，导出时也写出来；持续几个小节的变拍不再退回 4/4；读不了的和弦记进导入报告。<br>⑤ <b>导入 MIDI</b>：三连音按三连记（八分、四分、十六分三连），不再错位成十六分音符；均分节奏的谱结果不变，时值抖动大的演奏录音不认三连（照旧按十六分记），时值准的摇摆律动（长短 2:1）按三连记；最后一个音停在三连音中间时补齐休止。新外壳导入后，提示条报出被近似处理的音有几个，点「第 N 小节」跳到第一处，悬停看明细（并成和音的、截短的重叠音、位置挪了超过半格的）。<br>⑥ <b>同一张谱表上的第二声部</b>：上面那个声部换谱号时，第二声部的谱号落在正确的拍上（用旧外壳、旧版本打开或拆成独立一行时不再错位），编辑时可能把第二声部里看不见的休止切成两段；上面那个声部改名时，第二声部的默认名「原名·2」跟着改，自己改过的名字不动。<br>⑦ <b>其他</b>：被拆散的双音震音不再和下一对错配；还没发布的谱，分享卡上的二维码直接指向 www.puyouquan.com。<br>⑧ <b>老谱会变的地方</b>：转调段里的和弦级数、降号调里借用和弦的级数写法、级数里的重升重降印法、C2 / D2 与 A-、CΔ7、C°7 这类写法的播放和导出、拆散过的双音震音的播放、长音中间标了和弦的小节（按和弦名留宽，和弦框不再相叠）、尤克里里 Asus2（A2）的指法图（补上 B 音）；谱上印的和弦名和存的数据都不变。</div></li>
     <li><span class="v">v70.8</span><div><b>提示性升降号 · 一个音挂两个力度或演奏法 · 房子编号与反复次数 · 简谱补还原号 · 曲库官方谱刷新</b><br>① <b>提示性升降号</b>：新外壳新建的谱默认打开「自动提示」——上一小节同一个音升过或降过、这一小节回到原样时，在这一小节第一次出现的地方印一个提醒用的记号（简谱上一律是 ♮）；「更多 ▾」里可以关掉，也可以选中一个音用「提示记号」强制印出或印成带括号的样子。同一张五线谱上叠放的两个声部，另一个声部先升过的音，本声部后面再出现时印成带括号的 (♯)。导入 MusicXML 时，源谱里印出来的提示性升降号、调内音上的还原号都会保留；导出时连同自动印出的提示一起写成提示记号，别的软件打开也看得到。以前存的谱不会自动打开「自动提示」（叠放两个声部的括号提示照样生效）。<br>② <b>一个音挂两个力度或表情</b>：比如 f 紧跟一个渐弱发夹、p 加 dolce，现在都挂在同一个音上，画、播放、导出都是力度在前；以前导入时第二个记号会挪到下一个音或变成文字标注，现在原样读进来。dolce、espress. 这类表情文字后面一拍紧跟着力度、排不下时，改印在谱表上方。用旧版本打开这样的谱，渐强渐弱发夹会保留，第二个记号暂不显示。同一张谱表上两个声部同一时段的力度不同时，声部 1 的放在谱表上方。<br>③ <b>组合演奏法</b>：跳音 / 保持音可以和重音 / 顿音叠在一个音上，保持音加跳音（半断奏）也行，按出版惯例叠放，常用的五种组合用标准字形；新外壳里点另一组的按钮就是叠加，旧外壳照旧替换。重音、顿音写在符头下方时改用朝下的字形。<br>④ <b>房子与反复</b>：新外壳的小节菜单可以写「1, 2.」这样的房子编号、没有房子的反复次数（谱上印「×3」）和自定义的 D.C. / D.S. 文字；播放按遍数走，《圣母颂》的反复段现在唱满三遍。房子括线到反复线处都画下钩收口——<b>带房子和反复线的老谱，括线末端会多一个下钩</b>。<br>⑤ <b>简谱补还原号与新字形</b>：简谱同一小节里前面升过（降过）的音再出现而没写记号时，补印 ♮，按简谱的读法不再读错——<b>老谱切成简谱看时会多出这些 ♮</b>，数据不变。简谱跳音改成楔形、顿音改成竖楔，不再和高音点混淆；歌词段号「1.」右对齐，同谱表第二声部的那一行不再重复印段号。<br>⑥ <b>力度字形</b>：pp、mf、ff、sfz、fp 等常用组合力度改成整体字形，带括号的 (pp)、(f) 用标准括号字形，和旁边的力度同一种字体——<b>带这些力度的谱面观感会变</b>。页头速度里的 ♩ 也改用乐谱字体画。<br>⑦ <b>六线谱与联排</b>：联排五线谱补画连音数字与延长号；同弦同品的连音线在联排五线谱、MusicXML 与 MIDI 里也算连上；第 2 轨六线谱行首补上拍号；示例「指弹技法示例」第 2、3 小节的推弦、击弦品位修正。<br>⑧ <b>示例与曲库</b>：《两只老虎（双声部）》第二行歌词改成法文原词（Frère Jacques），词与音对齐。<b>曲库官方谱按新的导入规则刷新</b>：《圣母颂》《夏威夷骊歌》《阿特拉斯》《城市》《侏儒》《铁匠》《去会情人》《土拨鼠》《天鹅之歌》补回源谱里的提示性升降号、还原号、第二个力度记号与组合演奏法，《圣母颂》反复唱三遍；你自己存的谱不受影响。<br>⑨ <b>其他</b>：小节中间换谱号时，和弦里的升降号不再压到小谱号上；谱面文字字体补上拼音声调字母（ǎ ě ǐ ǒ ǔ、ǖ ǘ ǚ ǜ）和 · ° © « » ¡ ¿；简谱里手写的还原号导出 MusicXML 时写成还原号（谱面不变）。旧布局与 ?next=0 的菜单不变。<br>⑩ <b>老谱谱面会变的地方</b>（数据都不变）：叠放两个声部的括号提示 (♯)、两个声部同一时段力度不同时声部 1 的力度移到谱表上方、符头下方的重音 / 顿音改朝下字形、组合力度与带括号力度的字形、页头速度的 ♩、带房子和反复线的括线下钩、第 2 轨起六线谱的行首拍号；切成简谱看时补印的 ♮、跳音 / 顿音字形与段号右对齐。</div></li>
     <li><span class="v">v70.7</span><div><b>标准乐谱字体 · 谱面文字字体内嵌 · 各设备排出同一版面</b><br>① <b>力度、连音数字、指法改用标准乐谱字体</b>：p、mf、sfz、fp 等力度记号，三连音等连音数字（含「3:2」写法），五线谱上的指法数字 0–5，改用与音符同一套标准乐谱字体（Bravura）画，同一行的力度记号高度一致，发夹和渐强虚线照旧收在力度前面；cresc.、dolce、rit. 等文字和 p i m a 指法照旧是文字。记号面板里的力度格与谱面同一字形。<b>所有带力度记号的谱面外观都会变</b>（新字形比原来的略大）。<br>② <b>谱面文字字体内嵌</b>：谱面上的西文、数字、简谱数字、标题与速度文字改用编辑器自带的字体，电脑、手机、打印和导出的 PNG / 分享卡排出同样的字宽与断行；导出图片里的标题、歌词宽度与屏幕一致。Mac / Windows 上谱面西文与数字的观感会变；中文歌词仍用系统字体。编辑器界面文字不变。<br>③ <b>版宽稍变时少拆单小节行</b>：两小节刚好略超一行宽时允许稍微压紧，不再拆出单小节行（如《圣母颂》窄屏下 16 行回到 14 行）；预览缩图、打印与编辑器按同一版宽排，断行和页数一致。<b>部分老谱页数会增减一页</b>；页高与行高的比例造成的整页跳变留到竖向排版版本处理。<br>④ <b>新导入的谱固定纸宽</b>：新导入的 MusicXML、MIDI 与新建谱一样固定纸宽，在任何屏宽、新旧布局下排出同一版面；旧布局下打开这类谱会像新建谱一样自动收起左栏一次。以前存的谱不变。<br>⑤ <b>对照谱避让</b>：五线谱带简谱对照时，谱表下方的 Ped. 与 8vb 不再压到简谱数字。<br>⑥ <b>歌词连字符不再省略</b>：同一个词的音节之间一定画连字符，窄屏挤压或在行末放不下时画最短的一截；简谱上的西文歌词按实际字宽留出连字符的位置。<br>⑦ <b>后台</b>：管理后台只在主站开放，加来源校验与操作限流；审核预览改用 5 分钟有效的一次性链接；网页上不能再任免管理员；后台每一次写操作都记审计；统计口径修正（剔除注销、官方与系统账号，订单只算实付）；异地备份支持加密，发版前自动留数据库快照、可一键回滚页面与服务。</div></li>
     <li><span class="v">v70.6</span><div><b>同一谱表的两个声部叠在一张五线谱上 · 键盘写第二声部</b><br>① <b>两个声部同谱表刻版</b>：新外壳里，同一谱表上的第二声部（导入的，或自己新建的）不再单独占一行，和原声部叠在同一张五线谱上，按出版惯例刻：两个声部都有音的小节，声部 1 符干朝上、声部 2 朝下；休止按整线距上下错开，偏到谱表外的全休止 / 二分休止加短加线，两个声部同时值同起拍的休止只印一个；二度与声部交叉时符头左右错开，同音同形共用一个符头；声部 2 线上音的附点落在下方的间；临时记号按整张谱表算（声部 1 升了 F，同小节声部 2 的 F 印还原号）；连音线、连音数字、延长号按声部放上下；两个声部同一拍的力度不同时声部 1 的放到谱表上方；第二声部歌词和原声部不同时印在原声部各段之后；声部名合并成「女高 / 女低」这样一个；钢琴两手各带第二声部时花括号只括两张谱表。第二声部空着的拍子不画；某个声部整小节空着时，另一声部照单声部写法。观看页、谱架、手机、打印与导出 PDF 一样叠放。<br>② <b>键盘写第二声部</b>：本轨 ⋯ 菜单或命令面板里「新建第二声部」（五线谱旋律行），在同一谱表上建一个空的声部 2，弱起和不完整小节也和原声部等长；属性页的「声部 1 / 声部 2」或 Ctrl+Alt+1 / Ctrl+Alt+2 在两个声部间切换，光标按拍位对齐；在声部 2 的空处写音或改时值，这一格就成了普通的音；改长时值会吃掉后面的空拍、不超拍，键入「0」写一个看得见的休止——两种布局编辑时都这样（旧外壳里第二声部单独一行，空拍照普通休止显示，同样会被改长的时值吃掉）；「拆成独立一行」把第二声部变回单独的一行。音轨列表里第二声部挂在原声部下面。以前的快捷键一个没改，快捷键表只多一行「声部 1 / 2」。<br>③ <b>导入与编辑的几处修正</b>：MuseScore 钢琴谱里左手越到上谱表的音（声部号 5 以上）按左手读，不再多出一个「右手·2」；单件乐器带第二声部时也能「配伴奏」（悬浮条与导入卡片）；删掉原声部或拆成独立一行后，原来的空拍变成普通休止，导出时不再丢成隐形；旧版本编辑后留下的这类空拍，能认出来的残留（行上还带着第二声部标记）导出 MusicXML 写成看得见的休止。<br>④ <b>旧外壳与旧谱不变</b>：旧外壳照旧把第二声部画成单独一行、可以当普通行编辑，没有新增入口；没有第二声部的谱，谱面、播放与导出和以前完全相同。原声部开了简谱对照的那一对照旧分两行。<br>⑤ <b>还没做的</b>：另一声部是否重印提示性升降号（Gould 建议）待刻版审核定；原声部的休止被推到谱表外很远时，上下谱表间距还没为它让位；插入的新小节里第二声部是看得见的休止，不是空拍；旧版本留下、已无法分辨的空拍残留照旧导出为隐形休止。</div></li>
