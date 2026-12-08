@@ -18,6 +18,7 @@ v70.8 第 0 步建立（`docs/spec-2026-12-v708.md` §5.3 第 5 项）。放**�
 | `jp_acc_tie.json` | JT1、JT2 | J1 的开放点 | 见下 |
 | `dyn_expr_next.musicxml`（手写） | — | tv_v708mark D8（审核修 engrave F1） | 同一音「力度＋表情 / 速度文字」（f＋espressivo、mp＋dolce、mf＋rit.…），下一拍紧跟另一个力度：越过的第二个文字改画到谱表上方，后面没有力度的照接排 |
 | `dyn_expr_next_h.musicxml`（手写） | — | tv_v708mark D8b（审核修第 2 轮 F1R） | 同上，下一拍不是力度字：m1 cresc.…、m3 dim.…（文字渐变）、m2 / m5 范围渐强、m6 单音渐强（简谱行楔形起点算左缘）、m4 p＋dolce＋legato（legato 进标注：简谱行并成「dolce legato」一条）、m7 后面没有记号照接排；v70.7 页导入后这些词都进标注、0 处叠印 |
+| `fn_key.json`（手写，v70.8b 和弦引擎组 C1；不经 gen.js） | F1a | tv_v708fn F1（`v708/fn_key.js`，FN1 转调段级数，规格 §2.13） | 功能谱 C 调：m3 转 1=G（真调号）→ m5 转 1=E♭（`keyToSig:'text'`，调号仍是 G）→ m7 转 1=♭D；每小节两个二分音符各挂一个和弦，m9 四个四分音符都挂 A（♭6 的 B𝄫 退回写法，和弦框比音符宽，量 measureLayout 查表）。`expect.deg`＝逐小节谱面级数串（按本小节调），`deg708a`＝v70.8a 按谱首调的读数（修前红的样子）；`grid` / `kin` / `out` / `typed`＝新外壳构建器在 m3 / m5 / m7 的级数格音名、功能色标对应的和弦、调外行（副属 / 借用）、`#ck-in` 级数直写的结果 |
 
 ## acc_r1.json（A2，`song.accCour:1`）
 

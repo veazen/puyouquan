@@ -1,0 +1,450 @@
+{
+ "fixture": "fn_key",
+ "spec": "docs/spec-2026-12-v708.md §2.13 FN1、§2.14 FN2、§4.1 F1",
+ "cases": [
+  {
+   "id": "F1a",
+   "desc": "C 调 m1–m2 → m3 转 1=G（真调号）→ m5 转 1=E♭（keyToSig='text' 标注式：调号不换，简谱读 1=E♭）→ m7 转 1=♭D（含 ♭6 的 B𝄫 退回写法 A 与 G♭m/A）；每小节两个二分音符各挂一个和弦；m9 ♭D 段四个四分音符都挂 A（和弦框比音符宽，量 measureLayout 查表）",
+   "song": {
+    "v": 3,
+    "title": "F1a 转调段级数",
+    "singer": "",
+    "lyricist": "",
+    "composer": "",
+    "maker": "",
+    "key": "C",
+    "beats": 4,
+    "unit": 4,
+    "tempo": 90,
+    "capo": 0,
+    "customChords": {},
+    "inst": "guitar",
+    "func": true,
+    "tabVoices": [],
+    "voxVoices": [
+     "旋律1"
+    ],
+    "lyricLines": 0,
+    "measures": [
+     {
+      "tabs": [],
+      "voxes": [
+       [
+        {
+         "dur": 2,
+         "dotted": false,
+         "deg": 1,
+         "acc": "",
+         "oct": 0,
+         "lyrics": [],
+         "tie": false,
+         "chord": "C"
+        },
+        {
+         "dur": 2,
+         "dotted": false,
+         "deg": 3,
+         "acc": "",
+         "oct": 0,
+         "lyrics": [],
+         "tie": false,
+         "chord": "Am"
+        }
+       ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+     },
+     {
+      "tabs": [],
+      "voxes": [
+       [
+        {
+         "dur": 2,
+         "dotted": false,
+         "deg": 4,
+         "acc": "",
+         "oct": 0,
+         "lyrics": [],
+         "tie": false,
+         "chord": "F"
+        },
+        {
+         "dur": 2,
+         "dotted": false,
+         "deg": 5,
+         "acc": "",
+         "oct": 0,
+         "lyrics": [],
+         "tie": false,
+         "chord": "G7"
+        }
+       ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+     },
+     {
+      "tabs": [],
+      "voxes": [
+       [
+        {
+         "dur": 2,
+         "dotted": false,
+         "deg": 1,
+         "acc": "",
+         "oct": 0,
+         "lyrics": [],
+         "tie": false,
+         "chord": "G"
+        },
+        {
+         "dur": 2,
+         "dotted": false,
+         "deg": 5,
+         "acc": "",
+         "oct": 0,
+         "lyrics": [],
+         "tie": false,
+         "chord": "D7"
+        }
+       ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false,
+      "keyTo": "G"
+     },
+     {
+      "tabs": [],
+      "voxes": [
+       [
+        {
+         "dur": 2,
+         "dotted": false,
+         "deg": 6,
+         "acc": "",
+         "oct": 0,
+         "lyrics": [],
+         "tie": false,
+         "chord": "Em"
+        },
+        {
+         "dur": 2,
+         "dotted": false,
+         "deg": 4,
+         "acc": "",
+         "oct": 0,
+         "lyrics": [],
+         "tie": false,
+         "chord": "C"
+        }
+       ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+     },
+     {
+      "tabs": [],
+      "voxes": [
+       [
+        {
+         "dur": 2,
+         "dotted": false,
+         "deg": 1,
+         "acc": "",
+         "oct": 0,
+         "lyrics": [],
+         "tie": false,
+         "chord": "Eb"
+        },
+        {
+         "dur": 2,
+         "dotted": false,
+         "deg": 6,
+         "acc": "",
+         "oct": -1,
+         "lyrics": [],
+         "tie": false,
+         "chord": "Cm"
+        }
+       ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false,
+      "keyTo": "Eb",
+      "keyToSig": "text"
+     },
+     {
+      "tabs": [],
+      "voxes": [
+       [
+        {
+         "dur": 2,
+         "dotted": false,
+         "deg": 4,
+         "acc": "",
+         "oct": 0,
+         "lyrics": [],
+         "tie": false,
+         "chord": "Ab"
+        },
+        {
+         "dur": 2,
+         "dotted": false,
+         "deg": 5,
+         "acc": "",
+         "oct": 0,
+         "lyrics": [],
+         "tie": false,
+         "chord": "Bb7"
+        }
+       ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+     },
+     {
+      "tabs": [],
+      "voxes": [
+       [
+        {
+         "dur": 2,
+         "dotted": false,
+         "deg": 1,
+         "acc": "",
+         "oct": 0,
+         "lyrics": [],
+         "tie": false,
+         "chord": "Db"
+        },
+        {
+         "dur": 2,
+         "dotted": false,
+         "deg": 6,
+         "acc": "b",
+         "oct": 0,
+         "lyrics": [],
+         "tie": false,
+         "chord": "A"
+        }
+       ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false,
+      "keyTo": "Db"
+     },
+     {
+      "tabs": [],
+      "voxes": [
+       [
+        {
+         "dur": 2,
+         "dotted": false,
+         "deg": 4,
+         "acc": "",
+         "oct": 0,
+         "lyrics": [],
+         "tie": false,
+         "chord": "Gbm/A"
+        },
+        {
+         "dur": 2,
+         "dotted": false,
+         "deg": 5,
+         "acc": "",
+         "oct": 0,
+         "lyrics": [],
+         "tie": false,
+         "chord": "Ab7"
+        }
+       ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+     },
+     {
+      "tabs": [],
+      "voxes": [
+       [
+        {
+         "dur": 4,
+         "dotted": false,
+         "deg": 1,
+         "acc": "",
+         "oct": 0,
+         "lyrics": [],
+         "tie": false,
+         "chord": "A"
+        },
+        {
+         "dur": 4,
+         "dotted": false,
+         "deg": 3,
+         "acc": "b",
+         "oct": 0,
+         "lyrics": [],
+         "tie": false,
+         "chord": "A"
+        },
+        {
+         "dur": 4,
+         "dotted": false,
+         "deg": 5,
+         "acc": "b",
+         "oct": 0,
+         "lyrics": [],
+         "tie": false,
+         "chord": "A"
+        },
+        {
+         "dur": 4,
+         "dotted": false,
+         "deg": 1,
+         "acc": "",
+         "oct": 0,
+         "lyrics": [],
+         "tie": false,
+         "chord": "A"
+        }
+       ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false,
+      "finalBar": true
+     }
+    ]
+   },
+   "expect": {
+    "keys": [
+     "C",
+     "C",
+     "G",
+     "G",
+     "Eb",
+     "Eb",
+     "Db",
+     "Db",
+     "Db"
+    ],
+    "sig": [
+     "C",
+     "C",
+     "G",
+     "G",
+     "G",
+     "G",
+     "Db",
+     "Db",
+     "Db"
+    ],
+    "deg": [
+     [
+      "1",
+      "6m"
+     ],
+     [
+      "4",
+      "57"
+     ],
+     [
+      "1",
+      "57"
+     ],
+     [
+      "6m",
+      "4"
+     ],
+     [
+      "1",
+      "6m"
+     ],
+     [
+      "4",
+      "57"
+     ],
+     [
+      "1",
+      "b6"
+     ],
+     [
+      "4m/b6",
+      "57"
+     ],
+     [
+      "b6",
+      "b6",
+      "b6",
+      "b6"
+     ]
+    ],
+    "deg708a": [
+     [
+      "1",
+      "6m"
+     ],
+     [
+      "4",
+      "57"
+     ],
+     [
+      "5",
+      "27"
+     ],
+     [
+      "3m",
+      "1"
+     ],
+     [
+      "b3",
+      "1m"
+     ],
+     [
+      "b6",
+      "b77"
+     ],
+     [
+      "b2",
+      "6"
+     ],
+     [
+      "b5m/6",
+      "b67"
+     ],
+     [
+      "6",
+      "6",
+      "6",
+      "6"
+     ]
+    ],
+    "grid": {
+     "2": "G A B C D E F#",
+     "4": "Eb F G Ab Bb C D",
+     "6": "Db Eb F Gb Ab Bb C"
+    },
+    "kin": {
+     "2": "G Am Bm C D Em F#dim",
+     "6": "Db Ebm Fm Gb Ab Bbm Cdim"
+    },
+    "out": {
+     "2": "A7 B7 E7 G7 F Eb Bb Cm",
+     "6": "Eb7 F7 Bb7 Db7 Cb A Fb Gbm"
+    },
+    "typed": {
+     "2": [
+      "57",
+      "D7"
+     ],
+     "4": [
+      "4",
+      "Ab"
+     ],
+     "6": [
+      "b6",
+      "A"
+     ]
+    }
+   }
+  }
+ ]
+}
