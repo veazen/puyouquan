@@ -1,6 +1,7 @@
 # 平台管理中心期 1a 实现契约（新后台外壳 ＋ 内容）
 
 > 状态：**契约定稿**（契约人，2026-12-08）。服务端组 **S** 与前端组 **F** 按本文并行开发、互不等待；实现与本文不一致的，在各自返回里写明「差异 ＋ 原因」，由集成人裁定后回写本文。
+> **集成裁定已回写**（集成人，2026-12-08，`wip/adm1a-int`）：S 的 7 处差异与 F 的 6 处扩展全部接受，正文相应各节已改（改处标「集成裁定」），汇总见 §9。
 > 依据：`docs/plan-2026-12-admin.md`（下称「方案」）§0、§2.2–2.4、§3、§4.2、§4.3.1、§4.5、§5（期 1a 仍用期 0 的 `adminGate` ＋ `requireAdmin`，权限点只标注）、§6.1–6.2、§6.5 标「1a」各行、§7.2、§7.8、§8、§10 D4；负责人 2026-12-02「D1–D12 按建议」、2026-12-08「另派一组代理和主线同时做后台期 1a」；`PROJECT.md` 第 7 行与 v70.7「平台组（后台期 0）」集成记录、`docs/runbook-admin-p0.md`。
 > 基点：tag `adm1a-base`＝`eef0801`（线上 v70.8 ＋ 文档）。文中「`文件` 函数名」以基点代码为准（行号会漂，按函数名 grep）。
 > 与主线并行：主线 v70.8b（和弦引擎）同时在改 `muse-tab/index.html` 的和弦相关函数；冲突面见 §7.3。
@@ -138,10 +139,10 @@ db.exec(`UPDATE scores SET sub_at = updated_at WHERE sub_at IS NULL
 - **生效谱种**：`kind_ovr` 有合法值 → 用覆盖；否则 `KIND.pubKindOf(d)` 的 `pz` / `sub`，`d`＝`JSON.parse(scores.data)`（解析失败按 `{}`，与 `pubShapeData` 的兜底同口径 → 简谱 › 歌曲）。**读草稿 `data` 不读 `pub_data`**：后台审的是作者当前稿；已上架且没有未发布修改的谱 `data`＝`pub_data`，与谱库卡片同值（测试钉住）；有未发布修改的按草稿算（就是待提交的那一版）。
 - **来源**：id 以 `lib-` 开头 → `lib`；否则 `d.src.via` 是 `mxl` / `midi` / `gp` / `arr` 之一（与编辑器 `srcNorm` 的 `SRC_VIA` 同一张表）→ 取它；其余 → `native`（谱友圈里新建，或来源不明的老谱）。软件名 `sw` 不进列，`/diff` 现场给。
 - **写入时机**：
-  1. `PUT /api/scores/:id`：`scoreDataDanger` 通过后现场算，与 `scoreUpsert` 放进同一个 `tx()`；行上有 `kind_ovr` 时只更新 `src_kind`。
+  1. `PUT /api/scores/:id`：`scoreDataDanger` 通过后现场算，与写谱放进同一个 `tx()`；行上有 `kind_ovr` 时谱种仍取覆盖值、只更新 `src_kind`。（集成裁定：实现为新增的 `scoreUpsertK` 一条 upsert 连同三列一起写，整行只重写一次；旧 `scoreUpsert` 不动。）
   2. 其他改 `data` 的路径不现场算，把三列置 NULL（作废）交给回填：`seedLibrary` 的刷新分支、`admin.js seed-fix --apply`。新插入的行（`seedLibrary` / `seedPublished` 补种）三列本来就是 NULL。
   3. 回填任务（§2.3）。
-- **规则版本**：`KIND_VER`＝`api/kindname.js` 文件内容 sha256 前 12 位，启动时算；`admin_settings` 里 `k='kind_ver'` 与它不同（含没有这一行）＝规则变了 → 回填任务第二阶段全表重算，跑完写回。主线改了 `kindname.js` 合入后第一次启动自动重算；重算期间列表显示旧值（不是 NULL），新保存的谱立即按新规则。
+- **规则版本**：`KIND_VER`＝`api/kindname.js` 文件内容 sha256 前 12 位，启动时算；`admin_settings` 里 `k='kind_ver'` 与它不同（含没有这一行）＝规则变了 → 回填任务第二阶段全表重算，跑完写回。主线改了 `kindname.js` 合入后第一次启动自动重算；重算期间列表显示旧值（不是 NULL），新保存的谱立即按新规则。（集成裁定：首次上线时整表都还没算过（没有任何 `kind_pz` 非空的行），第一阶段算完即是新规则，直接记版本，不再跑第二阶段全表重算——结果相同。）
 - `api/kindname.js` 本期**不改**（`@pq-kindname` 段与编辑器逐字节同一份），只消费 `pubKindOf`、`pzHas`、`PZ`。
 
 ### 2.3 回填任务（API 进程内；不进启动迁移、不用 CLI 抢写锁）
@@ -149,7 +150,7 @@ db.exec(`UPDATE scores SET sub_at = updated_at WHERE sub_at IS NULL
 - 函数 `kindBackfill()`（`api/server.js`）：`server.listen` 回调后 `KIND_BACKFILL_DELAY_MS`（缺省 3000，测试可设 0）起跑；之后每 10 分钟检查一次（`setInterval(…).unref()`）；同一时刻只跑一份。
 - 第一阶段：`SELECT id, data, kind_ovr FROM scores WHERE kind_pz IS NULL LIMIT 200`（走 `idx_scores_kind`）。
 - 第二阶段（只在 `kind_ver` 不同时）：`WHERE rowid > ? ORDER BY rowid LIMIT 200` 全表一遍，跑完写 `admin_settings('kind_ver', KIND_VER, 'sys0000', now)`。
-- **每批至多 200 首且至多 50ms**（先到为准）；SELECT 与 UPDATE 都在同一个 `tx()` 里；批间 `setImmediate` 让出。探针：200 首（平均 28.8KB）解析＋推断中位 137ms、最大 274ms，所以 50ms 时间片是必要的；2 万首约 14 秒 CPU、约 300 片。
+- **每批至多 200 首且至多 50ms**（先到为准）；SELECT 与 UPDATE 都在同一个 `tx()` 里；批间 `setImmediate` 让出。探针：200 首（平均 28.8KB）解析＋推断中位 137ms、最大 274ms，所以 50ms 时间片是必要的；2 万首约 14 秒 CPU、约 300 片。（集成裁定：50ms 时间片**含提交**——按滑动估计的每行处理与每行提交耗时预判收批；回填期间关掉自动检查点、每批之后单独一步做被动检查点，不叠在某一批的提交上。不这样 2 万首回填期间 `/api/health` 会冲到 128–173ms。）
 - 坏谱也写兜底值（简谱 › 歌曲 / `native`），不会留在 NULL 里反复重试。
 - 进度 `kind_pending`＝`COUNT(*) … WHERE kind_pz IS NULL`（走索引），列表与 meta 接口带出；前端显示「谱种推断中：还有 N 首」。
 
@@ -309,7 +310,7 @@ T1 / T1′ 是作者下架接口按原状态走的两个分支，T7 / T7x / T7y 
 | `src` | `mxl` · `midi` · `gp` · `arr` · `lib` · `native` | — | 非法 → 400 |
 | `official` | `1` · `0` | — | 1＝官方账号（`phone='00000000000'`）名下（含全部 `lib-*`），0＝用户谱；按 `user_id` 判（`official=1` 走 `idx_scores_user`，`0` 在行上判） |
 | `owner` | 用户 id（`^[A-Za-z0-9_-]{1,64}$`） | — | 作者精确匹配 |
-| `q` | ≤40 字 | — | 标题 / 上架标题 / 演唱 / 作者昵称包含（LIKE，转义 `%` `_` `\`）。全表扫轻字段，2 万首约 60–90ms，**不在 <50ms 验收内** |
+| `q` | ≤40 字 | — | 草稿标题 / 演唱 / 作者昵称包含（LIKE，转义 `%` `_` `\`）。全表扫轻字段，2 万首约 60–90ms，**不在 <50ms 验收内**。（集成裁定：**不搜上架标题** `pub_title`——它排在 `pub_data` 等大字段之后，逐行要穿溢出页，2 万首 483ms 对 77ms；两者只在作者上架后改了标题、更新审核还没通过时不同，列表两个标题都显示。前端占位「标题 / 演唱 / 作者」与此一致，桩已同步。） |
 | `sort` | `pub_at` · `updated` | `status=published` 时 `pub_at`，其余 `updated` | 只对 `published` 生效 |
 | `cursor` / `limit` | §3.0 | | |
 
@@ -364,7 +365,7 @@ T1 / T1′ 是作者下架接口按原状态走的两个分支，T7 / T7x / T7y 
 
 | 字段 | 说明 |
 |---|---|
-| `type` | `revision`（更新审核）· `resubmit`（平台下架后重提：`takedown_by='platform'`，或 `admin_logs` 里该 id 有 `content:purge`）· `new` |
+| `type` | `revision`（更新审核）· `resubmit`（平台下架后重提：`takedown_by='platform'`，或该 id 最近一次「`content:purge` / `approve`」审计是 `content:purge`——集成裁定：清除后重新上传、审核通过后再发布的不再算重提）· `new` |
 | `wait` | `now - sub_at`（秒） |
 | `resubmit` | `{note, at, purged}` \| null：原下架原因与时间（`takedown_note` / `takedown_at`；回收清除后重新上传的取清除审计的 detail，`purged=1`） |
 
@@ -417,6 +418,7 @@ T1 / T1′ 是作者下架接口按原状态走的两个分支，T7 / T7x / T7y 
 - `title` / `singer`：`cur` 取草稿列、`pub` 取 `pub_title` / `pub_singer`；其余取各自谱面 JSON。`kind` 是推断值（不含覆盖）、`typeLabel` 来自 `KIND.pubKindOf`；`measures`＝`meaCountOf`（与谱库卡片同口径）；`rows`＝`voxVoices.length + tabVoices.length`；`notes`＝旋律列 `deg>0` 记 1 ＋ `adds` 个数，六线谱列 `notes` 非空项数。
 - `danger`＝`scoreDataDanger(data,'','data',0)` 的结果（`''`＝干净）；`src`＝`d.src` 经 `srcNorm` 同规则规整，没有为 null。
 - `pub` 只在已上架（含更新审核中）时给，否则 null；`changed` 列出 `cur` 与 `pub` 不同的键。
+- （集成裁定）`type`＝与队列项同一口径的 `new` / `revision` / `resubmit`；**不在队列里的谱为 null**。`resubmit` 只在 `type='resubmit'` 时给（`{note, at, purged}`），否则 null——前端据此显示「重提 · 原下架原因」，平台下架但还没重提的谱不该带这个标。桩已同步。
 
 ### 3.6 GET `/api/admin/scores/:id/history`
 
@@ -446,7 +448,7 @@ T1 / T1′ 是作者下架接口按原状态走的两个分支，T7 / T7x / T7y 
 | `approve` | 待审新发布 或 更新审核中 | 同期 0；新发布另清 `takedown_*`（T8） | 同期 0 | `approve` / `rev-approve` |
 | `reject`（note 必填） | 同上 | 同期 0；`takedown_*` 不动 | 同期 0 | `reject` / `rev-reject` |
 | `unpublish`（note 可空；旧页「下架」） | `status ∈ {published, pending, rejected}` 且不在回收站 | 同期 0 ＋ `takedown_by='platform'`、`takedown_note=note`、`takedown_at=now`（锁不动） | 同期 0 | `unpublish`（旧名） |
-| `return`（note 必填 1–200；`takedown` 可选） | 待审新发布 / 更新审核中 / 已上架 | 新发布 → `status='rejected'`、`review_note=note`；更新审核 → `rev_status='rejected'`、`rev_note=note`；已上架 → 不改状态，`takedown:true` 时按 §3.9 平台下架 | 下 | `content:return` |
+| `return`（note 必填 1–200；`takedown` 可选） | 待审新发布 / 更新审核中 / 已上架 | 新发布 → `status='rejected'`、`review_note=note`；更新审核 → `rev_status='rejected'`、`rev_note=note`；已上架 → 不改状态，`takedown:true` 时按 §3.9 平台下架（集成裁定：服务端对**更新审核中**的谱带 `takedown:true` 同样平台下架；新后台界面只对无更新审核的已上架谱给「同时下架」勾选） | 下 | `content:return` |
 
 - 期 0 的四种响应形状不变：`{ok, status}` 或 `{ok, status:'published', revision:'applied'|'rejected'}`；`return` 同形状。
 - `src:'preview'`（预览内操作条发起时前端带上）→ 审计 detail 末尾加「 · 预览内」，不影响其他行为。
@@ -489,7 +491,7 @@ T1 / T1′ 是作者下架接口按原状态走的两个分支，T7 / T7x / T7y 
 - 体：`{ids:[…], act:'reject'|'takedown', note}`。
 - 校验顺序：`ids` 是 1–50 个、不重复、每个匹配 `^[A-Za-z0-9_-]{1,40}$` 的字符串（超过 50 → 400 `too_many`，其他 → 400）；`act` 合法；`note` 去空白后 1–200 字；写额度按 `ids.length` 扣（不够 → 429）；然后**按 ids 顺序逐条**：存在（否则 409 `bulk_item`「不存在」）→ 不是本人（否则 403 `self_op`，附 `index` / `id`）→ 状态前置（`reject`：待审或更新审核中；`takedown`：§3.9 前置；否则 409 `bulk_item`「当前是「已上架」，不能驳回」之类）→ 执行（与单条完全同一段代码）＋ 站内信 ＋ 审计（detail 末尾加「 · 批量 {n} 首」，各行共享本次 `req_id`）。
 - 任一条失败即抛错，分发器的 `tx()` 整体回滚：状态、站内信、审计行一行都不留（被拒审计除外，它单独写）。
-- 响应：`{ok:true, act, n, req_id, items:[{id, status, revision?}]}`。
+- 响应：`{ok:true, act, n, req_id, items:[{id, status, revision?}]}`。（集成裁定：每项与单条接口同形状——更新审核中的谱被驳回时另带 `revision:'rejected'`（§3.8 的字符串口径），其余只有 `{id, status}`；前端只用 `n`。桩已同步。）
 
 ### 3.14 POST `/api/admin/review-ticket`（改）
 
@@ -587,6 +589,7 @@ T1 / T1′ 是作者下架接口按原状态走的两个分支，T7 / T7x / T7y 
 | `maskCode(code)` | `PYQ-ABCD-••••-WXYZ` |
 | `csv(rows)` | BOM ＋ CRLF；单元格以 `=` `+` `-` `@` 或制表 / 回车开头时前置 `'`；含逗号、引号、换行的加双引号转义 |
 | `download(name, text, mime)` | Blob ＋ `<a download>` |
+| （集成裁定，F 扩展）`copy(text)` · `confirm(title, body, opt)` · `qstr(obj)` · `refreshMeta()` · `pvState()` | 剪贴板、二次确认弹窗（`dlg` 的简写，确定＝true）、查询串拼装、写操作后刷新 meta 计数、只读的预览状态（`m-content.js` 挂上，不暴露 nonce）；`dlg` 另有 `onOk(值)`（在点「确定」的同一个手势里同步调用，开预览窗口用，免被弹窗拦截；返回 false＝不关） |
 | `dlg({title, body, fields, ok, danger})` | 返回 Promise（值对象或 null）。字段类型 text / textarea / select / checkbox / 模板芯片；必填与字数校验在框内提示；Esc 与遮罩关闭；`role="dialog"` `aria-modal`、焦点圈在框内。**全站不调 `prompt` / `confirm` / `alert`** |
 | `toast(msg, kind)` | 顶部提示条（`role="status"`） |
 | `route(pattern, render)` · `go(hash)` · `qs()` | hash 路由（§4.3） |
@@ -641,7 +644,7 @@ T1 / T1′ 是作者下架接口按原状态走的两个分支，T7 / T7x / T7y 
 
 #### 4.4.5 兑换码
 
-- 生成表单：权益（下拉：`vip`、「其他（手填）」；不默认列 `pack_kaobian`）、天数（0＝永久）、数量（1–200）→ 确认弹窗 → 结果框（码表、「复制全部」、「下载 CSV」）。
+- 生成表单：权益（下拉：`vip`、「其他（手填）」；不默认列 `pack_kaobian`）、天数（0＝永久）、数量（1–200）→ 确认弹窗 → 结果框（码表、「复制全部」、「下载 CSV」；集成裁定：CSV 文件名用 ASCII `pyq-codes-<权益>-<YYYYMMDD-HHMM>.csv`，非 ASCII 文件名在无头 Chromium 里会退化成 `download`）。
 - 列表：码（中段打码 ＋「复制」）、权益、天数、状态（已用 / 未用）、使用人昵称、时间；筛选已用 / 未用 / 权益；「加载更多」。空态「还没有兑换码」。
 
 ### 4.5 通用规则
@@ -738,7 +741,7 @@ default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; c
 执行：
 
 - `approve` → `POST /api/admin/scores/:id/review {action:'approve', src:'preview'}`（后台页自己的会话）→ 回 `done`（「已通过并上架」/「已通过更新」）；队列里去掉这一行；`PV.decided=true`。
-- `reject` → 在**后台页**弹驳回表单（模板 ＋ 必填，方案「驳回仍弹原因表单」）；提交后同上带 `action:'reject'`、`src:'preview'`；取消 → `done ok:false msg:'已取消驳回'`。
+- `reject` → 在**后台页**弹驳回表单（模板 ＋ 必填，方案「驳回仍弹原因表单」）；提交后同上带 `action:'reject'`、`src:'preview'`；取消 → `done ok:false msg:'已取消驳回'`。（集成裁定，F 扩展：预览页点「驳回」时顺手 `opener.focus()` 把后台窗口切到前台；「通过 / 下一条」15 秒没收到 `done` 时条上提示「后台页没有响应」。操作条仍不调任何接口。）
 - `next` → 取当前队列里本条之后第一条仍待审的（本页不够就用 `next` 再取）→ 重新签令牌、新 nonce、`PV.win.location.href = 新 url`（导航自己打开的窗口，跨源允许）；没有了 → `done msg:'队列已清空'`。
 - 后台页在列表里直接处理了正在预览的那一首 → 也给预览发 `done`，操作条同步。
 
@@ -904,6 +907,27 @@ S 与 F 之间没有共享文件；唯一的耦合是本契约 §3 的接口形�
 其余设计点方案已定或属实现细节，不单列拍板。
 
 ---
+
+## §9 集成裁定（集成人，2026-12-08，`wip/adm1a-int`＝`adm1a-S` ＋ `adm1a-F`）
+
+两组无共享文件，合并无冲突。真服务端模式 `tv_admin` / `tv_admin_xss` 全绿后，另用「同一份夹具、桩与真服务端逐请求比对」的探针（122 个请求：只读 46、写 76，比状态码 / 错误码 / 键集合 / 归一化取值）找出 3 处接口口径差异，按下表裁定；其余差异都是夹具本身的（真服务端模式收藏只用 3 个账号写、桩的 `/diff` 谱种取夹具标注而真服务端按谱面推断等），不是接口漂移。错误文案（`error`）只有本契约写明的几条要求逐字一致（`need_reason` `self_op` `too_many` `bulk_item` `locked` `deleted`），都一致。
+
+| # | 来源 | 差异 | 裁定 | 改了哪里 |
+|---|---|---|---|---|
+| 1 | S① | 列表 `q` 不搜 `pub_title`（483ms → 77ms） | 接受 | §3.3；桩同步 |
+| 2 | S② | 回填 50ms 时间片含提交、回填期间手动被动检查点 | 接受 | §2.3 |
+| 3 | S③ | PUT 写缓存合成一条 upsert（新增 `scoreUpsertK`） | 接受 | §2.2 |
+| 4 | S④ | 「清除后重提」看该 id 最近一次「清除 / 通过」 | 接受 | §3.3 `type` |
+| 5 | S⑤ | `return` 带 `takedown:true` 对更新审核中的谱也下架 | 接受（界面不暴露） | §3.8 |
+| 6 | S⑥ ＋ 比对 | `/diff` 的 `type` 不在队列为 null；`resubmit` 只在重提时给（桩原先恒为 `new`、平台下架未重提也给 `resubmit`） | 以服务端为准 | §3.5；桩同步 |
+| 7 | S⑦ | 首次上线整表未算时不跑第二阶段 | 接受 | §2.2 |
+| 8 | 比对 | `/bulk` 响应 `items[].revision`：服务端只在更新审核驳回时给 `'rejected'`，桩恒给 0/1 | 以服务端为准（与 §3.8 同口径；前端不读） | §3.13；桩同步 |
+| 9 | F① | `PYQA` 多 `copy` `confirm` `qstr` `refreshMeta` `pvState`，`dlg` 加 `onOk` | 接受 | §4.2 |
+| 10 | F② | 预览「驳回」时 `opener.focus()`；「通过 / 下一条」15 秒无回音提示 | 接受 | §5.3 |
+| 11 | F③ | 兑换码 CSV 文件名用 ASCII | 接受 | §4.4.5 |
+| 12 | F④⑤⑥ | `smoke.sh` 两条可选项已做；旧页按钮 360 宽略压右边距（不横滚）；补 R9（390 宽操作条换行、`#viewerbar` 在其下） | 记录 | — |
+
+另：本地 nginx 1.24 套 `deploy/pyq-api.conf` ＋ `pyq-headers.conf` ＋ `pyq-ratelimit.conf` 实测——`nginx -t` 通过；www `/admin/` 与 `/admin/*.js` 200、带强制 CSP（与 meta 版只差 `frame-ancestors`）、`Cache-Control: no-cache` 与 server 级安全头（X-Frame-Options / nosniff / HSTS）；puku `/admin/`、zhipu `/site/admin/` 都 301 到 `https://www.puyouquan.com/admin/`；`publish.sh` 1b 段的 sed 把本目录 js / css 引用都加上 `?v=`。§8 P-1 仍待负责人拍板，`publish` 的管理员直发分支未动。
 
 ## 附录 A 探针（契约人，2026-12-08，本机 4 核，热缓存，每项 7 次中位数）
 

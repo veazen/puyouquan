@@ -655,7 +655,9 @@ const T = (ok, name, d) => { total++; if (ok) pass++; console.log((ok ? '✅' : 
     await pg.click('#adx-menu');
     const menu2 = await pg.evaluate(() => ({ nav: getComputedStyle(document.getElementById('adx-nav')).display, exp: document.getElementById('adx-menu').getAttribute('aria-expanded') }));
     await chk('菜单展开');
-    await pg.click('#adx-nav a[data-nav="ops/codes"]'); await listReady(pg);
+    /* 先等 hashchange 派发到新页（h1 换成「兑换码」）再等列表：只等列表会读到旧页（队列）的行，负载高时 hashchange 还没派发就取样（集成复跑抓到的竞态） */
+    await pg.click('#adx-nav a[data-nav="ops/codes"]');
+    await until(() => pg.evaluate(() => (document.querySelector('#adx-main h1') || {}).textContent === '兑换码'), 8000); await listReady(pg);
     const menu3 = await pg.evaluate(() => ({ nav: getComputedStyle(document.getElementById('adx-nav')).display, hash: location.hash }));
     await pg.goto(ADM + '#/content/queue'); await adminReady(pg); await listReady(pg);
     await rowAct(pg, 'song_q6new002', 'reject'); await until(() => pg.evaluate(() => !!document.querySelector('.adx-dlg')), 3000);

@@ -167,7 +167,8 @@ function mkStub(o) {
       if (q.official === '1' && r.user_id !== 'official0000') return false;
       if (q.official === '0' && r.user_id === 'official0000') return false;
       if (q.owner && r.user_id !== q.owner) return false;
-      if (kw && ![r.title, r.pub_title, r.singer, nick(r.user_id)].some(s => String(s || '').toLowerCase().includes(kw))) return false;
+      /* 关键词只搜草稿标题 / 演唱 / 作者昵称（集成裁定：与真服务端同口径，不搜上架标题，契约 §3.3） */
+      if (kw && ![r.title, r.singer, nick(r.user_id)].some(s => String(s || '').toLowerCase().includes(kw))) return false;
       return true;
     });
     const key = status === 'queue' ? r => r.sub_at || 0 : status === 'recycle' ? r => r.purge_at : sortPub ? r => r.pub_at || 0 : r => r.updated_at;
@@ -209,8 +210,9 @@ function mkStub(o) {
     return rev ? { ok: true, status: 'published', revision: 'rejected' } : { ok: true, status: r.status };
   }
   function diffOf(r) {
-    const d = { id: r.id, type: isRev(r) ? 'revision' : 'new', src: SW[r.src] != null ? Object.assign({ via: r.src }, SW[r.src] ? { sw: SW[r.src] } : {}) : null, danger: '', resubmit: null };
-    if (r.takedown_by === 'platform') d.resubmit = { note: r.takedown_note, at: r.takedown_at, purged: 0 };
+    /* type＝队列类型（不在队列里为 null），resubmit 只在重提时给（集成裁定：与真服务端同口径，契约 §3.5） */
+    const d = { id: r.id, type: inQueue(r) ? typeOf(r) : null, src: SW[r.src] != null ? Object.assign({ via: r.src }, SW[r.src] ? { sw: SW[r.src] } : {}) : null, danger: '', resubmit: null };
+    if (d.type === 'resubmit') d.resubmit = { note: r.takedown_note, at: r.takedown_at, purged: r.purged ? 1 : 0 };
     const base = { composer: '', lyricist: '', key: 'C', meter: '4/4', tempo: 90, kind: r.kind_inf ? { pz: r.kind_inf[0], sub: r.kind_inf[1] } : null, typeLabel: '简谱歌谱', measures: 4, rows: 1 };
     d.cur = Object.assign({ title: r.title, singer: r.singer }, base, { notes: 14, thumb_at: r.thumb_at || null });
     d.pub = r.status === 'published' ? Object.assign({ title: r.pub_title, singer: r.singer }, base, { notes: 13, thumb_at: r.pub_thumb_at || null }) : null;
@@ -275,7 +277,8 @@ function mkStub(o) {
         const ok = act === 'reject' ? inQueue(r) : (['published', 'pending'].includes(r.status) && !r.purge_at);
         if (!ok || st.failBulk === id) err(409, '第 ' + (i + 1) + ' 首《' + r.title + '》当前是「' + (isRev(r) ? '更新审核中' : STN[r.status]) + '」，不能' + (act === 'reject' ? '驳回' : '下架') + '；本次批量未执行任何操作', 'bulk_item', { index: i, id });
       });
-      const items = ids.map(id => { const r = row(id); if (act === 'reject') review(r, { action: 'reject', note }); else takedown(r, note, 0); return { id, status: r.status, revision: isRev(r) ? 1 : 0 }; });
+      /* 每项同单条接口的响应形状（契约 §3.8 / §3.13）：更新审核的驳回另带 revision:'rejected'，其余只有 {id, status} */
+      const items = ids.map(id => { const r = row(id), wasRev = isRev(r); if (act === 'reject') review(r, { action: 'reject', note }); else takedown(r, note, 0); return Object.assign({ id, status: r.status }, act === 'reject' && wasRev ? { revision: 'rejected' } : {}); });
       return J(200, { ok: true, act, n: ids.length, req_id: 'rq' + (st.nextB++) + 'abcdefghij'.slice(0, 8), items });
     }
     if ((mm = /^\/api\/admin\/scores\/([A-Za-z0-9_-]+)(?:\/(review|takedown|restore|kind|diff|history|thumb))?$/.exec(p))) {
