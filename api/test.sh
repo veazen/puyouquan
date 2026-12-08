@@ -405,9 +405,11 @@ chk 未登录被拒 '请先登录' "$(curl -s http://127.0.0.1:3199/api/scores)"
 chk 登出 '"ok":true' "$(J -X POST http://127.0.0.1:3199/api/auth/logout)"
 chk 登出后被拒 '请先登录' "$(J http://127.0.0.1:3199/api/me)"
 
+# v70.8.1：本文件里直接写库的 node -e 一律带 {timeout:5000}（与 api/db.js 同口径）。期 1a 起服务端起服 3 秒后在进程内分批回填谱种缓存、之后每 10 分钟复查，
+#   回填那一刻持写锁；node:sqlite 缺省不等锁（busy_timeout=0），撞上就立刻 database is locked（v70.8.1 首次 CI run 48099606164 红在「被人改过的不动」）
 # v62.5 A1a 存量扫描：绕过 API 直接塞一条带载荷的已发布谱（模拟校验上线前的历史数据），scan-xss 只读扫出、--quarantine 打回驳回
-UIDX=$(node -e "const {DatabaseSync}=require('node:sqlite');const d=new DatabaseSync(process.argv[1]);console.log(d.prepare('SELECT id FROM users LIMIT 1').get().id)" "$DIR/t.db")
-node -e "const {DatabaseSync}=require('node:sqlite');const d=new DatabaseSync(process.argv[1]);d.prepare(\"INSERT INTO scores(id,user_id,title,status,data,updated_at,created_at) VALUES('song_evil0001',?,'恶意','published',?,1,1)\").run(process.argv[2], JSON.stringify({v:3,measures:[{voxes:[[{deg:'<img src=x onerror=alert(1)>'}]]}]}))" "$DIR/t.db" "$UIDX"
+UIDX=$(node -e "const {DatabaseSync}=require('node:sqlite');const d=new DatabaseSync(process.argv[1],{timeout:5000});console.log(d.prepare('SELECT id FROM users LIMIT 1').get().id)" "$DIR/t.db")
+node -e "const {DatabaseSync}=require('node:sqlite');const d=new DatabaseSync(process.argv[1],{timeout:5000});d.prepare(\"INSERT INTO scores(id,user_id,title,status,data,updated_at,created_at) VALUES('song_evil0001',?,'恶意','published',?,1,1)\").run(process.argv[2], JSON.stringify({v:3,measures:[{voxes:[[{deg:'<img src=x onerror=alert(1)>'}]]}]}))" "$DIR/t.db" "$UIDX"
 chk 存量扫描只读命中 'song_evil0001.*deg（应为数字）' "$(DB_PATH=$DIR/t.db node admin.js scan-xss)"
 chk 存量扫描隔离 '已隔离' "$(DB_PATH=$DIR/t.db node admin.js scan-xss --quarantine)"
 chk 隔离后谱库不可见 '不存在\|无权\|未上架\|找不到' "$(curl -s http://127.0.0.1:3199/api/pub/scores/song_evil0001)"
@@ -415,16 +417,16 @@ chk 隔离后谱库不可见 '不存在\|无权\|未上架\|找不到' "$(curl -
 # v63.3 A5（P2-69 / D-05）官方示例谱：新库种子即拍发布快照（谱库立即可见）；存量旧版内容用 seed-fix 修订（只动没被人改过的）
 chk 新库种子谱库立即可见 '"title":"小星星"' "$(curl -s 'http://127.0.0.1:3199/api/pub/scores?q=%E5%B0%8F%E6%98%9F%E6%98%9F')"
 chk 种子已是最新 '已是最新' "$(DB_PATH=$DIR/t.db node admin.js seed-fix)"
-node -e "const {DatabaseSync}=require('node:sqlite');const d=new DatabaseSync(process.argv[1]);const old=JSON.stringify({v:3,title:'小星星',measures:[{voxes:[[{dur:4,deg:5},{dur:4,deg:0}]]}]});
+node -e "const {DatabaseSync}=require('node:sqlite');const d=new DatabaseSync(process.argv[1],{timeout:5000});const old=JSON.stringify({v:3,title:'小星星',measures:[{voxes:[[{dur:4,deg:5},{dur:4,deg:0}]]}]});
 d.prepare(\"UPDATE scores SET data=?, pub_data=? WHERE title='小星星' AND user_id=(SELECT id FROM users WHERE phone='00000000000')\").run(old,old);
 d.prepare(\"UPDATE scores SET data=?, updated_at=updated_at+5 WHERE title='欢乐颂' AND user_id=(SELECT id FROM users WHERE phone='00000000000')\").run(old)" "$DIR/t.db"
 chk 旧版种子列入计划 '小星星.*待修订' "$(DB_PATH=$DIR/t.db node admin.js seed-fix)"
 chk 被人改过的不动 '欢乐颂.*被人改过' "$(DB_PATH=$DIR/t.db node admin.js seed-fix)"
 chk 修订并刷新快照 '已修订并刷新发布快照' "$(DB_PATH=$DIR/t.db node admin.js seed-fix --apply)"
-chk 线上快照已是新版 '"dur":2' "$(node -e "const {DatabaseSync}=require('node:sqlite');const d=new DatabaseSync(process.argv[1]);console.log(d.prepare(\"SELECT pub_data FROM scores WHERE title='小星星' AND user_id=(SELECT id FROM users WHERE phone='00000000000')\").get().pub_data)" "$DIR/t.db")"
+chk 线上快照已是新版 '"dur":2' "$(node -e "const {DatabaseSync}=require('node:sqlite');const d=new DatabaseSync(process.argv[1],{timeout:5000});console.log(d.prepare(\"SELECT pub_data FROM scores WHERE title='小星星' AND user_id=(SELECT id FROM users WHERE phone='00000000000')\").get().pub_data)" "$DIR/t.db")"
 
-（P1-34）：sitemap/目录全量收录、第 201 首起搜得到、老收藏卡片不消失、相关推荐走小查询
-node -e "const {DatabaseSync}=require('node:sqlite');const d=new DatabaseSync(process.argv[1]);const uid=process.argv[2];
+# （P1-34）：sitemap/目录全量收录、第 201 首起搜得到、老收藏卡片不消失、相关推荐走小查询
+node -e "const {DatabaseSync}=require('node:sqlite');const d=new DatabaseSync(process.argv[1],{timeout:5000});const uid=process.argv[2];
 const ins=d.prepare(\"INSERT INTO scores(id,user_id,title,singer,status,data,updated_at,created_at,pub_data,pub_title,pub_singer,pub_author,pub_at) VALUES(?,?,?,?,'published',?,?,?,?,?,?,'批量',?)\");
 for(let i=0;i<241;i++){ const id='bulk'+String(i).padStart(5,'0')+'xx'; const t='批量谱'+i; const sg=i%7?'歌手'+(i%5):'独特歌手'; const dt=JSON.stringify({v:3,title:t,measures:[{}]});
   ins.run(id,uid,t,sg,dt,1000+i,1000+i,dt,t,sg,1000+i); }" "$DIR/t.db" "$UIDX"
@@ -448,7 +450,7 @@ chk 考编包不再接新单 '筹备中' "$(J2 -X POST http://127.0.0.1:3199/api
 chk 预约须登录 '请先登录' "$(curl -s -X POST -H 'Content-Type: application/json' http://127.0.0.1:3199/api/reserve -d '{"kind":"pack_kaobian"}')"
 # v70.3 有意迁移（基石方案 §6.1-2「考编内容包撤卡、不再接新预约；已有预约记录保留」）：新预约被拒；库里已有的预约（v70.2 及以前登记的，这里直接写库模拟）照旧回 reserved、照常计数
 chk 考编包不再接新预约 '该内容已停止预约' "$(J2 -X POST http://127.0.0.1:3199/api/reserve -d '{"kind":"pack_kaobian"}')"
-node -e "const {DatabaseSync}=require('node:sqlite');const d=new DatabaseSync(process.argv[1]);d.prepare('INSERT OR IGNORE INTO reservations(user_id,kind,created_at) VALUES(?,?,?)').run(process.argv[2],'pack_kaobian',Math.floor(Date.now()/1000))" "$DIR/t.db" "$UID2"
+node -e "const {DatabaseSync}=require('node:sqlite');const d=new DatabaseSync(process.argv[1],{timeout:5000});d.prepare('INSERT OR IGNORE INTO reservations(user_id,kind,created_at) VALUES(?,?,?)').run(process.argv[2],'pack_kaobian',Math.floor(Date.now()/1000))" "$DIR/t.db" "$UID2"
 chk 已有预约照旧 '"reserved":true' "$(J2 -X POST http://127.0.0.1:3199/api/reserve -d '{"kind":"pack_kaobian"}')"
 chk 我的预约 '"kind":"pack_kaobian"' "$(J2 http://127.0.0.1:3199/api/me/reserves)"
 chk 非预约品类被拒 '不支持预约' "$(J2 -X POST http://127.0.0.1:3199/api/reserve -d '{"kind":"vip"}')"
@@ -465,7 +467,7 @@ chk 管理员看预约人数 'pack_kaobian  1 人' "$(DB_PATH=$DIR/t.db node adm
 
 # v63.4 A7 度量地基：一方匿名标识 pyq_anon、事件白名单补齐、首触来源、注册缝合、按访客+IP 限流、去重漏斗与留存、分享渠道
 J4(){ curl -s -b "$DIR/jar4" -c "$DIR/jar4" -H 'Content-Type: application/json' "$@"; }
-SQL(){ node -e "const {DatabaseSync}=require('node:sqlite');const d=new DatabaseSync(process.argv[1]);const r=d.prepare(process.argv[2]).all();console.log(JSON.stringify(r))" "$DIR/t.db" "$1"; }
+SQL(){ node -e "const {DatabaseSync}=require('node:sqlite');const d=new DatabaseSync(process.argv[1],{timeout:5000});const r=d.prepare(process.argv[2]).all();console.log(JSON.stringify(r))" "$DIR/t.db" "$1"; }
 H1=$(curl -s -D - -o /dev/null -b "$DIR/jar4" -c "$DIR/jar4" -H 'Content-Type: application/json' -X POST http://127.0.0.1:3199/api/events -d '{"name":"visit","meta":"kaobian","src":"utm:bd/cpc/kb","landing":"www/kaobian.html"}')
 chk 首个事件下发匿名标识 'pyq_anon=' "$H1"
 chk 匿名标识HttpOnly '[Hh]ttp[Oo]nly' "$(grep -i 'pyq_anon' <<< "$H1")"
@@ -655,7 +657,7 @@ chk 缺tabVoices的坏谱谱库回落曲谱 '"id":"r2_notab001"[^}]*"typeLabel":
 # S-3 列表缓存按快照内容摘要：另一进程（admin.js scan-xss）刷新快照保留原发布时间时，谱库立刻跟上新内容
 chk 缓存前简谱歌谱 '"id":"r2_cache001"[^}]*"typeLabel":"简谱歌谱"' "$PL3"
 DB_PATH="$DIR/t.db" node -e '
-  const {DatabaseSync}=require("node:sqlite"); const d=new DatabaseSync(process.env.DB_PATH);
+  const {DatabaseSync}=require("node:sqlite"); const d=new DatabaseSync(process.env.DB_PATH,{timeout:5000});
   const g={v:3,key:"C",beats:4,unit:4,tempo:90,tabVoices:[],voxVoices:["右","左"],voxNotations:["staff","bass"],lyricLines:0,measures:[{tabs:[],voxes:[[{dur:4,deg:1}],[{dur:4,deg:1}]]}]};
   d.prepare("UPDATE scores SET pub_data = ? WHERE id = ?").run(JSON.stringify(g),"r2_cache001");' 2>/dev/null
 chk 同一发布时间换了快照内容谱库跟上 '"id":"r2_cache001"[^}]*"typeLabel":"钢琴独奏谱"' "$(curl -s http://127.0.0.1:3199/api/pub/scores)"
