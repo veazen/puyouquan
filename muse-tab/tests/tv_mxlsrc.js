@@ -16,6 +16,7 @@
           ③ number="1, 2" 与 "3" 的房子各计 1（房子编号 2），单个 1 / 2 不计 ④ 和弦每音带 <arpeggiate> → 琶音按列计 1 ⑤ 和弦倚音计 skip.notes
           ⑥ 杂项（caesura / cue / 菱形符头 / 颤音线 / 持续音踏板 / 跟 rit. 的延续虚线 / 休止上的歌词…）全部按名进报告
           ⑧ v70.8b <harmony> 台账（FN4 / FN5）：旋律行拍位落不准（挪拍 / 同位覆盖 / 小节末丢）与六线谱行覆盖 / offset 计「和弦拍位」，numeral / inversion 按名，other 认不出与 subtract 计「和弦类型」
+          ⑨ v70.8.1 审核修第 2 轮（复核 N1）kind@text 比对：text 只写 kind 部分＋印出的 degree、use-symbols="yes"（text 接在符号后）、text 已含 print-object="no" 的 degree 不计，真不一致计「和弦类型」
           ⑦ v70.5：同谱表第二声部成层（不计 skip.voices）、第 3 个声部计 skip.voices、钢琴 voice 1 跨谱表的音留在右手（lossy.xstaff）、只有休止的 voice 2 不计、
              print-object="no" 的休止与 voice 1 forward 空拍成隐形休止（不计空拍）、三连音里凑不成整时值的空拍仍计「空拍」
    S4 白名单 MXL_LED 在、skipText 按名点出前 5 类（多于 5 类写「等」）
@@ -94,6 +95,16 @@ const PROBE = {
   const P2 = [TABATT.replace('<divisions>1</divisions>', '<divisions>2</divisions>') + H('C', K('major')) + H('G', K('major')) + TN(5, 3, { d: 4, type: 'half' }) + H('A', K('minor'), '<offset>1</offset>') + TN(5, 0, { d: 4, type: 'half' }),
     TW(4, 2), TW(4, 3), TW(3, 0), TW(3, 2)];
   PROBE.harm = HEAD(['P1', 'P2'], ['P1', 'P2'].map((id, pi) => `<part id="${id}">` + (pi ? P2 : P1).map((x, i) => `<measure number="${i + 1}">${x}</measure>`).join('') + '</part>').join('')); }
+/* v70.8.1 审核修第 2 轮（复核 N1）S3⑨ kind@text 与 kind 的比对（harmCensus 新口径）：m1 text 只写 kind 部分＋印出的 degree（C7♭9 / Fmaj7♯11 / text 空的 Gadd9 / D7sus4）、
+   m2 use-symbols="yes"（D-7 / FΔ7 / C+ / Bø7）都不计；m3 degree 标 print-object="no"：text 含它的 G7♭9 不计、漏了它的 G7 计 1，use-symbols 的 B°7 不计，text="m7" 配 minor 计 1；
+   m4 maj7 配 dominant、7 配 major-seventh、6 配 major、use-symbols 的 -7 配 minor 各计 1 → 和弦类型 6（第 1 轮口径 15） */
+{ const DG = (v, a, t, po) => `<degree${po ? ' print-object="no"' : ''}><degree-value>${v}</degree-value><degree-alter>${a}</degree-alter><degree-type>${t}</degree-type></degree>`;
+  const H = (r, kd, at, x) => `<harmony><root><root-step>${r}</root-step></root><kind${at}>${kd}</kind>${x || ''}</harmony>`, TX = t => ` text="${t}"`, SY = t => ` use-symbols="yes" text="${t}"`;
+  const M = [[H('C', 'dominant', TX('7'), DG(9, -1, 'add')), H('F', 'major-seventh', TX('maj7'), DG(11, 1, 'add')), H('G', 'major', TX(''), DG(9, 0, 'add')), H('D', 'suspended-fourth', TX('sus4'), DG(7, -1, 'add'))],
+    [H('D', 'minor-seventh', SY('7')), H('F', 'major-seventh', SY('7')), H('C', 'augmented', SY('')), H('B', 'half-diminished', SY('7'))],
+    [H('G', 'dominant', TX('7b9'), DG(9, -1, 'add', 1)), H('G', 'dominant', TX('7'), DG(9, -1, 'add', 1)), H('B', 'diminished-seventh', SY('7')), H('A', 'minor', TX('m7'))],
+    [H('G', 'dominant', TX('maj7')), H('F', 'major-seventh', TX('7')), H('C', 'major', TX('6')), H('E', 'minor', SY('7'))]];
+  PROBE.harmtx = HEAD(['P1'], '<part id="P1">' + M.map((hs, i) => `<measure number="${i + 1}">${i ? '' : ATT()}${hs.map((h, j) => h + NT('CDEF'[j], 5)).join('')}</measure>`).join('') + '</part>'); }
 Object.keys(PROBE).forEach(k => SRC.push({ name: 'probe ' + k, x: PROBE[k], probe: k }));
 
 /* ---------- 页面内的独立统计 ---------- */
@@ -268,17 +279,27 @@ function censusFn(x) {
     'diminished-seventh': 'dim7', 'half-diminished': 'm7b5', augmented: 'aug', 'augmented-seventh': 'aug7', 'major-sixth': '6', 'minor-sixth': 'm6', 'major-ninth': 'maj9', 'minor-ninth': 'm9',
     'dominant-11th': '11', 'minor-11th': 'm11', 'dominant-13th': '13', 'major-13th': 'maj13', 'minor-13th': 'm13', power: '5', 'major-minor': 'mmaj7' };
   const sufOk = t => { try { const sn = chordSufNorm(t); return sn === '2' || chordIvOf(sn).exact || CK_SUF_OK.has(sn); } catch (_) { return false; } };
+  /* v70.8.1 审核修第 2 轮（复核 N1，镜像导入的 harmonySuffix 计数口径）：kind@text 认得出、且音程集与 kind＋全部 degree、与 kind＋标 print-object="no" 的 degree
+     推出的都不同，才进「和弦类型」（XSD：text 只拼 kind 和不印的 degree，其余 degree 另印）；use-symbols="yes" 时按「kind 的符号＋text」认，原 text 合得上也不计 */
+  const KSYM = { minor: '-', 'minor-seventh': '-', 'minor-sixth': '-', 'minor-ninth': '-', 'minor-11th': '-', 'minor-13th': '-', 'major-minor': '-', major: 'Δ', 'major-seventh': 'Δ', 'major-sixth': 'Δ',
+    'major-ninth': 'Δ', 'major-13th': 'Δ', augmented: '+', 'augmented-seventh': '+', diminished: '°', 'diminished-seventh': '°', 'half-diminished': 'ø' };
+  const pcsOf = t => { if (!sufOk(t)) return null; const sn = chordSufNorm(t); if (sn === '2') return '0,4,7';
+    return [...new Set(Object.values(chordIvOf(sn).iv).map(v => ((v % 12) + 12) % 12))].sort((a, b) => a - b).join(','); };
   const hNamed = el => { const kd = q(el, 'kind'); return !!(kd && kd.textContent.trim() === 'none') || !!tx(el, 'root > root-step'); };
   const harmCensus = el => { [...el.children].forEach(c => { if (HW.indexOf(c.tagName) < 0) k('harmony>' + c.tagName, 'rep', c.tagName); });
     const kd = q(el, 'kind'); if (!kd) return; const kn = kd.textContent.trim(), t = kd.getAttribute('text');
     if (kn === 'none') { k('harmony[N.C.]', 'keep'); return; }
     if (OWN && t != null) { k('harmony[自家 text]', 'keep'); return; }
     if (KSUF[kn] == null) { if (t != null && sufOk(t)) k('harmony>kind[' + kn + '·text]', 'keep'); else k('harmony>kind[' + kn + ']', 'rep', '和弦类型'); return; }
-    const dg = [...el.querySelectorAll(':scope > degree')].map(d => ({ v: +(tx(d, 'degree-value') || 0), a: +(tx(d, 'degree-alter') || 0), t: tx(d, 'degree-type') || 'add' }));
-    const tk = dg.filter(x => x.t !== 'subtract' && x.v && !(x.t === 'alter' && !x.a)).map(x => (x.a < 0 ? 'b' : x.a > 0 ? '#' : 'add') + x.v), b0 = KSUF[kn];
-    const der = (b0 === 'sus4' && tk.includes('b7')) ? '7sus4' + tk.filter(x => x !== 'b7').join('') : (b0 === '6' && tk.includes('add9')) ? '69' + tk.filter(x => x !== 'add9').join('')
+    const dg = [...el.querySelectorAll(':scope > degree')].map(d => ({ v: +(tx(d, 'degree-value') || 0), a: +(tx(d, 'degree-alter') || 0), t: tx(d, 'degree-type') || 'add', h: d.getAttribute('print-object') === 'no' }));
+    const tkOf = L => L.filter(x => x.t !== 'subtract' && x.v && !(x.t === 'alter' && !x.a)).map(x => (x.a < 0 ? 'b' : x.a > 0 ? '#' : 'add') + x.v), b0 = KSUF[kn];
+    const DER = tk => (b0 === 'sus4' && tk.includes('b7')) ? '7sus4' + tk.filter(x => x !== 'b7').join('') : (b0 === '6' && tk.includes('add9')) ? '69' + tk.filter(x => x !== 'add9').join('')
       : b0 + ((b0 === '' && tk.length && /^[b#]/.test(tk[0])) ? '(' + tk.join('') + ')' : tk.join(''));
-    if (dg.some(x => x.t === 'subtract') || !sufOk(der)) k('harmony>degree[删音 / 推不出]', 'rep', '和弦类型'); else k('harmony', 'keep'); };
+    const der = DER(tkOf(dg));
+    if (dg.some(x => x.t === 'subtract') || !sufOk(der)) { k('harmony>degree[删音 / 推不出]', 'rep', '和弦类型'); return; }
+    if (t != null) { const ok = [pcsOf(der), pcsOf(DER(tkOf(dg.filter(x => x.h))))], ps = pcsOf((kd.getAttribute('use-symbols') === 'yes' ? (KSYM[kn] || '') : '') + t);
+      if (ps != null && !ok.includes(ps) && !ok.includes(pcsOf(t))) { k('harmony>kind@text[与 kind 不一致]', 'rep', '和弦类型'); return; } }
+    k('harmony', 'keep'); };
   const hBad = () => { EXP['和弦拍位'] = (EXP['和弦拍位'] || 0) + 1; };
   /* 时值读不出（type 缺、duration 凑不成单个时值、休止也拆不开）→ 照收但计 skip.notes（同导入） */
   const durBad = (el, div, tab) => { const rE = q(el, 'rest'), mR = !tab && !!(rE && rE.getAttribute('measure') === 'yes'); if (!mR && TYI[tx(el, 'type') || '']) return false;
@@ -451,6 +472,11 @@ function censusFn(x) {
   { const r = pr('harm');
     T(r.OB['和弦拍位'] === 5 && r.OB.numeral === 1 && r.OB.inversion === 1 && r.OB['和弦类型'] === 2 && /和弦拍位 5/.test(r.txt) && /罗马数字和弦 1/.test(r.txt),
       'S3⑧ <harmony> 台账：旋律行挪拍 / 同位覆盖 / 小节末丢、六线谱行覆盖 / offset 计「和弦拍位」5，numeral / inversion 按名、other 认不出与 subtract 计「和弦类型」2（v70.8a 全部静默）', J({ OB: r.OB, txt: r.txt })); }
+  /* v70.8.1 审核修第 2 轮（复核 N1）S3⑨：独立统计与导入都按新口径——两种规范写法不计、真不一致计 */
+  { const r = pr('harmtx');
+    T(r.OB['和弦类型'] === 6 && r.EXP['和弦类型'] === 6 && r.skip.other === 6 && !r.silent && !r.over,
+      'S3⑨ kind@text 比对（复核 N1）：text 只写 kind 部分＋印出的 degree、use-symbols="yes"、text 已含不印的 degree 都不计；text 漏了不印的 ♭9、m7 配 minor、maj7 配 dominant、7 配 major-seventh、6 配 major、use-symbols 的 -7 配 minor 计「和弦类型」6（导入与独立统计相同；第 1 轮口径 15）',
+      J({ OB: r.OB, EXP: r.EXP, why: r.why })); }
   /* v70.5 B 组 S3⑦（静默丢 / 多报已由 S1 逐份核对；这里另核谱面形态） */
   { const L = pr('lay'), V3 = pr('v3'), X = pr('xst'), R2 = pr('rest2'), PO = pr('po'), TU = pr('tup');
     T(L.skip.voices === 0 && L.cols[0][0].length === 2 && V3.skip.voices === 2 && X.skip.voices === 0 && X.cols[0][0].join() === '4,1' && R2.skip.voices === 0 && R2.cols[0][0].length === 1
