@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- v70.8b FN5 夹具（tests/v708/fn.js I2 台账；手写）：落不准拍位的 <harmony>——v70.8a 及更早全部静默（覆盖 / 挪到音头 / 丢），skip 为 0。
+     m1 二分音符起拍后一个八分（offset 2）的 G → 挪到第 2 拍（列内整四分拍位，计 1）· m2 同一时刻两个和弦 C、F（后到的 F 覆盖 C，计 1）·
+     m3 和弦写在小节最后一个音之后（小节末没有可挂的音，丢，计 1）· m4 四分音符后的二分音符起拍后一个八分（offset 2）的 D → 挪到二分音符的第 2 拍（计 1）。期望「和弦拍位」4 -->
+<score-partwise version="4.0">
+  <work><work-title>fn_harmony_place</work-title></work>
+  <identification><encoding><software>hand-written fixture</software></encoding></identification>
+  <part-list>
+    <score-part id="P1"><part-name>Melody</part-name></score-part>
+  </part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes><divisions>4</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>
+      <harmony><root><root-step>C</root-step></root><kind>major</kind></harmony>
+      <harmony><root><root-step>G</root-step></root><kind>major</kind><offset>2</offset></harmony>
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>8</duration><voice>1</voice><type>half</type></note>
+      <harmony><root><root-step>D</root-step></root><kind>minor</kind></harmony>
+      <note><pitch><step>D</step><octave>4</octave></pitch><duration>8</duration><voice>1</voice><type>half</type></note>
+    </measure>
+    <measure number="2">
+      <harmony><root><root-step>C</root-step></root><kind>major</kind></harmony>
+      <harmony><root><root-step>F</root-step></root><kind>major</kind></harmony>
+      <note><pitch><step>E</step><octave>4</octave></pitch><duration>16</duration><voice>1</voice><type>whole</type></note>
+    </measure>
+    <measure number="3">
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>16</duration><voice>1</voice><type>whole</type></note>
+      <harmony><root><root-step>G</root-step></root><kind>major</kind></harmony>
+    </measure>
+    <measure number="4">
+      <harmony><root><root-step>C</root-step></root><kind>major</kind></harmony>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type></note>
+      <harmony><root><root-step>D</root-step></root><kind>minor</kind><offset>2</offset></harmony>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>8</duration><voice>1</voice><type>half</type></note>
+      <note><pitch><step>B</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type></note>
+      <barline location="right"><bar-style>light-heavy</bar-style></barline>
+    </measure>
+  </part>
+</score-partwise>

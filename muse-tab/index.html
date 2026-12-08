@@ -6624,12 +6624,47 @@ const QUAL_INTERVALS = {
   '7#11':{1:0,3:4,5:7,7:10,11:18,8:12},      'maj7#11':{1:0,3:4,5:7,7:11,11:18,8:12},
   '7b13':{1:0,3:4,5:7,7:10,13:20,8:12},
 };
+/* v70.8b FN3 / FN11 和弦后缀规范化（规格 docs/spec-2026-12-v708.md §2.15 / D-24，P-1 选 B；各调用点由回滚常量 V708.sufNorm 管）。
+   CK_ALIAS 从和弦名校验（chordNameCheck）旁上移到这里：chordIvOf 入口要用，放在 QUAL_INTERVALS 之后免顶层暂时性死区。内容同 v70.8a，改两处：
+   ① 补 'mΔ7' / 'mΔ'（Nashville「-Δ7」换成「mΔ7」再查）；② 删 'dim(maj7)':'dim7'——减三加大七度＝{0,3,6,11}，dim7 是 {0,3,6,9}（乐理错，审核 notation M6）。
+   只有音程集、没有对应基础后缀的写法进 CK_IVSET：chordIvOf 直接给音程集（发对的音）、chordShapeStd0 库里没有就按音程集推导、kindXML 写 other，名字照写。
+   'X2' 有 sus2 / add9 歧义（P-11），chordSufNorm 按 CK_X2 处理；和弦名校验的字母路径照旧把新输入的「X2」存成「Xadd9」（CK_X2=0 时与 v70.8a 相同）。
+   这两处别名表改动不随 V708.sufNorm 回滚（回滚只管发声 / 指法 / 导出 / 级数输入的规范化） */
+const CK_ALIAS={'M7':'maj7','Δ':'maj7','Δ7':'maj7','-':'m','-7':'m7','ø':'m7b5','ø7':'m7b5','°':'dim','o':'dim','°7':'dim7','o7':'dim7','+':'aug','sus':'sus4','7sus':'7sus4','mM7':'mmaj7',
+  'm(maj7)':'mmaj7','m(M7)':'mmaj7','mMaj7':'mmaj7','minmaj7':'mmaj7','m(Δ7)':'mmaj7','+7':'aug7','7+':'aug7','aug7':'aug7','add2':'add9','2':'add9','4':'sus4',
+  'maj':'','M':'','min':'m','mi':'m','min7':'m7','mi7':'m7','m7-5':'m7b5','-7b5':'m7b5','m69':'m6add9','M9':'maj9','Δ9':'maj9','mΔ7':'mmaj7','mΔ':'mmaj7'};
+const CK_IVSET={'dim(maj7)':{1:0,3:3,5:6,7:11,8:12}};
+/* P-11「X2」怎么发声（负责人未拍板，倾向 A）：0＝C 现状（只显示，不进 chordIvOf / chordShapeStd0 / kindXML，与 v70.8a 相同）·
+   1＝A 按 sus2 {0,2,7}（发声 / 指法 / 导出 kind suspended-second）· 2＝B 按 add9 {0,4,7,14}。集成人按拍板只改这一个值（tests/v708/fn.js F11 按它分支） */
+const CK_X2=0;
+/* 后缀规范化（纯函数，不看 V708）：CK_ALIAS 精确映射 →「-」开头换成 m 再查（-→m、-7→m7、-7b5→m7b5、-maj7 / -Δ7→mmaj7）→
+   后缀内部 -5 / -9 / -13 记作 b、+5 / +9 / +11 记作 #（只影响原先 exact=false 的写法）；认不出的原样返回。幂等（规范结果都不是别名键） */
+function chordSufNorm(suf){
+  let s=String(suf==null? '' : suf);
+  if(!s) return s;
+  if(s==='2') return CK_X2===1? 'sus2' : CK_X2===2? 'add9' : s;
+  const al=k=>(k!=='2' && Object.prototype.hasOwnProperty.call(CK_ALIAS, k))? CK_ALIAS[k] : null;
+  let a=al(s); if(a!=null) return a;
+  if(s[0]==='-'){ s='m'+s.slice(1); a=al(s); if(a!=null) return a; }
+  s=s[0]+s.slice(1).replace(/-(5|9|13)(?!\d)/g, 'b$1').replace(/\+(5|9|11)(?!\d)/g, '#$1');   /* 首字符不参与（开头的 - 已换成 m、开头的 + 归 CK_ALIAS）；不用后行断言（老 Safari 不支持，整段脚本会解析失败） */
+  a=al(s); return a!=null? a : s;
+}
+/* 整个和弦名的后缀规范（根音 / 斜线低音不动；不变时原样返回同一个串） */
+function chordNmNorm(n){
+  const m=/^([A-G](?:#|b)?)([^/]*)(\/.*)?$/.exec(String(n==null? '' : n).trim());
+  if(!m) return n;
+  const s=chordSufNorm(m[2]||'');
+  return s===(m[2]||'')? n : m[1]+s+(m[3]||'');
+}
 /* v61.2 后缀→音程集解析引擎（GP 式变化/延伸）：先按 QUAL_INTERVALS 取最长基础后缀，
    剩余部分按变化 token（b5/#5/b9/add9/#9/add11/#11/b13/add13/sus…）逐个应用；
    基础后缀都认不出且残渣无法解析时 known=false（调用方按旧「未知兜底大三」处理，
-   谱面老数据行为零变化）。括号/连字符按 GP 书写惯例跳过（C7(b9) ≡ C7b9）。 */
+   谱面老数据行为零变化）。括号/连字符按 GP 书写惯例跳过（C7(b9) ≡ C7b9）。
+   v70.8b FN3（V708.sufNorm）入口先 chordSufNorm：A- / A-7 / Am7-5 / CΔ7 / C°7 按规范后缀出音（此前「-」当分隔符跳过，A- 判成 exact 大三）；
+   只有音程集的写法（dim(maj7)）直接给 CK_IVSET 的音程集 */
 function chordIvOf(suffix){
   suffix = suffix||'';
+  if(V708.sufNorm){ suffix=chordSufNorm(suffix); if(Object.prototype.hasOwnProperty.call(CK_IVSET, suffix)) return {iv:Object.assign({}, CK_IVSET[suffix]), known:true, exact:true}; }
   let base=null;
   for(const k in QUAL_INTERVALS) if(suffix.startsWith(k) && (base==null || k.length>base.length)) base=k;
   if(base==null) base='';
@@ -8235,7 +8270,10 @@ function chordShapeStd(n){
 }
 function chordShapeStd0(n){
   /* 1) 人工精修库优先（开放把位手感最好） 2) 未命中 → 可移调模板推导 3) 再兜底通用搜索
-     —— 12 根音 × 20+ 类型 × 任意斜杠低音全覆盖（v39.0） */
+     —— 12 根音 × 20+ 类型 × 任意斜杠低音全覆盖（v39.0）
+     v70.8b FN3（V708.sufNorm）查库前把后缀规范成库里的写法（A- → Am、CM7 → Cmaj7、C°7 → Cdim7）：库图 / 模板 / 推导与 SHAPE_MEMO 一律按规范名；
+     本谱 customChords 的原名键在外层 chordShape 里照旧优先。dim(maj7) 这类只有音程集的写法库里没有，按音程集推导（推不出就没有图，不出错音） */
+  if(V708.sufNorm) n=chordNmNorm(n);
   const uku = instOf()==='uku';
   let std = uku? UKU_SHAPES[n] : CHORD_SHAPES[n];
   /* v61.3 异名同音兜底：D#m 查不到库图时按 Ebm 再查——精修库键用混合拼法（C#/Eb/F#/Ab/Bb），
@@ -26002,7 +26040,7 @@ function degChordName(txt){
   const keyPc=KEY_PC[song.key]||0;
   const note=(acc,dn)=>keySpell(song.key, keyPc+VC_SEMI[dn-1]+(acc==='#'?1:acc==='b'?-1:0), dn);   /* v68.9 收尾（H4/H5）按调号拼 */
   let suf=(m[3]||'').trim();
-  suf=({'sus':'sus4','7sus':'7sus4','°':'dim','ø':'m7b5'})[suf]||suf;
+  suf=V708.sufNorm? chordSufNorm(suf) : (({'sus':'sus4','7sus':'7sus4','°':'dim','ø':'m7b5'})[suf]||suf);   /* v70.8b FN11：私有小表改走 chordSufNorm（6-→Am、6-7→Am7、4Δ→Fmaj7、7°7→Bdim7、5+→Gaug、6m7-5→Am7b5；新输入存规范名） */
   return note(m[1],+m[2])+suf+(m[5]? '/'+note(m[4]||'',+m[5]) : '');
 }
 function vcSnap8(){                                    // 和弦最小单位：八分音符（就近向前对齐）
@@ -26280,10 +26318,9 @@ function chordGo(s){
 /* ---- 和弦名校验（R3 两外壳同用）：规范化 → 本谱自定义和弦原样 → 无和弦 N.C. → 级数写法 → 别名 → 根音 / 低音在表内且后缀整段可解析 ----
    v68.9 收尾（H2 / UX-5）：常见记法不再拒写——C6/9→C69、Cm(maj7) / CmMaj7→Cmmaj7、C+7→Caug7、Cadd2 / C2→Cadd9、C4→Csus4、C7alt 原样、N.C. 原样；
    C♭ F♭ E♯ B♯ 作根音 / 低音也认（KEY_PC 只增）。仍认不出的：返回 {ok:false, soft:true, raw}——调用方第一次就地提示「认不出 X，再按回车照写」，
-   同一个值第二次提交按自由文本照写（v68.8 的口径，只多一次确认），不再整条拒写 */
-const CK_ALIAS={'M7':'maj7','Δ':'maj7','Δ7':'maj7','-':'m','-7':'m7','ø':'m7b5','ø7':'m7b5','°':'dim','o':'dim','°7':'dim7','o7':'dim7','+':'aug','sus':'sus4','7sus':'7sus4','mM7':'mmaj7',
-  'm(maj7)':'mmaj7','m(M7)':'mmaj7','mMaj7':'mmaj7','minmaj7':'mmaj7','m(Δ7)':'mmaj7','+7':'aug7','7+':'aug7','aug7':'aug7','add2':'add9','2':'add9','4':'sus4',
-  'maj':'','M':'','min':'m','mi':'m','min7':'m7','mi7':'m7','m7-5':'m7b5','-7b5':'m7b5','m69':'m6add9','M9':'maj9','Δ9':'maj9','dim(maj7)':'dim7'};
+   同一个值第二次提交按自由文本照写（v68.8 的口径，只多一次确认），不再整条拒写。
+   v70.8b FN3 / FN11：别名表 CK_ALIAS 上移到 chordSufNorm 旁（chordIvOf 入口要用）；字母路径的后缀先过 chordSufNorm（C7-9→C7b9、C-maj7→Cmmaj7、C7+9→C7#9），
+   exact 按规范音程集判（chordIvOf 入口规范）；dim(maj7) 不再写成 dim7（名字照写） */
 const CK_SUF_OK=new Set(['alt','7alt']);   /* 爵士记法，按属七发声 / 出图（chordIvOf 认得基础后缀 7），名字原样保留 */
 const CK_NC='N.C.';
 function chordNameCheck(txt){
@@ -26298,7 +26335,8 @@ function chordNameCheck(txt){
   try{ n=degChordName(t); }catch(_){ n=null; }
   if(!n){
     const m=/^([a-gA-G])([#b]?)([^/]*?)(?:\/([a-gA-G])([#b]?))?$/.exec(t);
-    if(m){ let suf=m[3]; if(Object.prototype.hasOwnProperty.call(CK_ALIAS, suf)) suf=CK_ALIAS[suf];
+    if(m){ let suf=m[3]; const sn=V708.sufNorm? chordSufNorm(suf) : suf;
+      if(sn!==suf) suf=sn; else if(Object.prototype.hasOwnProperty.call(CK_ALIAS, suf)) suf=CK_ALIAS[suf];
       n=m[1].toUpperCase()+m[2]+suf+(m[4]? '/'+m[4].toUpperCase()+m[5] : ''); }
     else n=t;
   }
@@ -45685,8 +45723,12 @@ function exportMusicXML(s){
     'm7b5':'half-diminished','aug':'augmented','aug7':'augmented-seventh','sus2':'suspended-second','sus4':'suspended-fourth','6':'major-sixth','m6':'minor-sixth',
     '9':'dominant-ninth','maj9':'major-ninth','m9':'minor-ninth','11':'dominant-11th','m11':'minor-11th','13':'dominant-13th','maj13':'major-13th','m13':'minor-13th',
     '5':'power','mmaj7':'major-minor'};
+  /* v70.8b FN3（V708.sufNorm）kind 按规范后缀求（A- → minor、A-7 → minor-seventh、CΔ7 → major-seventh；此前「-」被删掉，-7 导出成属七），
+     text 照写原后缀（<kind text="-">minor</kind>）；只有音程集、没有对应 kind 的写法（dim(maj7)）写 other */
   const kindXML = suf0=>{
-    let suf=(suf0||'').replace(/[()\-]/g,'');
+    const sN = V708.sufNorm? chordSufNorm(suf0||'') : (suf0||'');
+    if(V708.sufNorm && Object.prototype.hasOwnProperty.call(CK_IVSET, sN)) return {kind:`<kind text="${xesc(suf0||'')}">other</kind>`, degs:''};
+    let suf=sN.replace(/[()\-]/g,'');
     let base=null; for(const k in KIND_XML) if(suf.startsWith(k) && (base==null||k.length>base.length)) base=k;
     let kind=KIND_XML[base], rest=suf.slice(base.length); const degs=[];
     const deg=(v,a,t)=>degs.push(`<degree><degree-value>${v}</degree-value><degree-alter>${a}</degree-alter><degree-type>${t}</degree-type></degree>`);
@@ -45711,14 +45753,20 @@ function exportMusicXML(s){
     frets.forEach((f,i)=>{ if(f>=0) x+=`<frame-note><string>${ns-i}</string><fret>${f}</fret></frame-note>`; });
     return x+'</frame>';
   };
-  const harmonyXML = (name, withFrame)=>{
+  /* v70.8b FN4 / FN6（规格 §2.16）：off＝拍位和弦（col.chords {q}）相对本音起点的 <offset>（divisions，q×DIV；schema 排在 frame 之后）；
+     N.C.（和弦名校验存的 CK_NC）写 <kind text="N.C.">none</kind>——root 是 schema 必填，写 C 并以 text="" 隐去（MuseScore 同写法）；此前 N.C. 整个不导出 */
+  const harmonyXML = (name, withFrame, off)=>{
+    const offX = off>0? `<offset>${off}</offset>` : '';
+    if((name||'').trim()===CK_NC) return `<harmony><root><root-step text="">C</root-step></root><kind text="${CK_NC}">none</kind>${offX}</harmony>`;
     const m=/^([A-G])(#|b)?([^/]*)(?:\/([A-G])(#|b)?)?$/.exec((name||'').trim());
     if(!m) return '';
     const kd=kindXML(m[3]||'');
     let x = `<harmony><root><root-step>${m[1]}</root-step>${m[2]==='#'?'<root-alter>1</root-alter>':m[2]==='b'?'<root-alter>-1</root-alter>':''}</root>`+kd.kind;
     if(m[4]) x += `<bass><bass-step>${m[4]}</bass-step>${m[5]==='#'?'<bass-alter>1</bass-alter>':m[5]==='b'?'<bass-alter>-1</bass-alter>':''}</bass>`;
-    return x+kd.degs+(withFrame? frameXML(name) : '')+'</harmony>';   // degree/frame 按 schema 排在 bass 之后
+    return x+kd.degs+(withFrame? frameXML(name) : '')+offX+'</harmony>';   // degree/frame 按 schema 排在 bass 之后
   };
+  /* v70.8b FN6：长音中途的拍位和弦（col.chords，q＝本列起拍后第 q 个四分拍位）每个写一个带 <offset> 的 harmony（此前整条丢，music21 少读）；没有 col.chords 的列不写任何东西 */
+  const qChordsXML = col=>(col.chords||[]).filter(x=>x && x.chord && x.q>0).map(x=>harmonyXML(x.chord, false, Math.round(x.q*DIV))).join('');
   /* v44.7 TAB→MusicXML：MIDI 直接拼写（升号系，弦/品为权威、音高仅供他软件发声）+ 六线定弦/谱号 */
   const PCM=[['C',0],['C',1],['D',0],['D',1],['E',0],['F',0],['F',1],['G',0],['G',1],['A',0],['A',1],['B',0]];
   const midiPitchXML = m=>{ const pc=((m%12)+12)%12, oct=Math.floor(m/12)-1, [st,al]=PCM[pc];
@@ -46021,7 +46069,7 @@ function exportMusicXML(s){
         const articXML = (col.artic==='tenuto' && col.artic2==='stacc')? '<detached-legato/>' : (AXM[col.artic]||'')+((col.artic && col.artic2 && AXM[col.artic2])||'');
         const signXML = ((articXML||col.breath)? `<articulations>${articXML}${col.breath?'<breath-mark/>':''}</articulations>` : '')
                       + (col.ferm? '<fermata/>' : '');
-        if(col.chord && !col.deg) body += harmonyXML(col.chord);   /* v65.7 纯和弦谱/休止列上的和弦也导出 */
+        if(!col.deg) body += (col.chord? harmonyXML(col.chord) : '') + qChordsXML(col);   /* v65.7 纯和弦谱/休止列上的和弦也导出；v70.8b FN6 拍位和弦 */
         /* v70.5 B 组（规格 §7.4）隐形休止 hid：生效层对上（不在连音里）写 <forward>（durSum 照加，导入一列一个 forward 读回）；层对以外、连音里的写 print-object="no" 的休止 */
         if(!col.deg && col.hid===1 && !hidV){
           body += (pairR && !col.tup)? `<forward><duration>${dur}</duration>${vTag}${staffTag}</forward>` : `<note print-object="no"><rest/><duration>${dur}</duration>${vTag}${typ}${dot}${tmod}${staffTag}</note>`;
@@ -46031,7 +46079,7 @@ function exportMusicXML(s){
           glissPend = false;
           return;
         }
-        if(col.chord) body += harmonyXML(col.chord);
+        body += (col.chord? harmonyXML(col.chord) : '') + qChordsXML(col);   /* v70.8b FN6 拍位和弦（col.chords）带 <offset> */
         /* v44.8 倚音（前倚音 col.grace）→ 主音前的 grace 音符（无时值） */
         const gTyOf = g0=>{ const d=(normGrace(g0)||{}).dur||8; return d>=32? '32nd' : d>=16? '16th' : 'eighth'; };
         const graceXML = col.grace? (normGrace(col.grace).notes||[]).map(g=> g&&g.deg?
@@ -46253,6 +46301,8 @@ const MXL_LED = {
     'direction-type': ['words','metronome','rehearsal','segno','coda'],
   },
   barline: ['bar-style','repeat','ending'],
+  /* v70.8b FN4（规格 §2.16）<harmony> 之下：root / kind / bass / degree 读成和弦名，offset 定拍位（FN5），frame 指法图（按和弦名重推、自家导出也写）与 staff 不算丢 */
+  harmony: ['root','kind','bass','degree','offset','frame','staff'],
 };
 /* 导入报告里的显示名（没有的照 MusicXML 名显示） */
 /* v70.4（v70.3 验收 minor）显示名专业化：mordent（带竖线）＝逆波音、inverted-mordent＝顺波音；slide 滑音与 glissando 刮奏分开；
@@ -46260,7 +46310,8 @@ const MXL_LED = {
 const SKIP_LBL = {accent:'重音', staccato:'跳音', staccatissimo:'短跳音（楔形）', tenuto:'保持音', 'strong-accent':'强重音', 'detached-legato':'半断奏', notehead:'符头样式', 'notehead-paren':'括号符头', 'notehead-x':'叉形符头', 'notehead-diamond':'菱形符头', 'notehead-slash':'斜线符头', accidental:'提醒变音',
   'trill-mark':'颤音', mordent:'逆波音', 'inverted-mordent':'顺波音', turn:'回音', 'accidental-mark':'装饰音变音', 'wavy-line':'颤音线', dashes:'延续虚线', fingering:'指法',
   fermata:'延长号', slur:'圆滑线', slide:'滑音', glissando:'刮奏', pedal:'踏板', 'other-dynamics':'自定义力度', lyric:'歌词', 'octave-shift':'八度记号', 'bar-style':'小节线样式', words:'文字', dynamics:'力度', wedge:'渐强渐弱', metronome:'速度',
-  caesura:'停顿号', 'up-bow':'上弓', 'down-bow':'下弓', bracket:'括线', cue:'提示音符'};
+  caesura:'停顿号', 'up-bow':'上弓', 'down-bow':'下弓', bracket:'括线', cue:'提示音符',
+  numeral:'罗马数字和弦', function:'功能记号和弦', inversion:'和弦转位'};   /* v70.8b FN4 <harmony> 台账；「和弦类型」「和弦拍位」本身是中文名 */
 function downloadMusicXML(){
   const xml = exportMusicXML(song);
   if(!xml){ toast('曲谱为空，无可导出的声部'); return; }
@@ -47406,27 +47457,48 @@ function importMusicXML(xmlStr){
     return /^(cresc\.?|crescendo)$/.test(k)? 'cresc.' : /^(dim\.?|diminuendo|decresc\.?|decrescendo)$/.test(k)? 'dim.' : null; };
   /* v69.4 A4 有损映射计数（导入报告 warn 里列出）：odyn＝other-dynamics 转文字记号（括号力度→文字力度，其余→标注） · tdyn＝与真力度同位置的文字力度转标注 · wedge＝与力度同列的渐强渐弱后移一列 */
   const lossy={odyn:0, tdyn:0, wedge:0, tfwd:0};   /* v70.4 tfwd＝六线谱第一声部 forward 空拍补成休止的处数 */
-  /* v65.1 B3a ⑤ kind 全表 + <degree> 回写后缀 token（无 text 属性时；有 text 以 text 为准） */
+  /* v65.1 B3a ⑤ kind 全表 + <degree> 回写后缀 token（无 text 属性时；有 text 以 text 为准）
+     v70.8b FN4（规格 §2.16 / D-25，与 FN3 共用 chordSufNorm）：后缀一律按 kind＋degree 推出；kind@text 只作显示参考——经 chordSufNorm 规范后与推出的后缀
+     音程集（音级集合）一致才采用（iReal Pro / Finale / Sibelius 的 min7、-7、Δ7、ø7、°7、+ 照原写法留名，发声 / 导出按规范后缀；此前 text 直接当后缀：
+     D-7 再导出成属七，Bø7 / B°7 / C+ 发成大三，6/9 不发声不移调，text="" 的小三和弦成了大三）。kind=none → N.C.（harmonyName；此前成了 C 大三，text="N.C." 成了「CN.C.」）。
+     认不出的计「和弦类型」：kind 不在表里、other 而 text 也认不出、degree 删音（subtract，后缀表达不了）、推出的后缀解析不了。
+     空基础后缀（major）带 b / # 变化音时加括号（C(b9)；裸拼 Cb9 会被读成 C♭ 和弦，同构建器 ceFullQual 口径） */
   const KIND_MAP={major:'',minor:'m',dominant:'7','major-seventh':'maj7','minor-seventh':'m7','dominant-ninth':'9','suspended-fourth':'sus4',
     'suspended-second':'sus2',diminished:'dim','diminished-seventh':'dim7','half-diminished':'m7b5',augmented:'aug','augmented-seventh':'aug7',
     'major-sixth':'6','minor-sixth':'m6','major-ninth':'maj9','minor-ninth':'m9','dominant-11th':'11','minor-11th':'m11','dominant-13th':'13',
     'major-13th':'maj13','minor-13th':'m13',power:'5','major-minor':'mmaj7',none:'',other:''};
+  /* 后缀 → 音级集合串（认不出 null）：先 chordSufNorm 再 chordIvOf——比较口径不随 V708.sufNorm 变。
+     「2」在 CK_X2=0（P-11 未拍板，只显示）时按引擎现状的大三比（自家导出 <kind text="2">major</kind> 往返仍是 C2）；拍板后随 sus2 / add9 */
+  const sufPcs = s=>{ const sn=chordSufNorm(s); if(sn==='2') return '0,4,7'; const r=chordIvOf(sn); if(!r.exact && !CK_SUF_OK.has(sn)) return null;
+    return [...new Set(Object.values(r.iv).map(v=>((v%12)+12)%12))].sort((a, b)=>a-b).join(','); };
+  /* 自家导出（ownSw）的 text 就是存储的原后缀（导出照写原名），照收：往返名字逐字不变——v70.8a 及更早的自家文件 -7 写成了 <kind text="-7">dominant</kind>，按 kind 推会读成属七 */
   const harmonySuffix = (kd, hEl)=>{
-    if(kd.getAttribute('text')!=null) return kd.getAttribute('text');
-    const kn=kd.textContent.trim(); let base=KIND_MAP[kn]; if(base==null){ skO('和弦类型'); base=''; }
+    const kn=kd.textContent.trim(), tx=kd.getAttribute('text'), base=kn==='other'? null : KIND_MAP[kn];
+    if(ownSw && tx!=null) return tx;
+    if(base==null){ if(tx!=null && sufPcs(tx)!=null) return tx; skO('和弦类型'); return tx!=null? tx : ''; }
+    let sub=0;
     const toks=[...hEl.querySelectorAll(':scope > degree')].map(d=>{ const v=+(txt(d,'degree-value')||0), a=+(txt(d,'degree-alter')||0), t=txt(d,'degree-type')||'add';
-      if(!v || t==='subtract' || (t==='alter' && !a)) return ''; return (a<0?'b':a>0?'#':'add')+v; }).filter(Boolean);
-    if(base==='sus4' && toks.includes('b7')) return '7sus4'+toks.filter(t=>t!=='b7').join('');
-    if(base==='6' && toks.includes('add9')) return '69'+toks.filter(t=>t!=='add9').join('');
-    return base+toks.join('');
+      if(t==='subtract'){ sub++; return ''; }
+      if(!v || (t==='alter' && !a)) return ''; return (a<0?'b':a>0?'#':'add')+v; }).filter(Boolean);
+    const der = (base==='sus4' && toks.includes('b7'))? '7sus4'+toks.filter(t=>t!=='b7').join('')
+      : (base==='6' && toks.includes('add9'))? '69'+toks.filter(t=>t!=='add9').join('')
+      : base+((base==='' && toks.length && /^[b#]/.test(toks[0]))? '('+toks.join('')+')' : toks.join(''));
+    const pd=sufPcs(der);
+    if(sub || pd==null) skO('和弦类型');
+    return (tx!=null && pd!=null && sufPcs(tx)===pd)? tx : der;
   };
   const DYN_TEXT_RE=/^(rit|rall|accel|a tempo|cresc|dim|decresc|rubato|legato|dolce|espress|molto|poco|ten\.|marcato|sempre)/i;   /* v65.7 */
   /* v69.4 A11 换实音的 part：和弦根音 / 低音同移（字母 + diatonic、半音 + chromatic） */
   const shiftNm = (st, al, sh)=>{ if(!sh || !st || L_IDX[st]==null) return [st, al];
     const li=(((L_IDX[st]+sh.d)%7)+7)%7; let a=((((L_NAT[L_IDX[st]]+al+sh.c)-L_NAT[li])%12)+12)%12; if(a>6) a-=12; return ['CDEFGAB'[li], a]; };
+  /* v70.8b FN4（复核 §5-②）台账扩到 <harmony>：子元素白名单（MXL_LED.harmony）外的按名计数——numeral 罗马数字 / function 功能记号（没有根音，整个和弦读不了）、
+     inversion 转位（不读，斜线低音只认 <bass>）等；此前全部静默丢 */
+  const ledHarm = el=>[...el.children].forEach(c=>{ if(MXL_LED.harmony.indexOf(c.tagName)<0) skO(c.tagName); });
   const harmonyName = (el, sh)=>{   // v65.3 vox / TAB 两条解析路径共用：<harmony> → 和弦名
+    ledHarm(el);
     let rs=txt(el,'root > root-step')||''; let ra=+(txt(el,'root > root-alter')||0);
-    const kd=q(el,'kind'); const ktext=kd? harmonySuffix(kd, el) : '';
+    const kd=q(el,'kind'); if(kd && kd.textContent.trim()==='none') return CK_NC;   /* v70.8b FN4 kind=none → N.C.（不管 root 写的什么） */
+    const ktext=kd? harmonySuffix(kd, el) : '';
     let bs=txt(el,'bass > bass-step'); let ba=+(txt(el,'bass > bass-alter')||0);
     if(sh){ [rs, ra]=shiftNm(rs, ra, sh); if(bs) [bs, ba]=shiftNm(bs, ba, sh); }
     return rs? rs+(ra>0?'#':ra<0?'b':'')+ktext+(bs? '/'+bs+(ba>0?'#':ba<0?'b':'') : '') : '';
@@ -47846,7 +47918,23 @@ function importMusicXML(xmlStr){
     const meas=[...part.querySelectorAll(':scope > measure')];
     nMea = Math.max(nMea, meas.length);
     const resP = meas.map((m,mi2)=>{
-      const cols=[], cStart=[]; let pendChord='';
+      const cols=[], cStart=[]; let pendH=[];
+      /* v70.8b FN5（规格 §2.16 / D-25）和弦名按时间落位——此前 pendChord 只存一个：同一个音前的第二个 <harmony> 覆盖前一个、<offset> 不读
+         （全音符上 C、第 3 拍 G7 导入后第 1 拍成了 G7，C 丢失且不计数）。pendH＝待挂的 {hn, t}（t＝小节内时间，divisions，含 <offset>）；
+         落点＝可见列起拍 ∪ 列内整四分拍位（col.chords {q}，q＝起拍后第 q 个四分拍，同 v60.30 延长音拍位和弦）。取不早于 t 的第一个落点：恰好相等照收；
+         落点晚于 t（拍位对不上，挪到下一个落点）、同一落点被后到的不同和弦覆盖、小节末仍没落下的计「和弦拍位」（同分谱 partCarry 的 exact / moved / dropped 口径） */
+      const hPut = (col, q, hn, exact)=>{
+        if(!exact) skO('和弦拍位');
+        if(!q){ if(col.chord && col.chord!==hn) skO('和弦拍位'); col.chord=hn; return; }
+        const a=(col.chords||[]).filter(x=>x && x.q!==q), o=(col.chords||[]).find(x=>x && x.q===q);
+        if(o && o.chord!==hn) skO('和弦拍位');
+        a.push({q, chord:hn}); a.sort((x, y)=>x.q-y.q); col.chords=a; };
+      /* 起拍 t0 的列上不早于 t 的第一个落点 {q, exact}；本列里没有 → null */
+      const hLand = (col, t0, t)=>{ if(t0>=t-1e-6) return {q:0, exact:t0<=t+1e-6};
+        const dd=beatsOf(col, 4)*div, r=(t-t0)/div, k=Math.ceil(r-1e-6);
+        return (k>=1 && k*div<dd-1e-6)? {q:k, exact:Math.abs(r-k)<1e-6} : null; };
+      const hFlush = (col, t0)=>{ if(!pendH.length) return; const keep=[];
+        pendH.forEach(p=>{ const L=hLand(col, t0, p.t); if(L) hPut(col, L.q, p.hn, L.exact); else keep.push(p); }); pendH=keep; };
       /* v69.4 A9 小节内时间游标（divisions）：接收的音 / 跳过的第二声部音 +duration，backup −，forward +；方向记号的位置＝游标 + <offset>。
          cStart＝各列起点，lastEnd＝最后一列的终点——落在已收列之内的方向记号（backup 之后、负 offset）就地挂到对应列，不再顺延到下一个音 / 下一小节 */
       let tcur=0, lastEnd=0, tFill=0;   /* v70.3 B1 tFill＝第一声部已写到的时间（查 forward 留下的空拍：至少一个 64 分音符才算，连音 duration 取整的几个 tick 不算；只用于计数，不影响落列） */
@@ -48001,12 +48089,12 @@ function importMusicXML(xmlStr){
         }
         if(tag==='harmony'){ const hn=harmonyName(el, csh); if(!hn) return;   // v65.1 kind+degree → 后缀（harmonySuffix）；v69.4 A11 换实音的 part 和弦名同移
           /* v70.5 B 组（规格 §4.4「和弦名」）出现在 <backup> 之后、时间落在已写列之内（同方向记号 past 口径）→ 按时间挂到「起点不早于该时间」的第一列（没有就挂覆盖该时间的那一列）；
-             其余照旧挂下一个音（层段里写的和弦名读回不错到下一个宿主音；此前同小节没有下一个音时整个丢） */
+             其余照旧挂下一个音（层段里写的和弦名读回不错到下一个宿主音；此前同小节没有下一个音时整个丢）。
+             v70.8b FN5：落在已写可见列之内的（<backup> 之后或负 <offset>）就地取「不早于该时间的第一个落点」（列起拍或列内整四分拍位，hLand）；
+             其余进 pendH，由后面的列按时间接收（hFlush）。此前已有和弦的列被跳过、改挂下一个音 */
           const tH = tcur + ((+(txt(el,'offset')||0))||0);
-          if(bkSeen && nVis>0 && tH < lastEnd-1e-6){ let ti=-1; for(let i=0;i<cols.length;i++) if(!cols[i].hid && cStart[i]>=tH-1e-6){ ti=i; break; }
-            if(ti<0) for(let i=cols.length-1;i>=0;i--) if(!cols[i].hid){ ti=i; break; }
-            if(ti>=0 && !cols[ti].chord){ cols[ti].chord=hn; return; } }
-          pendChord=hn; return; }
+          if(nVis>0 && tH < lastEnd-1e-6){ for(let i=0;i<cols.length;i++){ if(cols[i].hid) continue; const L=hLand(cols[i], cStart[i], tH); if(L){ hPut(cols[i], L.q, hn, L.exact); return; } } }
+          pendH.push({hn, t:tH}); return; }
         if(tag==='sound'){ if(el.hasAttribute('tempo')) tpAdd(mi2, Math.max(0, tcur + ((+(txt(el,'offset')||0))||0))/div, el); return; }   /* v69.8 裸 <sound tempo>（只进播放的速度点） */
         /* v69.4 A9 backup / forward 推动时间游标；拆谱表时留下 / 补出的（data-pyq-cur）不计入跳过（与此前拆谱表时删掉它们同口径） */
         /* v70.3 B1 有意迁移：backup / forward 本身不再计入「其他记号」——时间游标已处理（只给方向记号定位的「backup→方向→forward」什么也没丢）；
@@ -48107,11 +48195,11 @@ function importMusicXML(xmlStr){
           const hidR = el.getAttribute('print-object')==='no';
           { const rc=readSigns({dur, dotted, deg:0, acc:'', oct:0, lyrics:[], tie:false, ...(tup?{tup}:{}), ...(tupM2?{tupM:tupM2}:{})});
             if(hidR) rc.hid=1;
-            else if(pendChord){ rc.chord=pendChord; pendChord=''; }   /* v65.7 休止列（纯和弦谱）也接和弦 */
+            else hFlush(rc, tStart);   /* v65.7 休止列（纯和弦谱）也接和弦；v70.8b FN5 按时间 */
             gapFill(tFill, tStart); tFill=tcur;   /* v70.3 B1；v70.5 B 组 空拍补 hid */
             (hidR? hidIn : noteIn)(rc, tStart); ledVox(el, 'rest', null, rc); ledMainEl=el;   /* v70.3 B1 台账 */
             if(restSplit){ const qOf=x=>(4/x.dur)*(x.dotted?1.5:1)*div; let tq=tStart+qOf(restSplit[0]);   /* 拆开的休止列按时间游标依次落位 */
-              restSplit.slice(1).forEach(x=>{ const c3={dur:x.dur, dotted:x.dotted, deg:0, acc:'', oct:0, lyrics:[], tie:false}; if(hidR){ c3.hid=1; hidIn(c3, tq); } else noteIn(c3, tq); tq+=qOf(x); }); }
+              restSplit.slice(1).forEach(x=>{ const c3={dur:x.dur, dotted:x.dotted, deg:0, acc:'', oct:0, lyrics:[], tie:false}; if(hidR){ c3.hid=1; hidIn(c3, tq); } else { hFlush(c3, tq); noteIn(c3, tq); } tq+=qOf(x); }); }
             if(!hidR) lastEnd = tcur; }
           return;
         }
@@ -48149,7 +48237,7 @@ function importMusicXML(xmlStr){
         const col={dur, dotted, deg:noteObj.deg, acc:noteObj.acc, oct:noteObj.oct, lyrics:[],
           tie: !![...el.querySelectorAll(':scope > tie, :scope > notations > tied')].find(t2=>t2.getAttribute('type')==='start'),
           ...(tup?{tup}:{}), ...(tupM2?{tupM:tupM2}:{})};
-        if(pendChord){ col.chord=pendChord; pendChord=''; }
+        hFlush(col, tStart);   /* v70.8b FN5 待挂和弦按时间落到本列起拍 / 列内整四分拍位 */
         /* v65.1 B3a ① 圆滑线：slur stop 先结清、start 再开；仍处于圆滑线内的音打 tie 标记（stop 音不打） */
         { const sl=[...el.querySelectorAll(':scope > notations > slur')];
           slurDepth = Math.max(0, slurDepth - sl.filter(x=>x.getAttribute('type')==='stop').length) + sl.filter(x=>x.getAttribute('type')==='start').length;
@@ -48188,6 +48276,7 @@ function importMusicXML(xmlStr){
         noteIn(readSigns(col), tStart); lastEnd = tcur; ledVox(el, 'main', null, col); ledMainEl=el;   /* v70.3 B1 台账 */
       });
       if(!VK.pair && cols.length && tcur-tFill>=div/16-1e-6) skO('空拍');   /* v70.3 B1 第一声部没写满（末尾 forward）；v70.5 B 组 生效层对的小节末由下方按谱表补齐 */
+      if(pendH.length) skO('和弦拍位', pendH.length);   /* v70.8b FN5 小节末仍没落下的和弦名（此前静默丢） */
       rowTF[pi][mi2] = tFill/div;
       if(part===primaryPart && mrActive) simMap[mi2]=mrActive;   // v41.3 小节反复段内小节全部省写
       return cols;
@@ -48228,7 +48317,7 @@ function importMusicXML(xmlStr){
           return;
         }
         if(tag==='direction'){ const nav = part===primaryPart && navScan(el, mi2); ledDir(el, true, {nav}); return; }   // v65.1 纯 TAB 文件的导航记号；v70.3 B1 其余方向记号计数
-        if(tag==='harmony'){ const hn=harmonyName(el); if(hn) pendTabChord=hn; return; }   // v65.3
+        if(tag==='harmony'){ const hn=harmonyName(el); if(hn){ if((pendTabChord && pendTabChord!==hn) || ((+(txt(el,'offset')||0))||0)) skO('和弦拍位'); pendTabChord=hn; } return; }   // v65.3；v70.8b FN5 六线谱列不建拍位和弦：被下一个 <harmony> 覆盖的、带 <offset> 的（仍挂下一列起拍）计「和弦拍位」
         /* v70.3 B3 backup / forward：六线谱行不按时间游标落列（只留第一个 voice）；拆谱表时留下 / 补出的（data-pyq-cur）不计，其余同旋律行计入其他记号 */
         if(tag==='backup' || tag==='forward'){ const dd=(+(txt(el,'duration')||0))||0; tcur = tag==='backup'? Math.max(0, tcur-dd) : tcur+dd; return; }
         if(tag!=='note') return;
@@ -48362,15 +48451,16 @@ function importMusicXML(xmlStr){
   let voltaCur=0, voltaNoCur=null;   // v65.1 B3a ② 房子：ending start 起、stop/discontinue 止，跨小节延续；v70.8 F3 voltaNoCur＝房号列表（多房号 / 第 3 房起）
   for(let mi=0; mi<nMea; mi++){
     const mea={tabs:[], voxes:[], repeatStart:false, repeatEnd:false};
+    const meM=meterAt(mi);   /* v70.8b JP3 本小节生效拍号（缺小节的声部按它补休止；此前按谱首拍号补） */
     voxParts.forEach((part,pi)=>{
       const cols = partCols[pi][mi];
       mea.voxes.push(cols && cols.length? cols
-        : Array.from({length:beats},()=>({dur:unit, dotted:false, deg:0, acc:'', oct:0, lyrics:[], tie:false})));
+        : Array.from({length:meM.b},()=>({dur:meM.u, dotted:false, deg:0, acc:'', oct:0, lyrics:[], tie:false})));
     });
     tabParts.forEach((part,ti)=>{
       const cols = tabPartCols[ti][mi];
       mea.tabs.push(cols && cols.length? cols
-        : Array.from({length:beats},()=>({dur:unit, dotted:false, notes:[]})));
+        : Array.from({length:meM.b},()=>({dur:meM.u, dotted:false, notes:[]})));
     });
     const mEl=primaryPart.querySelectorAll(':scope > measure')[mi];
     if(mEl){
@@ -48411,7 +48501,9 @@ function importMusicXML(xmlStr){
     /* v41.3 中途转调/小节反复 + v43.5 变拍子 */
     if(keyToMap[mi]) mea.keyTo=keyToMap[mi];
     if(simMap[mi]) mea.simile=simMap[mi];
-    if(meterMap[mi]){ mea.beats=meterMap[mi].beats; mea.unit=meterMap[mi].unit; }
+    /* v70.8b JP3（规格 §2.16）每小节写生效拍号 meterAt(mi)，与谱首不同才写（同 GP 导入口径）——meaMeter 不向后继承，此前只写变化的那一小节：
+       持续 ≥2 小节的变拍从第 2 小节起退回谱首拍号、还被误标 irr（简谱错印拍号、减时线按谱首分组，再导出 music21 报小节时值不符）。irr 在下面按写好的拍号判 */
+    if(meM.b!==beats || meM.u!==unit){ mea.beats=meM.b; mea.unit=meM.u; }
     if(tpPts[mi] && tpPts[mi].length) mea.tempos = tpPts[mi].sort((a,b)=>a.q-b.q);   /* v69.8 曲中速度点 */
     out.measures.push(mea);
   }

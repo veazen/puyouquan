@@ -1,7 +1,7 @@
 'use strict';
 /* v70.3 B1「导入台账」（基石方案 docs/plan-2026-11-foundation.md §3.1 B1–B3）：MusicXML 源文件 → importMusicXML，按元素和取值域逐类统计「保留 / 进报告 / 静默丢」。
    输入：曲库源谱 deploy/library/openscore/（manifest items 10 份）＋ tests/fixtures/mxl/ 下的第三方文件（有就收）＋ 本文件里的合成探针。
-   范围：note / notations / direction-type / ornaments / technical / articulations / barline 之下的元素（编辑器里的白名单 MXL_LED）。
+   范围：note / notations / direction-type / ornaments / technical / articulations / barline 之下的元素（编辑器里的白名单 MXL_LED）；v70.8b 起加 <harmony>（子元素、kind、拍位，见 harmCensus）。
    本套件不读导入器的判断，独立按 DOM 走一遍：哪些音被收下（v70.5 起同谱表第二声部收成层、第 3 个起的声部 → skip.voices；第 4 个起 / 和弦 / 无音高的倚音、超出 3 个的附加音 → skip.notes）、
    每个元素按取值域该「保留」「引擎重算」还是「进报告」（报告名＝skip.otherBy 的键），再与导入结果核对：
      · 进报告：skip.otherBy 逐名与独立统计相等——少报＝静默丢，多报＝报错；skip.notes / voices / lyrics 同样逐项相等
@@ -15,6 +15,7 @@
    S3 探针：① 5 个倚音一组 → skip.notes=2、前 3 个挂到主音 ② 六线谱 4 个四分音符＋backup＋voice 2 全音符 → 4 列、skip.voices=1、小节不超拍
           ③ number="1, 2" 与 "3" 的房子各计 1（房子编号 2），单个 1 / 2 不计 ④ 和弦每音带 <arpeggiate> → 琶音按列计 1 ⑤ 和弦倚音计 skip.notes
           ⑥ 杂项（caesura / cue / 菱形符头 / 颤音线 / 持续音踏板 / 跟 rit. 的延续虚线 / 休止上的歌词…）全部按名进报告
+          ⑧ v70.8b <harmony> 台账（FN4 / FN5）：旋律行拍位落不准（挪拍 / 同位覆盖 / 小节末丢）与六线谱行覆盖 / offset 计「和弦拍位」，numeral / inversion 按名，other 认不出与 subtract 计「和弦类型」
           ⑦ v70.5：同谱表第二声部成层（不计 skip.voices）、第 3 个声部计 skip.voices、钢琴 voice 1 跨谱表的音留在右手（lossy.xstaff）、只有休止的 voice 2 不计、
              print-object="no" 的休止与 voice 1 forward 空拍成隐形休止（不计空拍）、三连音里凑不成整时值的空拍仍计「空拍」
    S4 白名单 MXL_LED 在、skipText 按名点出前 5 类（多于 5 类写「等」）
@@ -80,6 +81,19 @@ const PROBE = {
     + `${NT('C', 5, { d: 12, type: 'whole' })}<backup><duration>12</duration></backup>${NT('A', 4, { d: 1, v: 2, type: 'eighth', x: '<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>' })}<forward><duration>1</duration><voice>2</voice></forward>`
     + `${NT('G', 4, { d: 1, v: 2, type: 'eighth', x: '<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>' })}${NT('F', 4, { d: 9, v: 2, type: 'half', x: '<dot/>' })}</measure></part>`),
 };
+/* v70.8b S3⑧ <harmony> 台账（FN4 / FN5，divisions=2 以便八分拍位）：旋律行挪拍 1、同位覆盖 1、小节末丢 1、numeral 1、inversion 1、和弦类型 2（other 认不出、subtract）；六线谱行覆盖 1、offset 1 */
+{ const H = (r, kd, x) => `<harmony>${r ? `<root><root-step>${r}</root-step></root>` : ''}${kd}${x || ''}</harmony>`, K = (v, t) => `<kind${t != null ? ` text="${t}"` : ''}>${v}</kind>`;
+  const A2 = c => ATT(c).replace('<divisions>1</divisions>', '<divisions>2</divisions>');
+  const P1 = [A2() + H('C', K('major')) + H('G', K('dominant'), '<offset>1</offset>') + NT('C', 5, { d: 4, type: 'half' }) + H('D', K('minor')) + NT('D', 5, { d: 4, type: 'half' }),
+    H('C', K('major')) + H('F', K('major')) + NT('E', 5, { d: 8, type: 'whole' }),
+    NT('F', 5, { d: 8, type: 'whole' }) + H('G', K('major')),
+    H('', '<numeral><numeral-root>4</numeral-root></numeral>' + K('major')) + NT('C', 5, { d: 2 }) + H('F', K('major'), '<inversion>1</inversion>') + NT('D', 5, { d: 2 })
+      + H('C', K('other', 'xyz')) + NT('E', 5, { d: 2 }) + H('G', K('dominant'), '<degree><degree-value>5</degree-value><degree-alter>0</degree-alter><degree-type>subtract</degree-type></degree>') + NT('F', 5, { d: 2 }),
+    H('C', K('none', 'N.C.')) + NT('G', 5, { d: 4, type: 'half' }) + H('D', K('minor', '-')) + NT('A', 5, { d: 4, type: 'half' })];
+  const TW = (s0, f) => TN(s0, f, { d: 8, type: 'whole' });
+  const P2 = [TABATT.replace('<divisions>1</divisions>', '<divisions>2</divisions>') + H('C', K('major')) + H('G', K('major')) + TN(5, 3, { d: 4, type: 'half' }) + H('A', K('minor'), '<offset>1</offset>') + TN(5, 0, { d: 4, type: 'half' }),
+    TW(4, 2), TW(4, 3), TW(3, 0), TW(3, 2)];
+  PROBE.harm = HEAD(['P1', 'P2'], ['P1', 'P2'].map((id, pi) => `<part id="${id}">` + (pi ? P2 : P1).map((x, i) => `<measure number="${i + 1}">${x}</measure>`).join('') + '</part>').join('')); }
 Object.keys(PROBE).forEach(k => SRC.push({ name: 'probe ' + k, x: PROBE[k], probe: k }));
 
 /* ---------- 页面内的独立统计 ---------- */
@@ -113,8 +127,7 @@ function censusFn(x) {
   const VDIR = ['words', 'dynamics', 'wedge', 'dashes', 'octave-shift', 'pedal', 'metronome', 'rehearsal', 'segno', 'coda'], TDIR = ['words', 'metronome', 'rehearsal', 'segno', 'coda'];
   const BAR = ['bar-style', 'repeat', 'ending'];
   const ART_V = { staccatissimo: 'staccatissimo', staccato: 'stacc', tenuto: 'tenuto', accent: 'accent', 'strong-accent': 'marcato' }, ORN_V = { 'trill-mark': 'tr', 'inverted-mordent': 'up', mordent: 'down', turn: 'turn' };
-  const KIND = ['major', 'minor', 'dominant', 'major-seventh', 'minor-seventh', 'dominant-ninth', 'suspended-fourth', 'suspended-second', 'diminished', 'diminished-seventh', 'half-diminished', 'augmented', 'augmented-seventh',
-    'major-sixth', 'minor-sixth', 'major-ninth', 'minor-ninth', 'dominant-11th', 'minor-11th', 'dominant-13th', 'major-13th', 'minor-13th', 'power', 'major-minor', 'none', 'other'];
+  /* v70.8b：kind 表改为 harmCensus 里的 KSUF（kind → 后缀，同导入 KIND_MAP） */
   const TYI = { whole: 1, half: 2, quarter: 4, eighth: 8, '16th': 16, '32nd': 32, '64th': 64 };
   const P = { ferm: 0, breath: 0, trem: 0, trem2: 0, grace: 0, lyr: 0, fing: 0, afing: 0, gliss: 0, artic: {}, orn: {}, dash: 0, acc: 0 };
   let expNotes = 0, expVoices = 0, expLyr = 0;
@@ -246,6 +259,27 @@ function censusFn(x) {
       (L.length && L.length <= 8 && L.every(x => /^\d+$/.test(x) && +x >= 1 && +x <= 16)) ? k(cls, 'keep') : k(cls + '[' + n + ']', 'rep', '房子编号'); return; }
     if (tg === 'bar-style') { const v = c.textContent.trim(); ['regular', 'light-light', 'light-heavy', 'heavy-light'].indexOf(v) >= 0 ? k(cls, 'keep') : k(cls + '[' + v + ']', 'rep', 'bar-style'); return; }
     k(cls, 'keep'); });
+  /* v70.8b 有意迁移（规格 §2.16 FN4 / FN5，台账扩到 <harmony>，镜像导入的 harmonySuffix / ledHarm / hLand）：子元素白名单外的按名进报告（numeral / function / inversion…）；
+     kind none＝N.C. 收下；表外或 other 的 kind：text 经和弦引擎规范后认得出才算收下，否则「和弦类型」；表内的：degree 删音（subtract）或按 kind＋degree 推出的后缀解析不了进「和弦类型」；
+     自家导出（software 含谱友圈）带 text 的照收。拍位（「和弦拍位」）见下：旋律行按「不早于和弦时间的第一个落点」重算，六线谱行数覆盖与 offset */
+  const OWN = /谱友圈/.test(tx(root, 'identification > encoding > software') || '');
+  const HW = ['root', 'kind', 'bass', 'degree', 'offset', 'frame', 'staff'];
+  const KSUF = { major: '', minor: 'm', dominant: '7', 'major-seventh': 'maj7', 'minor-seventh': 'm7', 'dominant-ninth': '9', 'suspended-fourth': 'sus4', 'suspended-second': 'sus2', diminished: 'dim',
+    'diminished-seventh': 'dim7', 'half-diminished': 'm7b5', augmented: 'aug', 'augmented-seventh': 'aug7', 'major-sixth': '6', 'minor-sixth': 'm6', 'major-ninth': 'maj9', 'minor-ninth': 'm9',
+    'dominant-11th': '11', 'minor-11th': 'm11', 'dominant-13th': '13', 'major-13th': 'maj13', 'minor-13th': 'm13', power: '5', 'major-minor': 'mmaj7' };
+  const sufOk = t => { try { const sn = chordSufNorm(t); return sn === '2' || chordIvOf(sn).exact || CK_SUF_OK.has(sn); } catch (_) { return false; } };
+  const hNamed = el => { const kd = q(el, 'kind'); return !!(kd && kd.textContent.trim() === 'none') || !!tx(el, 'root > root-step'); };
+  const harmCensus = el => { [...el.children].forEach(c => { if (HW.indexOf(c.tagName) < 0) k('harmony>' + c.tagName, 'rep', c.tagName); });
+    const kd = q(el, 'kind'); if (!kd) return; const kn = kd.textContent.trim(), t = kd.getAttribute('text');
+    if (kn === 'none') { k('harmony[N.C.]', 'keep'); return; }
+    if (OWN && t != null) { k('harmony[自家 text]', 'keep'); return; }
+    if (KSUF[kn] == null) { if (t != null && sufOk(t)) k('harmony>kind[' + kn + '·text]', 'keep'); else k('harmony>kind[' + kn + ']', 'rep', '和弦类型'); return; }
+    const dg = [...el.querySelectorAll(':scope > degree')].map(d => ({ v: +(tx(d, 'degree-value') || 0), a: +(tx(d, 'degree-alter') || 0), t: tx(d, 'degree-type') || 'add' }));
+    const tk = dg.filter(x => x.t !== 'subtract' && x.v && !(x.t === 'alter' && !x.a)).map(x => (x.a < 0 ? 'b' : x.a > 0 ? '#' : 'add') + x.v), b0 = KSUF[kn];
+    const der = (b0 === 'sus4' && tk.includes('b7')) ? '7sus4' + tk.filter(x => x !== 'b7').join('') : (b0 === '6' && tk.includes('add9')) ? '69' + tk.filter(x => x !== 'add9').join('')
+      : b0 + ((b0 === '' && tk.length && /^[b#]/.test(tk[0])) ? '(' + tk.join('') + ')' : tk.join(''));
+    if (dg.some(x => x.t === 'subtract') || !sufOk(der)) k('harmony>degree[删音 / 推不出]', 'rep', '和弦类型'); else k('harmony', 'keep'); };
+  const hBad = () => { EXP['和弦拍位'] = (EXP['和弦拍位'] || 0) + 1; };
   /* 时值读不出（type 缺、duration 凑不成单个时值、休止也拆不开）→ 照收但计 skip.notes（同导入） */
   const durBad = (el, div, tab) => { const rE = q(el, 'rest'), mR = !tab && !!(rE && rE.getAttribute('measure') === 'yes'); if (!mR && TYI[tx(el, 'type') || '']) return false;
     const qn = (+(tx(el, 'duration') || 0)) / div;
@@ -289,8 +323,10 @@ function censusFn(x) {
     const sk = kk => SK[kk] || (SK[kk] = { fill: 0, nCols: 0, addN: 0, gN: 0, mainEl: null });
     const roleOf = kk => (PM.home[kk] === vp.k || vp.nSt < 2) ? PM.role[kk] : 'other';
     const pair = !tab && Object.keys(PM.role).some(x => PM.role[x] === 'lay' && (vp.nSt < 2 || PM.home[x] === vp.k));   /* 本谱表有第二声部（层）：小节末按谱表补齐 */
+    const TP = { p: 0 };   /* v70.8b 六线谱行待挂的和弦名（跨小节，同导入 pendTabChord） */
     [...vp.p.querySelectorAll(':scope > measure')].forEach(m => {
       let tcur = 0; Object.keys(SK).forEach(x => { SK[x].fill = 0; SK[x].nCols = 0; SK[x].addN = 0; });
+      const HV = [], HC = [];   /* v70.8b 旋律行本小节的和弦时间 / 宿主可见列 [起点, 时值] */
       [...m.children].forEach(el => { const tg = el.tagName;
         if (tg === 'attributes') { const dv = tx(el, 'divisions'); if (dv) div = +dv || div; return; }
         const st = +(tx(el, 'staff') || 1), mine = !(vp.nSt >= 2 && st !== vp.k);
@@ -300,7 +336,8 @@ function censusFn(x) {
             if (ro === 'host' || ro === 'lay') { const S0 = sk(fk); gapK(S0.fill, tcur, div); gapK(Math.max(S0.fill, tcur), tcur + dd, div); S0.fill = Math.max(S0.fill, tcur + dd); } }
           tcur = tg === 'backup' ? Math.max(0, tcur - dd) : tcur + dd; return; }
         if (tg === 'direction') { if (mine) dirCensus(el, vp, isPrim); return; }
-        if (tg === 'harmony') { if (!mine) return; const kd = q(el, 'kind'); if (kd && kd.getAttribute('text') == null && KIND.indexOf(kd.textContent.trim()) < 0) EXP['和弦类型'] = (EXP['和弦类型'] || 0) + 1; return; }
+        if (tg === 'harmony') { if (!mine) return; harmCensus(el); if (!hNamed(el)) return; const off = +(tx(el, 'offset') || 0) || 0;
+          if (tab) { if (TP.p || off) hBad(); TP.p = 1; } else HV.push(tcur + off); return; }
         if (tg === 'barline') { if (isPrim) barCensus(el); return; }
         if (tg !== 'note') return;
         const gr = !!q(el, 'grace'), ch = !!q(el, 'chord'), du = +(tx(el, 'duration') || 0) || 0, kk = PM.kOf.get(el), ro = roleOf(kk);
@@ -316,18 +353,27 @@ function censusFn(x) {
         if (!tab) {
           if (gr) { if (q(el, 'pitch') && !ch && S0.gN < 3) { S0.gN++; P.grace++; noteCensus(el, 'grace', false); } else { expNotes++; k('note[倚音·第 4 个起 / 和弦 / 无音高]', 'rep'); } return; }
           if (durBad(el, div, false)) expNotes++;
-          if (q(el, 'rest')) { gap(); S0.nCols++; colId++; S0.addN = 0; mainEl = S0.mainEl = el; noteCensus(el, 'rest', false); return; }
+          if (q(el, 'rest')) { gap(); S0.nCols++; colId++; S0.addN = 0; mainEl = S0.mainEl = el; noteCensus(el, 'rest', false); if (ro === 'host' && el.getAttribute('print-object') !== 'no') HC.push([tS, du]); return; }
           if (!q(el, 'pitch')) { expNotes++; S0.fill = tcur; k('note[无音高]', 'rep'); return; }
           if (ch && S0.nCols > 0) { if (S0.addN < 3) { S0.addN++; noteCensus(el, 'chord', false); } else { expNotes++; k('note[第 4 个起的附加音]', 'rep'); } return; }
-          gap(); S0.nCols++; colId++; S0.addN = 0; S0.gN = 0; mainEl = S0.mainEl = el; noteCensus(el, 'main', false); return;
+          gap(); S0.nCols++; colId++; S0.addN = 0; S0.gN = 0; mainEl = S0.mainEl = el; noteCensus(el, 'main', false); if (ro === 'host') HC.push([tS, du]); return;
         }
         const tech = el.querySelector(':scope > notations technical'), sE = tech && tech.querySelector('string'), fE = tech && tech.querySelector('fret');
         if (gr) { if (sE && fE && S0.gN < 3) { S0.gN++; noteCensus(el, 'grace', true); } else { expNotes++; k('note[倚音·超出][六线谱]', 'rep'); } return; }
         if (durBad(el, div, true)) expNotes++;
-        if (q(el, 'rest')) { gap(); S0.nCols++; mainEl = S0.mainEl = el; noteCensus(el, 'rest', true); return; }
+        if (q(el, 'rest')) { gap(); S0.nCols++; mainEl = S0.mainEl = el; noteCensus(el, 'rest', true); TP.p = 0; return; }
         if (!sE || !fE) { expNotes++; if (!ch) S0.fill = tcur; k('note[无弦 / 品][六线谱]', 'rep'); return; }
         if (ch && S0.nCols > 0) { noteCensus(el, 'chord', true); return; }
-        gap(); S0.nCols++; S0.gN = 0; mainEl = S0.mainEl = el; noteCensus(el, 'main', true); });
+        gap(); S0.nCols++; S0.gN = 0; mainEl = S0.mainEl = el; noteCensus(el, 'main', true); TP.p = 0; });
+      /* v70.8b 旋律行和弦拍位（无层的小节）：每个和弦取不早于其时间的第一个落点（宿主可见列起拍 / 列内整四分拍位），落不下、晚于和弦时间、与前一个和弦同落点各计 1
+         （有层的小节不算：导入拆层后宿主 DOM 的时间游标与这里不同）；镜像导入 hLand / hPut / 小节末 pendH */
+      if (!tab && !pair && HV.length) { const seen = new Set();
+        HV.forEach(t => { let best = null;
+          HC.forEach(([s0, d0]) => { let p = null; if (s0 >= t - 1e-6) p = s0; else { const kq = Math.ceil((t - s0) / div - 1e-6); if (kq >= 1 && kq * div < d0 - 1e-6) p = s0 + kq * div; }
+            if (p != null && (best == null || p < best)) best = p; });
+          if (best == null) { hBad(); return; }
+          if (Math.abs(best - t) > 1e-6) hBad();
+          if (seen.has(best)) hBad(); seen.add(best); }); }
       /* 小节末：没有层的行照旧（末尾 forward 留下的空拍进报告 / 六线谱补休止）；有层的谱表两行都补到本谱表写到的最大时间 */
       const mineK = Object.keys(SK).filter(x => roleOf(x) === 'host' || (!tab && roleOf(x) === 'lay'));
       if (pair) { const tM = Math.max(0, ...mineK.map(x => SK[x].fill)); mineK.forEach(x => { if (SK[x].fill > 0 || tM > 0) gapK(SK[x].fill, tM, div); }); }
@@ -401,6 +447,10 @@ function censusFn(x) {
   { const r = pr('gchord'); T(r.skip.notes === 1 && r.grace0 && (r.grace0.notes || []).length === 1, 'S3⑤ 和弦倚音（<grace> 带 <chord>）计 skip.notes、第一个倚音照收', J([r.skip, r.grace0])); }
   { const r = pr('misc'), want = ['caesura', 'wavy-line', 'notehead-diamond', 'up-bow', 'pedal', 'bracket', 'dashes', 'lyric', 'dynamics', 'bar-style', 'fermata', 'cue'];
     T(want.every(n => r.OB[n] >= 1) && !r.silent, 'S3⑥ 杂项按名进报告：' + want.join(' / '), J(r.OB)); }
+  /* v70.8b S3⑧ <harmony> 台账（规格 §2.16 FN4 / FN5；静默丢 / 多报已由 S1 逐份核对，这里核点名与谱面） */
+  { const r = pr('harm');
+    T(r.OB['和弦拍位'] === 5 && r.OB.numeral === 1 && r.OB.inversion === 1 && r.OB['和弦类型'] === 2 && /和弦拍位 5/.test(r.txt) && /罗马数字和弦 1/.test(r.txt),
+      'S3⑧ <harmony> 台账：旋律行挪拍 / 同位覆盖 / 小节末丢、六线谱行覆盖 / offset 计「和弦拍位」5，numeral / inversion 按名、other 认不出与 subtract 计「和弦类型」2（v70.8a 全部静默）', J({ OB: r.OB, txt: r.txt })); }
   /* v70.5 B 组 S3⑦（静默丢 / 多报已由 S1 逐份核对；这里另核谱面形态） */
   { const L = pr('lay'), V3 = pr('v3'), X = pr('xst'), R2 = pr('rest2'), PO = pr('po'), TU = pr('tup');
     T(L.skip.voices === 0 && L.cols[0][0].length === 2 && V3.skip.voices === 2 && X.skip.voices === 0 && X.cols[0][0].join() === '4,1' && R2.skip.voices === 0 && R2.cols[0][0].length === 1
