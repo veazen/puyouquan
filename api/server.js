@@ -4,7 +4,7 @@
 // 部署：systemd 服务 pyq-api，nginx 各 vhost include snippets/pyq-api.conf 反代 /api/。
 const http = require('node:http');
 const crypto = require('node:crypto');
-const { q, now, tx, audit, SYS_ID, mergeUserInto, deleteScoreCascade, redeemApply, fulfillOrder, retractBroadcast } = require('./db');
+const { db, q, now, tx, audit, SYS_ID, mergeUserInto, deleteScoreCascade, redeemApply, fulfillOrder, retractBroadcast, adminScoreList, genRedeemCodes, redeemPage } = require('./db');
 const { AsyncLocalStorage } = require('node:async_hooks');
 const pathMod = require('node:path');
 const { sendSms } = require('./sms');
@@ -156,7 +156,9 @@ function authUser(req) {
 }
 
 /* ---------- 请求辅助 ---------- */
-class ApiError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+/* 期 1a §3.0：可选第三参＝机器码（{error, code}，前端按码分支，如 need_reason 弹原因框）、第四参＝附加字段（如 bulk_item 的 index / id）；
+   不带 code 的旧错误照旧只有 {error} */
+class ApiError extends Error { constructor(status, msg, code, extra) { super(msg); this.status = status; if (code) this.apiCode = code; if (extra) this.apiExtra = extra; } }
 const { scoreDataDanger } = require('./scoredata');   // v62.5 A1a 谱面数据按字段校验（admin.js scan-xss 共用）
 const KIND = require('./kindname');   // v67.6 统一谱名表 api/kindname.js（与编辑器内联的 PQ_KIND 同一份规则）
 const PZQ = require('./pzq');   // 分类升级 P1 谱库搜索词解析（同义词 / 停用词 / 0 结果退路，方案 §七；不进 PQ_KIND 同步段）
@@ -301,7 +303,7 @@ function pubShape(row) {
   try { o = pubShapeData(row); }
   catch (_) { o = { type: 'vocal', typeLabel: '曲谱', pz: 'jianpu', sub: 'gequ', inst: '', also: [], fx: null, measures: 0, cover: [], key: '', tempo: 0, beats: 0, unit: 0, verses: 0, composer: '', dsinger: false, capo: 0, intent: '', mode: '' }; }
   const cr = creditOf(row.singer, o.composer, o.dsinger);
-  return { id: row.id, title: row.title, singer: cr.singer, composer: cr.composer, author: row.author, updated_at: row.updated_at,
+  const card = { id: row.id, title: row.title, singer: cr.singer, composer: cr.composer, author: row.author, updated_at: row.updated_at,
     /* 分类升级 P0：新谱种字段（旧 type 照旧返回、取值不变；P1 起谱库筛选读这几项）——pz / sub 主谱种 › 二级、inst 乐器身份、also 也出现在（'jianpu.gequ'…）、fx 分面（在末尾） */
     type: o.type, typeLabel: o.typeLabel, pz: o.pz, sub: o.sub, inst: o.inst, also: o.also, price: 0, measures: o.measures, cover: o.cover,
     /* v60.7 thumb 从 0/1 改传 thumb_at 时间戳：既当有无标志（truthy 判断不变），又给前端当
@@ -313,6 +315,40 @@ function pubShape(row) {
     /* v60.98 卡片带浏览/收藏数（产品指示：计数在谱库曲谱卡上显示；likes 一并透传备用） */
     views: +row.views || 0, likes: +row.likes || 0, favs: +row.favs || 0,
     fx: o.fx };   /* 分类升级 P0：分面放最后（嵌套对象，排在既有字段之后） */
+  /* 期 1a §2.9 后台谱种覆盖（scores.kind_ovr）：合法时卡片 pz / sub 换成覆盖值，also 去掉与覆盖同一级的项和原主谱种；
+     inst / fx / type / typeLabel 不动（谱名印在谱面上，后台不改）。套在 pubShapeData 之后——shapeCache 不受覆盖影响；没有覆盖的谱输出逐字节不变 */
+  if (row.kind_ovr != null) { const ov = kindOvrOf(row.kind_ovr); if (ov) {
+    const orig = card.pz + '.' + card.sub;
+    card.also = arr(card.also).filter(x => String(x).split('.')[0] !== ov.pz && x !== orig);
+    card.pz = ov.pz; card.sub = ov.sub;
+  } }
+  return card;
+}
+/* 期 1a §2.2 谱种 / 来源缓存的口径（与 pubShapeData 同一份推断、同样的兜底：解析失败按 {} → 简谱 › 歌曲） */
+const SRC_VIA = ['mxl', 'midi', 'gp', 'arr'];   /* 与编辑器 srcNorm 的 SRC_VIA 同一张表 */
+const SRC_NAMES = { mxl: 'MusicXML 导入', midi: 'MIDI 导入', gp: 'Guitar Pro 导入', arr: '智能配谱', lib: '官方曲库', native: '站内制作' };
+function kindOvrOf(v) {
+  if (v == null || v === '') return null;
+  let o = v; if (typeof v === 'string') { try { o = JSON.parse(v); } catch (_) { return null; } }
+  if (!o || typeof o !== 'object' || typeof o.pz !== 'string' || typeof o.sub !== 'string' || !o.pz || !o.sub) return null;
+  return KIND.pzHas(o.pz, o.sub) ? { pz: o.pz, sub: o.sub } : null;
+}
+const dataObjOf = s => { let d = {}; try { d = JSON.parse(s); } catch (_) {} return d && typeof d === 'object' ? d : {}; };
+function kindInfer(d) {
+  let pk = null; try { pk = KIND.pubKindOf(d && typeof d === 'object' ? d : {}); } catch (_) {}
+  return pk ? { pz: pk.pz, sub: pk.sub, typeLabel: pk.typeLabel } : { pz: 'jianpu', sub: 'gequ', typeLabel: '曲谱' };
+}
+function srcKindOf(id, d) {
+  if (/^lib-/.test(String(id || ''))) return 'lib';
+  const s = d && typeof d === 'object' && !Array.isArray(d) ? d.src : null;
+  const v = s && typeof s === 'object' && !Array.isArray(s) ? s.via : '';
+  return typeof v === 'string' && SRC_VIA.indexOf(v) >= 0 ? v : 'native';
+}
+/* 一行的生效谱种＋来源：覆盖合法 → 覆盖值，否则按草稿推断（d＝已解析的对象，或 data 字符串） */
+function kindCalc(id, d, ovRaw) {
+  const obj = typeof d === 'string' ? dataObjOf(d) : (d && typeof d === 'object' ? d : {});
+  const ov = kindOvrOf(ovRaw), k = ov || kindInfer(obj);
+  return { pz: k.pz || 'jianpu', sub: k.sub || 'gequ', src: srcKindOf(id, obj) };   /* 兜底保证非空：回填按 kind_pz IS NULL 找活，不能留在 NULL 里反复重试 */
 }
 /* v60.6 曲谱实例缩图：只收栅格图（webp/jpeg/png），按魔数硬校验后落库。
    收栅格不收 SVG 是安全取舍——SVG 同源直开会执行内嵌脚本，栅格没有脚本面。 */
@@ -344,10 +380,14 @@ const needUser = id => { const u = q.userById.get(String(id || '')); if (!u) thr
 /* 平台方案期 0（docs/plan-2026-12-admin.md §5.7）：审计与业务写同一事务——/api/admin/* 的写请求整体包在 tx() 里（见 HTTP 服务），
    这里**不再吞错**：审计写失败＝业务回滚、接口 500。请求来源（ip / ua）从请求上下文取，调用处不用改。 */
 const reqCtx = new AsyncLocalStorage();
-function adminLog(adminId, action, target, detail) {
+/* 期 1a §3.0：审计行自动带权限点 perm（路由表第 5 个元素，处理函数可按分支改写，如私有谱查看记 content.review）与请求 id req_id（批量各行共享） */
+const ctxPerm = () => { const st = reqCtx.getStore(); return st && st.perm || null; };
+const ctxReqId = () => { const st = reqCtx.getStore(); return st && st.reqId || null; };
+function admPerm(p) { const st = reqCtx.getStore(); if (st) st.perm = p; }
+function adminLog(adminId, action, target, detail, at) {   /* at：调用方取好的时间点（秒，缺省现取；审核修第 2 轮） */
   const st = reqCtx.getStore(), req = st && st.req;
-  audit({ admin_id: adminId, action, target, detail, via: 'http',
-    ip: req ? ipOf(req) : null, ua: req ? String(req.headers['user-agent'] || '') : null });
+  audit({ admin_id: adminId, action, target, detail, at, via: 'http',
+    ip: req ? ipOf(req) : null, ua: req ? String(req.headers['user-agent'] || '') : null, perm: ctxPerm(), req_id: ctxReqId() });
 }
 /* 被拒的后台请求记 ok=0（跨站 / Content-Type 不对 / 越权）：只记已登录用户（匿名的 401 不落库，免得被刷表），
    单独写、失败只记日志——「记录拒绝」本身不能变成 500 */
@@ -365,7 +405,7 @@ function auditDeny(user, req, status, why) {
   if (!user || !denyAllow(user.id)) return;
   try {
     audit({ admin_id: user.id, action: 'deny', target: req.method + ' ' + req.url.split('?')[0].slice(0, 120), detail: status + ' ' + String(why || '').slice(0, 120),
-      via: 'http', ok: 0, ip: ipOf(req), ua: String(req.headers['user-agent'] || '') });
+      via: 'http', ok: 0, ip: ipOf(req), ua: String(req.headers['user-agent'] || ''), perm: ctxPerm(), req_id: ctxReqId() });   /* 期 1a：路由匹配前就被闸拒掉的没有权限点（perm 为空） */
   } catch (e) { console.error('auditDeny', e.message); }
 }
 /* 平台方案期 0 §5.1 / §5.6 后台请求级防护（只对 /api/admin/*；全站其他接口与支付回调不受影响）：
@@ -395,6 +435,14 @@ function adminWriteQuota(user) {
   if (m !== admWinMin) { admWinMin = m; admWrites.clear(); }
   const n = (admWrites.get(user.id) || 0) + 1; admWrites.set(user.id, n);
   if (n > ADMIN_WRITE_RPM) throw new ApiError(429, '后台写操作太频繁，请一分钟后再试');
+}
+/* 期 1a §3.13：批量按条数扣写额度——分发器已为本请求扣过 1 次，这里再扣 extra 次；额度不够 → 429、不扣、什么都不写 */
+function adminWriteQuotaN(user, extra) {
+  const m = Math.floor(Date.now() / 60000);
+  if (m !== admWinMin) { admWinMin = m; admWrites.clear(); }
+  const cur = admWrites.get(user.id) || 0;
+  if (cur + extra > ADMIN_WRITE_RPM) throw new ApiError(429, '后台写操作太频繁，请一分钟后再试');
+  admWrites.set(user.id, cur + extra);
 }
 
 /* ---------- v60.87 站内信 ----------
@@ -920,11 +968,341 @@ const catsCache = { k: '', t: 0, v: null };
 /* ---------- 平台方案期 0：审核预览视图 / 统计新口径 / 系统状态 ---------- */
 const RT_TTL = 300, RT_USES = 3;
 const ZHIPU_ORIGIN = process.env.ZHIPU_ORIGIN || 'https://zhipu.puyouquan.com';
-function adminScoreView(s) {
-  const au = q.userById.get(s.user_id);
+/* 期 1a §3.4：期 0 字段一个不动，只增 user_id / pub_at / sub_at / takedown / purge_at / kind / kind_ovr / src / official / mine（与列表项同口径）。
+   编辑器审核预览（/api/review/scores/:id?rt=）返回同一形状，忽略多出的字段 */
+function adminScoreView(s, me) {
+  const au = q.userById.get(s.user_id), st = q.scoreState.get(s.id) || {};
   return { id: s.id, title: s.title, singer: s.singer, author: au ? au.nickname : '',
     status: s.status, review_note: s.review_note || '', updated_at: s.updated_at, data: JSON.parse(s.data),
-    revision: s.status === 'published' && s.rev_status === 'pending' ? 1 : 0, rev_status: s.rev_status || '' };
+    revision: s.status === 'published' && s.rev_status === 'pending' ? 1 : 0, rev_status: s.rev_status || '',
+    user_id: s.user_id, pub_at: st.pub_at == null ? null : st.pub_at, sub_at: st.sub_at == null ? null : st.sub_at,
+    takedown: admTakedownOf(st), purge_at: st.purge_at == null ? null : st.purge_at,
+    kind: st.kind_pz ? { pz: st.kind_pz, sub: st.kind_sub || '' } : null, kind_ovr: kindOvrOf(st.kind_ovr) ? 1 : 0, src: st.src_kind || null,
+    official: s.user_id === offId() ? 1 : 0, mine: me && s.user_id === me ? 1 : 0 };
+}
+
+/* ====================== 平台方案期 1a（docs/spec-2026-12-admin-1a.md）：新后台的服务端 ======================
+   期 1a 仍用期 0 的 adminGate ＋ requireAdmin；权限点只标在路由表第 5 个元素上（期 3 换 requirePerm）。
+   不变量：后台任何操作不改 updated_at（作者云同步的冲突判据）、data / title / singer 与全部 pub_*（快照只有审核通过的 scoreSnap 会刷） */
+/* 权限点取值集合＝方案 §5.4 表（期 3 的 PERMS 由它展开）；启动时核对每条 /api/admin 路由都标了、取值在集合内 */
+const PERM_POINTS = new Set(['overview.view', 'content.view', 'content.review', 'content.takedown', 'content.delete', 'report.handle', 'ticket.handle',
+  'library.manage', 'library.refresh', 'feature.manage', 'user.view', 'user.sanction', 'user.role', 'ent.grant', 'user.erase', 'ops.bcast', 'ops.codes',
+  'ops.message', 'ops.course', 'trade.view', 'quality.view', 'sys.view', 'sys.audit', 'sys.config', 'staff.manage']);
+const SELF_MSG = '不能处理自己的曲谱（请由另一位管理员处理）';
+const PURGE_DAYS = 30, REASON_MIN = 2, REASON_MAX = 100, NOTE_MAX = 200, BULK_MAX = 50;
+const ADM_STATUS = new Set(['all', 'queue', 'published', 'rejected', 'private', 'platform', 'owner', 'recycle']);
+let OFF_ID = null;   /* 官方账号（phone='00000000000'，曲库 lib-* 与示例谱的主人）：建库种子时就有，查到即缓存 */
+const offId = () => OFF_ID || (OFF_ID = (q.officialId.get() || {}).id || null);
+const ulen = s => Array.from(String(s)).length;
+const ymdBJ = t => new Date((t + 8 * 3600) * 1000).toISOString().slice(0, 10);   /* 清除日按北京时间写 */
+function admState(id) {
+  const s = ID_RE.test(String(id || '')) && q.scoreState.get(String(id));
+  if (!s) throw new ApiError(404, '谱面不存在');
+  return s;
+}
+function admNotSelf(s, u) { if (s.user_id === u.id) throw new ApiError(403, SELF_MSG, 'self_op'); }
+/* 必填文字（去首尾空白后 min–max 字；不含控制字符以外的限制——输出点一律转义） */
+function admText(v, min, max, msg, code) {
+  const s = typeof v === 'string' ? v.trim() : '';
+  const n = ulen(s);
+  if (n < min || n > max) throw new ApiError(400, msg, code);
+  return s;
+}
+const admNote = v => admText(v, 1, NOTE_MAX, '原因需为 1–' + NOTE_MAX + ' 字（会通过站内信发给作者）');
+const admReason = v => admText(v, REASON_MIN, REASON_MAX, '查看私有草稿需要填写原因（会记入审计）', 'need_reason');
+/* §2.7 私有草稿查看：读内容（或由内容算出的东西）之前必须给原因，放行一次记一行 view:score（权限点 content.review）。
+   GET 不在写事务里：先写审计再取数据，审计写失败＝500、不返回内容 */
+/* 审核修：
+   · D4 旧版后台（admin.html）不带原因、也不带新后台的请求标记 X-PYQ-Admin——完全没给原因时提示去新后台（新后台按 code 弹原因框，看不到这句）；
+   · SEC-4 带原因的 GET 会写一行审计（有副作用）：不发 Fetch Metadata 的旧浏览器跨站顶层导航带得上 Lax cookie、又没有 Origin，闸放行——
+     所以 GET 还要 Sec-Fetch-Site: same-origin 或 X-PYQ-Admin: 1（自定义头，跨站导航带不上，跨源 fetch 要预检、服务端不应答）之一，否则 403 */
+function admViewPrivate(u, s, reason, at) {
+  const st = reqCtx.getStore(), req = st && st.req;
+  const mark = !!req && req.headers['x-pyq-admin'] === '1';
+  if (!mark && (reason == null || String(reason).trim() === '')) throw new ApiError(400, '查看私有草稿需要填写原因（会记入审计）。旧版后台不能填写原因，请到新后台 www.puyouquan.com/admin/ 查看', 'need_reason');
+  const r = admReason(reason);
+  if (req && req.method === 'GET' && !mark && req.headers['sec-fetch-site'] !== 'same-origin') throw new ApiError(403, '跨站请求已拒绝（请在后台页面里查看私有草稿）');
+  admPerm('content.review');
+  adminLog(u.id, 'view:score', s.id, r, at);
+}
+const ST_CN = { published: '已上架', pending: '待审核', rejected: '已驳回', private: '私有' };
+function admStLabel(s) {
+  if (s.purge_at != null) return '回收站';
+  if (s.status === 'published' && s.rev_status === 'pending') return '更新审核中';
+  if (s.status === 'private' && s.takedown_by === 'platform') return '平台下架';
+  if (s.status === 'private' && s.takedown_by === 'owner') return '作者下架';
+  return ST_CN[s.status] || String(s.status || '');
+}
+const badState = (s, why) => new ApiError(409, '当前状态不能执行这个操作：' + (why || admStLabel(s)), 'bad_state');
+/* 列表参数（§3.0）：cursor＝<排序键整数>:<rowid>（对前端不透明）；limit 缺省 50（兑换码 100）、上限 200、非法按缺省 */
+function admCursorOf(sp) {
+  const c = sp.get('cursor');
+  if (c == null || c === '') return null;
+  const mm = /^(\d{1,12}):(\d{1,15})$/.exec(c);
+  if (!mm) throw new ApiError(400, 'cursor 不合法', 'bad_cursor');
+  return { k: +mm[1], r: +mm[2] };
+}
+function admLimitOf(v, dflt) { const n = parseInt(v, 10); return n >= 1 ? Math.min(200, n) : dflt; }
+const admTakedownOf = r => r && r.takedown_by ? { by: r.takedown_by, note: r.takedown_note || '', at: r.takedown_at == null ? null : r.takedown_at, lock: r.takedown_lock ? 1 : 0 } : null;
+/* 能做的操作（§3.3 acts 表；本人的谱一律 []，前端照此出按钮，服务端仍按 §2.5 / §2.8 校验） */
+function admActs(r, mine) {
+  if (mine) return [];
+  if (r.purge_at != null) return ['restore'];
+  /* 审核修 F7：官方曲库谱（lib-*）的元数据只在仓库改（方案 §4.3.2）——不给「改谱种」，也不给「退回修改」（站内信会发给没人看的官方系统账号） */
+  const lib = /^lib-/.test(r.id), kind = lib ? [] : ['kind'], ret = lib ? [] : ['return'];
+  if (r.status === 'pending' || (r.status === 'published' && r.rev_status === 'pending')) return ['approve', 'reject', ...ret, 'takedown', 'delete', ...kind];
+  if (r.status === 'published') return ['takedown', ...ret, 'delete', ...kind];
+  if (r.status === 'rejected') return ['delete', ...kind];
+  if (r.status === 'private' && r.takedown_by === 'platform') return [...(r.pub_at != null ? ['restore'] : []), 'delete', ...kind];
+  return ['delete', ...kind];
+}
+/* 审核修（F2 / SEC-1 / D3）：同一 id 的平台处置史。作者用自己的删除接口删掉云端行、再让编辑器把本机副本以同一 id 同步上来（或到期清除后重传）时，
+   行上的下架 / 锁定 / 回收站记录已随旧行删除——按该 id 的审计（q.admDecisive，新到旧）判当初的处置，与 db.js ADM_RESUB 同一口径：
+   · 只认「这一行建立之时或之前」的事件（created_at ≤ 行的 created_at）：之后的事件本来就写在行上；行上被未审计的路径清掉的（如管理员本人直发），以行为准；
+   · resub：最近一次「下架 / 删除 / 清除 / 同时下架的退回」比「审核通过 / 恢复上架」新 → 重提，带原因（去掉「标题 · 」前缀与固定后缀）；「移出回收站」不算；
+   · lock：最近一次「平台下架 / 审核通过 / 恢复上架 / 同时下架的退回 / 命令行解锁」是带「 · 锁定」的平台下架 → 仍锁定（删除、清除都不解锁：版权投诉成立只能走申诉，
+     申诉成立后在服务器上 admin.js unlock 写一行 cli:unlock——删掉重建的行、还没重建的 id 都管用；审核修第 2 轮 R1-LOCK-STUCK）；
+   · del：最近一次「删除 / 恢复 / 清除 / 通过」是平台删除、且还没到清除日 → 仍在回收站（过了清除日按「已清除」处理：可重提，purged=1） */
+const RX_LOCK = / · 锁定$/, RX_RET_TD = / · 同时下架( · 预览内)?$/, RX_RECYC = / · 移出回收站$/;
+function admEvNote(l, title) {
+  let d = String(l.detail || '');
+  const t = String(title || '');
+  if (d === t) return '';
+  if (t && d.startsWith(t + ' · ')) d = d.slice(t.length + 3);
+  return d.replace(/ · 批量 \d+ 首$/, '').replace(/ · 预览内$/, '').replace(/ · 同时下架$/, '').replace(/ · 锁定$/, '').replace(/ · 清除日 \d{4}-\d{2}-\d{2}$/, '');
+}
+function admHist(r) {
+  const out = { resub: null, lock: null, del: null };
+  if (!r || r.created_at == null) return out;
+  const born = r.created_at, t = now();
+  let fR = false, fL = false, fD = false;
+  for (const l of q.admDecisive.all(r.id)) {
+    const a = l.action, d = String(l.detail || ''), mine = l.created_at <= born;
+    const clear = a === 'approve' || (a === 'content:restore' && !RX_RECYC.test(d));
+    if (!fR && (clear || a === 'unpublish' || a === 'content:takedown' || a === 'content:delete' || a === 'content:purge' || a === 'content:return')) {
+      fR = true;
+      if (!clear && mine) {
+        const gone = a === 'content:purge' || a === 'content:delete';
+        out.resub = { note: admEvNote(l, r.title), at: l.created_at, purged: gone ? 1 : 0 };
+      }
+    }
+    if (!fL && (clear || a === 'content:takedown' || a === 'cli:unlock' || (a === 'content:return' && RX_RET_TD.test(d)))) {
+      fL = true;
+      if (a === 'content:takedown' && RX_LOCK.test(d) && mine) out.lock = { note: admEvNote(l, r.title), at: l.created_at };
+    }
+    if (!fD && (a === 'approve' || a === 'content:restore' || a === 'content:delete' || a === 'content:purge')) {
+      fD = true;
+      if (a === 'content:delete' && mine && t < l.created_at + PURGE_DAYS * 86400) out.del = { note: admEvNote(l, r.title), at: l.created_at, purge_at: l.created_at + PURGE_DAYS * 86400 };
+    }
+    if (fR && fL && fD) break;
+  }
+  return out;
+}
+/* 队列类型（§3.3）：更新审核 / 平台下架后重提（takedown_by='platform'，或这一行是删掉后以同一 id 重传的、当初被平台处置过：admHist）/ 新发布 */
+function admQueueType(r) {
+  if (r.status === 'published' && r.rev_status === 'pending') return { type: 'revision', resubmit: null };
+  if (r.status !== 'pending') return { type: null, resubmit: null };
+  if (r.takedown_by === 'platform') return { type: 'resubmit', resubmit: { note: r.takedown_note || '', at: r.takedown_at == null ? null : r.takedown_at, purged: 0 } };
+  const h = admHist(r).resub;
+  if (h) return { type: 'resubmit', resubmit: h };
+  return { type: 'new', resubmit: null };
+}
+function admItem(r, me, queue, t) {
+  const mine = r.user_id === me ? 1 : 0, revision = r.status === 'published' && r.rev_status === 'pending' ? 1 : 0;
+  const enc = encodeURIComponent(r.id);
+  const thumb = r.status === 'published' && !revision ? (r.pub_thumb_at ? '/api/pub/' + enc + '/thumb?v=' + r.pub_thumb_at : null)
+    : r.status !== 'private' && r.thumb_at ? '/api/admin/scores/' + enc + '/thumb?v=' + r.thumb_at : null;
+  const o = { id: r.id, title: r.title || '', pub_title: r.pub_title == null ? null : r.pub_title, singer: r.singer || '',
+    status: r.status, revision, rev_status: r.rev_status || '', rev_note: r.rev_note || '', review_note: r.review_note || '',
+    user_id: r.user_id, author: r.author || '', official: r.user_id === offId() ? 1 : 0, lib: /^lib-/.test(r.id) ? 1 : 0, mine,
+    kind: r.kind_pz ? { pz: r.kind_pz, sub: r.kind_sub || '' } : null, kind_ovr: kindOvrOf(r.kind_ovr) ? 1 : 0, src: r.src_kind || null,
+    takedown: admTakedownOf(r), purge_at: r.purge_at == null ? null : r.purge_at, updated_at: r.updated_at,
+    pub_at: r.pub_at == null ? null : r.pub_at, sub_at: r.sub_at == null ? null : r.sub_at,
+    views: +r.views || 0, favs: +r.favs || 0, reports: +r.reports || 0, thumb,
+    view: r.status === 'published' && !revision ? 'pub' : r.status === 'private' ? 'reason' : 'ticket',
+    acts: admActs(r, mine) };
+  if (queue) {
+    const qt = admQueueType(r);
+    o.type = qt.type; o.wait = r.sub_at == null ? 0 : Math.max(0, t - r.sub_at); o.resubmit = qt.resubmit;
+  }
+  return o;
+}
+/* 站内信（审核类）：作者是本人时不发（期 0 口径；自操作已在前面拒掉，这里只是兜底） */
+const admNotify = (s, u, title, body, link) => { if (s.user_id !== u.id) notify(s.user_id, 'review', title, body, link); };
+const nmOf = s => '《' + (s.title || '未命名曲谱') + '》';
+const mineLink = id => 'https://zhipu.puyouquan.com/?mine=' + encodeURIComponent(id);
+/* T2 平台下架（单条 / 批量 / 退回修改时同时下架共用）：前置 status ∈ {published, pending} 且不在回收站 */
+function admTakedownApply(s, note, lock, u, sfx) {
+  if (!(s.status === 'published' || s.status === 'pending') || s.purge_at != null) throw badState(s);
+  const t = now();
+  q.scoreTakedown.run(note, note, t, lock ? 1 : 0, s.id);
+  admNotify(s, u, '你的曲谱' + nmOf(s) + '已被平台下架', lock
+    ? '下架原因：' + note + '。这首谱因版权投诉成立已被锁定，不能重新发布；如有异议请联系 support@puyouquan.com。'
+    : '下架原因：' + note + '。曲谱已回到你的私有状态，可修改后重新发布（会重新进入审核）。', mineLink(s.id));
+  adminLog(u.id, 'content:takedown', s.id, (s.title || '') + ' · ' + note + (lock ? ' · 锁定' : '') + (sfx || ''));
+  return { ok: true, status: 'private', takedown: { by: 'platform', note, at: t, lock: lock ? 1 : 0 } };
+}
+/* /review 的四种动作（单条 / 批量驳回 / 预览内操作条共用同一段代码）。前置不满足 → 409 bad_state（行为变化只发生在原本非法的转移上） */
+function admReviewApply(s, act, note, u, opt) {
+  opt = opt || {};
+  const sfx = opt.suffix || '', t = now(), nm = nmOf(s);
+  const isRev = s.status === 'published' && s.rev_status === 'pending', isNew = s.status === 'pending';
+  if (act === 'approve' || act === 'reject') {
+    if (!isNew && !isRev) throw badState(s);
+    if (isRev) {   /* v62.5 A1b 更新审核：通过＝用草稿刷新快照；驳回＝只记修订驳回原因，谱库继续展示上一版、谱不下架 */
+      if (act === 'approve') { q.scoreSnap.run(t, s.id); baiduPush([s.id]); }
+      else q.scoreRevSet.run('rejected', note, s.id);
+      adminLog(u.id, act === 'approve' ? 'rev-approve' : 'rev-reject', s.id, (s.title || '') + (note ? ' · ' + note : '') + sfx);
+      if (act === 'approve') admNotify(s, u, '你的曲谱' + nm + '的更新已通过审核', '谱库已换成你的最新版本。', 'https://puku.puyouquan.com/kanpu.html?pub=' + encodeURIComponent(s.id));
+      else admNotify(s, u, '你的曲谱' + nm + '的更新未通过审核', '驳回原因：' + note + '。谱库仍展示上一版；修改后可再次提交更新审核。', mineLink(s.id));
+      return { ok: true, status: 'published', revision: act === 'approve' ? 'applied' : 'rejected' };
+    }
+    if (act === 'approve') { q.scoreReview.run('published', '', s.id); q.scoreSnap.run(t, s.id); q.scoreTakedownClear.run(s.id); }   /* T8：新发布通过另清下架记录 */
+    else { q.scoreReview.run('rejected', note, s.id); q.scoreRevSet.run('', '', s.id); }   /* T9：下架记录不动（再提交仍算重提） */
+    adminLog(u.id, act, s.id, (s.title || '') + (note ? ' · ' + note : '') + sfx);
+    if (act === 'approve') {
+      baiduPush([s.id]);   /* v61.7 过审上架即推百度（未配 token 静默跳过） */
+      admNotify(s, u, '你的曲谱' + nm + '已通过审核并上架', '现在所有人都能在谱库看到它了。', 'https://puku.puyouquan.com/kanpu.html?pub=' + encodeURIComponent(s.id));
+    } else admNotify(s, u, '你的曲谱' + nm + '未通过审核', '驳回原因：' + note + '。修改后可重新提交发布。', mineLink(s.id));
+    return { ok: true, status: act === 'approve' ? 'published' : 'rejected' };
+  }
+  if (act === 'unpublish') {   /* 旧页「下架」：T2，锁不动；期 0 行为另放行 rejected；审计照旧记 unpublish */
+    if (!(s.status === 'published' || s.status === 'pending' || s.status === 'rejected') || s.purge_at != null) throw badState(s);
+    q.scoreTakedownKeep.run(note, note, t, s.id);
+    adminLog(u.id, 'unpublish', s.id, (s.title || '') + (note ? ' · ' + note : '') + sfx);
+    admNotify(s, u, '你的曲谱' + nm + '已被平台下架', (note ? '下架原因：' + note + '。' : '') + '曲谱已回到你的私有状态，可修改后重新发布。', mineLink(s.id));
+    return { ok: true, status: 'private' };
+  }
+  /* return 退回修改（T10）：待审新发布 → 已驳回；更新审核 → 修订驳回；已上架 → 不改状态（takedown:true 时同时平台下架） */
+  if (!isNew && s.status !== 'published') throw badState(s);
+  const off = !!opt.takedown && s.status === 'published';
+  let res, tail;
+  if (off) {
+    q.scoreTakedown.run(note, note, t, 0, s.id);
+    res = { ok: true, status: 'private' }; tail = '曲谱已暂时下架；修改后重新发布会再次进入审核。';
+  } else if (isNew) {
+    q.scoreReview.run('rejected', note, s.id); q.scoreRevSet.run('', '', s.id);
+    res = { ok: true, status: 'rejected' }; tail = '修改后可重新提交发布。';
+  } else if (isRev) {
+    q.scoreRevSet.run('rejected', note, s.id);
+    res = { ok: true, status: 'published', revision: 'rejected' }; tail = '谱库仍展示上一版；修改后可再次提交更新审核。';
+  } else {
+    res = { ok: true, status: 'published' }; tail = '谱库仍在展示；请修改后提交更新审核。';
+  }
+  admNotify(s, u, '你的曲谱' + nm + '需要修改', '修改意见：' + note + '。' + tail, mineLink(s.id));
+  adminLog(u.id, 'content:return', s.id, (s.title || '') + ' · ' + note + (off ? ' · 同时下架' : '') + sfx);
+  return res;
+}
+/* §2.6 运行时配置：模板（缺省＝旧页 admin.html 的 REJECTS 五条原文 / §3.2 的四条退回模板） */
+const TPL_DEFAULT = {
+  reject_tpl: ['谱面音符/节拍错误较多', '歌词与旋律对位有误', '曲谱信息不完整（标题/演唱者/调号）', '与谱库已有曲谱重复', '涉嫌侵权风险，请确认授权'],
+  return_tpl: ['标题或演唱者填写有误', '词曲作者署名不完整', '谱种不对（请在编辑器里改谱型后再提交）', '缺少调号 / 拍号 / 速度等基本信息'],
+};
+function settingGet(k) { const r = q.setGet.get(k); if (!r) return undefined; try { return JSON.parse(r.v); } catch (_) { return undefined; } }
+function tplGet(k) {
+  const v = settingGet(k);
+  return Array.isArray(v) && v.length && v.every(x => typeof x === 'string') ? v : TPL_DEFAULT[k].slice();
+}
+/* §3.5 更新对比：元数据逐项 ＋ 谱面数量（服务端解析计数，不渲染）。notes＝旋律列 deg>0 记 1 ＋ adds 个数，六线谱列 notes 非空项数 */
+function notesOf(d) {
+  let n = 0;
+  for (const m of arr(d.measures)) {
+    if (!m || typeof m !== 'object') continue;
+    for (const cols of arr(m.voxes)) for (const c of arr(cols)) if (c && typeof c === 'object') { if (sNum(c.deg) > 0) n++; n += arr(c.adds).length; }
+    for (const cols of arr(m.tabs)) for (const c of arr(cols)) if (c && typeof c === 'object') n += arr(c.notes).filter(x => x && typeof x === 'object').length;
+  }
+  return n;
+}
+function diffSide(d, title, singer, thumbAt) {
+  const k = kindInfer(d), b = sNum(d.beats), un = sNum(d.unit);
+  let measures = 0; try { measures = meaCountOf(d); } catch (_) { measures = arr(d.measures).length; }
+  return { title: title || '', singer: singer || '', composer: sStr(d.composer).slice(0, 60), lyricist: sStr(d.lyricist).slice(0, 60),
+    key: sStr(d.key).slice(0, 6), meter: b && un ? b + '/' + un : '', tempo: sNum(d.tempo),
+    kind: { pz: k.pz, sub: k.sub }, typeLabel: k.typeLabel, measures, rows: arr(d.voxVoices).length + arr(d.tabVoices).length,
+    notes: notesOf(d), thumb_at: thumbAt == null ? null : thumbAt };
+}
+/* song.src 规整（＝编辑器 srcNorm：via 只认 SRC_VIA，sw 去控制字符、空白归一、前 40 字） */
+function srcNorm(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const o = {};
+  if (typeof v.via === 'string' && SRC_VIA.indexOf(v.via) >= 0) o.via = v.via;
+  if (typeof v.sw === 'string') { const w = Array.from(v.sw.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 40).join('').trim(); if (w) o.sw = w; }
+  return (o.via || o.sw) ? o : null;
+}
+
+/* §2.3 谱种 / 来源缓存回填（API 进程内；不进启动迁移、不用 CLI 抢写锁）。
+   第一阶段：kind_pz IS NULL 的行（走 idx_scores_kind）；第二阶段（只在规则版本 kind_ver 变了时）：按 rowid 全表一遍，跑完写回 admin_settings('kind_ver')。
+   每批至多 200 首且至多 50ms（先到为准；探针：200 首解析＋推断中位 137ms），SELECT 与 UPDATE 同一个 tx()，批间 setImmediate 让出；坏谱也写兜底值（不反复重试）。
+   规则版本＝api/kindname.js 文件内容 sha256 前 12 位：主线改了谱种规则，合入后第一次启动自动全表重算（重算期间列表显示旧值，新保存的谱立即按新规则） */
+const KIND_VER = (() => { try { return crypto.createHash('sha256').update(fs.readFileSync(pathMod.join(__dirname, 'kindname.js'))).digest('hex').slice(0, 12); } catch (_) { return 'unknown'; } })();
+const KIND_BATCH = 200, KIND_SLICE_MS = 50, KIND_LOG = process.env.KIND_BACKFILL_LOG === '1';
+const KIND_BACKFILL_DELAY_MS = process.env.KIND_BACKFILL_DELAY_MS != null && process.env.KIND_BACKFILL_DELAY_MS !== '' ? Math.max(0, +process.env.KIND_BACKFILL_DELAY_MS || 0) : 3000;
+/* 启动时定：规则版本对不上，且库里已有别的进程算过的行（可能是旧规则）→ 要全表重算；首次上线时整表都还没算（全 NULL），第一阶段算完即是新规则，直接记版本 */
+let kindFull = (() => { try { return settingGet('kind_ver') !== KIND_VER && !!q.kindAny.get(); } catch (_) { return false; } })();
+/* 时间片按「整批含提交」算：第一阶段每更新一行，SQLite 要把整行（含 data / pub_data / 缩图的溢出页，约 70KB）重写进 WAL，
+   提交（fsync）的耗时随行数涨——这里滑动估计每行处理耗时与每行提交耗时，预计超过 50ms 就收批（每批至少 1 首）。
+   回填期间关掉自动检查点，每批之后单独一步做被动检查点（把 WAL 抄回库文件）：检查点不叠在某一批的提交上，单次让出前的阻塞都在 50ms 上下 */
+let kindRunning = false, kindRowMs = 1, kindCommitRowMs = 1;
+const KIND_COMMIT_BASE = 8;   /* 每批固定开销（提交本身、取下一批 rowid）的预留 */
+function kindBackfill() {
+  if (kindRunning) return;
+  kindRunning = true;
+  const t0 = Date.now(); let phase = 1, lastRid = 0, n1 = 0, n2 = 0;
+  try { db.exec('PRAGMA wal_autocheckpoint = 0'); } catch (_) { /* 忽略 */ }
+  const finish = () => {
+    try { db.exec('PRAGMA wal_autocheckpoint = 1000'); db.exec('PRAGMA wal_checkpoint(PASSIVE)'); } catch (_) { /* 忽略 */ }
+    kindRunning = false;
+    if (n1 || n2) console.log('谱种缓存回填：第一阶段 ' + n1 + ' 首' + (n2 ? '、规则变更重算 ' + n2 + ' 首' : '') + '，用时 ' + ((Date.now() - t0) / 1000).toFixed(1) + ' 秒');
+  };
+  const ckpt = () => { try { db.exec('PRAGMA wal_checkpoint(PASSIVE)'); } catch (_) { /* 别的进程占着读锁时做不全，下一批再做 */ } setImmediate(step); };
+  const step = () => {
+    let more = false, n = 0;
+    try {
+      const b0 = Date.now(); let tEnd = 0;
+      tx(() => {
+        const ids = phase === 1 ? q.kindTodo.all(KIND_BATCH) : q.kindFrom.all(lastRid, KIND_BATCH);
+        for (const r of ids) {
+          if (n > 0 && Date.now() - b0 + kindRowMs + (n + 1) * kindCommitRowMs + KIND_COMMIT_BASE >= KIND_SLICE_MS) { more = true; break; }
+          const row = q.kindRow.get(r.rid);
+          if (row) { const k = kindCalc(row.id, row.data, row.kind_ovr); q.kindRowSet.run(k.pz, k.sub, k.src, r.rid); }
+          n++; lastRid = r.rid;
+        }
+        if (ids.length && n === ids.length) more = true;   /* 这一批做满了：可能还有下一批 */
+        if (!ids.length) {
+          if (phase === 1 && kindFull) { phase = 2; lastRid = 0; more = true; }
+          else { if (settingGet('kind_ver') !== KIND_VER) q.setPut.run('kind_ver', JSON.stringify(KIND_VER), SYS_ID, now()); kindFull = false; }
+        }
+        tEnd = Date.now();
+      });
+      const ms = Date.now() - b0;
+      if (n) {
+        kindRowMs = Math.min(20, kindRowMs * 0.7 + ((tEnd - b0) / n) * 0.3);
+        kindCommitRowMs = Math.min(20, kindCommitRowMs * 0.7 + (Math.max(0, Date.now() - tEnd - KIND_COMMIT_BASE) / n) * 0.3);
+      }
+      if (phase === 1) n1 += n; else n2 += n;
+      if (KIND_LOG && n) console.log('[kind-backfill] phase=' + phase + ' n=' + n + ' ms=' + ms + ' proc=' + (tEnd - b0));
+    } catch (e) { console.error('谱种缓存回填出错（10 分钟后重试）：', e.message); more = false; }
+    if (more) setImmediate(n ? ckpt : step); else finish();
+  };
+  setImmediate(step);
+}
+
+/* §2.5 T6 到期清除：回收站里 purge_at 到点的谱，每首一个 tx——级联删除 ＋ 审计 content:purge（系统账号、via=sys、actor=purge，detail 带原删除原因） */
+function purgeDue() {
+  let n = 0;
+  for (const r of q.purgeDue.all(now())) {
+    try {
+      tx(() => {
+        const lg = q.lastDeleteLog.get(r.id);
+        const why = lg ? String(lg.detail || '').replace(/ · 清除日 \d{4}-\d{2}-\d{2}$/, '') : (r.title || '') + ' · （原删除原因未记录）';
+        deleteScoreCascade(r.id, r.user_id);
+        audit({ admin_id: SYS_ID, via: 'sys', actor: 'purge', action: 'content:purge', target: r.id, detail: why });
+      });
+      n++;
+    } catch (e) { console.error('回收站清除失败（下次再试）：' + r.id + '：' + e.message); }
+  }
+  if (n) console.log('回收站到期清除：' + n + ' 首');
+  return n;
 }
 /* 北极星新口径（D5，§4.1.4）：7 天内**在编辑器里**有 export_png / export_mxl / export_mid / export_icard / print_dialog（只算 meta=editor）/ publish 任一的去重人；
    arrange_done 不再算（AI 制谱另看）。浏览器取消打印也会记 print_dialog，分不出真打印——另列「只打印」的人数作参考。
@@ -1023,6 +1401,7 @@ function housekeep() {
     q.rtPurge.run(now());
     q.ipQuotaPurge.run(new Date(Date.now() - 7 * 86400e3).toISOString().slice(0, 10));
   } catch (e) { console.error('housekeep', e.message); }
+  try { purgeDue(); } catch (e) { console.error('housekeep purge', e.message); }   /* 期 1a T6：回收站到期清除（启动一次、之后每 6 小时） */
 }
 housekeep();
 setInterval(housekeep, 6 * 3600e3).unref();
@@ -1371,9 +1750,14 @@ const routes = [
       const cap = q.entActive.get(u.id, 'vip', now()) ? MAX_SCORES_VIP : MAX_SCORES;
       if (q.scoreCount.get(u.id).n >= cap) throw new ApiError(403, `云端谱面数量已达上限（${cap}${cap === MAX_SCORES ? '，开通会员可扩容至 ' + MAX_SCORES_VIP : ''}）`);
     }
-    q.scoreUpsert.run(id, u.id, String(b.title || '').slice(0, 120), String(b.singer || '').slice(0, 60), data, t, now());
-    /* v62.5 A1b：已发布谱的保存只改草稿（公开端读快照）；管理员改自己的谱免审，直接刷新快照 */
-    if (exist && exist.status === 'published' && u.role === 'admin') q.scoreSnap.run(now(), id);
+    /* 期 1a §2.2：谱种 / 来源缓存在保存时现场算（scoreDataDanger 已通过），与写谱放进同一个 tx；行上有谱种覆盖时谱种仍取覆盖、只更新来源 */
+    const kc = kindCalc(id, b.data, null);
+    tx(() => {
+      const ov = exist ? kindOvrOf((q.scoreKindOvrGet.get(id) || {}).kind_ovr) : null;
+      q.scoreUpsertK.run(id, u.id, String(b.title || '').slice(0, 120), String(b.singer || '').slice(0, 60), data, t, now(), ov ? ov.pz : kc.pz, ov ? ov.sub : kc.sub, kc.src);
+      /* v62.5 A1b：已发布谱的保存只改草稿（公开端读快照）；管理员改自己的谱免审，直接刷新快照 */
+      if (exist && exist.status === 'published' && u.role === 'admin') q.scoreSnap.run(now(), id);
+    });
     return { saved: true, updated_at: t };
   }],
   ['DELETE', /^\/api\/scores\/([A-Za-z0-9_-]+)$/, true, (m, b, u) => {
@@ -1391,18 +1775,29 @@ const routes = [
     const s = needScore(m[1]);
     if (s.user_id !== u.id) throw new ApiError(403, '只能发布自己的曲谱');
     if (!isCreator(u)) throw new ApiError(403, '请先在个人中心「成为创作者」');
-    /* v62.5 A1b 已发布谱再点发布＝「提交更新审核」：公开端在通过前一直是旧快照；
-       草稿与快照相同则无事可审（返回 unchanged）；管理员免审直接刷新快照 */
-    if (s.status === 'published') {
-      if (!s.pub_dirty) return { published: true, status: 'published', unchanged: true };
-      if (u.role === 'admin') { q.scoreSnap.run(now(), s.id); baiduPush([s.id]); return { published: true, status: 'published', revision: 'applied' }; }
-      q.scoreRevSet.run('pending', '', s.id);
-      return { published: true, status: 'published', revision: 'pending' };
-    }
-    const st = u.role === 'admin' ? 'published' : 'pending';
-    q.scoreReview.run(st, '', s.id);
-    if (st === 'published') { q.scoreSnap.run(now(), s.id); baiduPush([s.id]); }   /* v61.7 直发上架即推百度（未配 token 静默跳过） */
-    return { published: st === 'published', status: st, pending: st === 'pending' };
+    /* 期 1a T7x / T7y：版权投诉成立锁定的、在回收站里的不能重新发布（编辑器原样弹出 error 文案）。
+       平台下架的照常重发进待审，下架记录保留——队列据此标「重提」并显示原下架原因（D4） */
+    /* 审核修（F2 / SEC-1 / D3）：作者先用自己的删除接口删掉云端行、再以同一 id 重传，行上的锁定 / 回收站记录就没了——再按该 id 的审计判一次（admHist） */
+    const hist = s.takedown_lock || s.purge_at != null ? null : admHist(s);
+    if (s.takedown_lock || (hist && hist.lock)) throw new ApiError(403, '这首谱因版权投诉成立已被锁定，不能重新发布；如有异议请联系 support@puyouquan.com', 'locked');
+    if (s.purge_at != null || (hist && hist.del)) throw new ApiError(403, '这首谱已被平台删除，不能重新发布', 'deleted');
+    const t = now();
+    return tx(() => {
+      /* v62.5 A1b 已发布谱再点发布＝「提交更新审核」：公开端在通过前一直是旧快照；
+         草稿与快照相同则无事可审（返回 unchanged）；管理员免审直接刷新快照 */
+      if (s.status === 'published') {
+        if (!s.pub_dirty) return { published: true, status: 'published', unchanged: true };
+        if (u.role === 'admin') { q.scoreSnap.run(t, s.id); q.scoreTakedownClear.run(s.id); baiduPush([s.id]); return { published: true, status: 'published', revision: 'applied' }; }
+        q.scoreRevSet.run('pending', '', s.id);
+        if (s.rev_status !== 'pending') q.scoreSubAt.run(t, s.id);   /* 期 1a §2.4：进入更新审核才记提交时间（重复点发布不动） */
+        return { published: true, status: 'published', revision: 'pending' };
+      }
+      const st = u.role === 'admin' ? 'published' : 'pending';
+      q.scoreReview.run(st, '', s.id);
+      if (st === 'published') { q.scoreSnap.run(t, s.id); q.scoreTakedownClear.run(s.id); baiduPush([s.id]); }   /* v61.7 直发上架即推百度（未配 token 静默跳过）；期 1a：管理员直发同 T8 清下架记录 */
+      else if (s.status !== 'pending') q.scoreSubAt.run(t, s.id);   /* 期 1a §2.4：新发布 / 驳回后重提 / 平台下架后重提进待审时记提交时间 */
+      return { published: st === 'published', status: st, pending: st === 'pending' };
+    });
   }],
   /* v60.6 曲谱实例缩图上传：制谱器把真实渲染的谱面首行光栅化后回传，谱库卡片直接当截图展示。
      只认本人的谱——别人不能给你的谱换封面（栅格已无脚本面，剩下的风险只有「贴错图」）。 */
@@ -1427,8 +1822,12 @@ const routes = [
   ['POST', /^\/api\/scores\/([A-Za-z0-9_-]+)\/unpublish$/, true, (m, b, u) => {
     const s = needScore(m[1]);
     if (s.user_id !== u.id) throw new ApiError(403, '无权操作');
-    q.scoreSetStatus.run('private', s.id, u.id);
-    q.scoreRevSet.run('', '', s.id);   // v62.5 下架连带清掉进行中的更新审核
+    tx(() => {
+      q.scoreSetStatus.run('private', s.id, u.id);
+      q.scoreRevSet.run('', '', s.id);   // v62.5 下架连带清掉进行中的更新审核
+      /* 期 1a T1：作者下架已上架的谱记下架方（原值是 platform 时不动，SQL 里判）；T1′ 撤回待审 / 驳回 / 私有的不动下架记录 */
+      if (s.status === 'published') q.scoreOwnerTakedown.run(now(), s.id);
+    });
     return { unpublished: true };
   }],
 
@@ -1470,7 +1869,7 @@ const routes = [
       createStack: createStack7(7), libCmd: libCmd7(),
       /* 平台方案期 0 §4.1.4：新口径并列（旧字段一个不删）——统计卡 *_v2、北极星新口径 north7_v2（旧 metrics.north7 照旧）、近 7 日关键事件固定列出 */
       ...overviewV2() };
-  }],
+  }, 'overview.view'],
   ['GET', /^\/api\/admin\/users$/, true, (m, b, u, req) => {
     requireAdmin(u);
     const kw = (new URL(req.url, 'http://x').searchParams.get('q') || '').trim().slice(0, 40);
@@ -1479,7 +1878,7 @@ const routes = [
       : PHONE_RE.test(kw) ? [q.userByPhoneX.get(kw)].filter(Boolean)
       : q.userSearchNick.all('%' + kw.replace(/[%_\\]/g, '') + '%', 50);
     return { users: rows.map(r => ({ ...r, phone: PHONE_RE.test(r.phone) ? r.phone.replace(/^(\d{3})\d{4}/, '$1****') : '' })) };
-  }],
+  }, 'user.view'],
   ['POST', /^\/api\/admin\/users\/([A-Za-z0-9_-]+)\/role$/, true, (m, b, u) => {
     requireAdmin(u);
     const target = needUser(m[1]), role = String(b.role || '');
@@ -1492,7 +1891,7 @@ const routes = [
     q.userSetRole.run(role, target.id);
     adminLog(u.id, 'role', target.id, target.role + '→' + role);
     return { ok: true, role };
-  }],
+  }, 'user.role'],
   ['POST', /^\/api\/admin\/users\/([A-Za-z0-9_-]+)\/grant$/, true, (m, b, u) => {
     requireAdmin(u);
     const target = needUser(m[1]);
@@ -1504,7 +1903,7 @@ const routes = [
     q.entAdd.run(crypto.randomUUID(), target.id, kind, expires, 'admin:' + u.id, t);
     adminLog(u.id, 'grant', target.id, kind + (days ? '+' + days + '天' : '（永久）'));
     return { ok: true, kind, expires_at: expires };
-  }],
+  }, 'ent.grant'],
   ['POST', /^\/api\/admin\/users\/([A-Za-z0-9_-]+)\/revoke$/, true, (m, b, u) => {
     requireAdmin(u);
     const target = needUser(m[1]), kind = String(b.kind || '').trim();
@@ -1512,7 +1911,7 @@ const routes = [
     q.entDel.run(target.id, kind);
     adminLog(u.id, 'revoke', target.id, kind);
     return { ok: true };
-  }],
+  }, 'ent.grant'],
   ['GET', /^\/api\/admin\/reviews$/, true, (m, b, u, req) => {
     requireAdmin(u);
     const sp = new URL(req.url, 'http://x').searchParams;
@@ -1531,74 +1930,253 @@ const routes = [
     const more = rows.length > limit, page = rows.slice(0, limit), last = page[page.length - 1];
     return { status: st, next: more && last ? (sort === 'pub_at' ? (last.pub_at || 0) : last.updated_at) + ':' + last.rid : null,
       scores: page.map(r => { const o = { ...r, phone: PHONE_RE.test(r.phone) ? r.phone.replace(/^(\d{3})\d{4}/, '$1****') : '' }; delete o.rid; return o; }) };
-  }],
+  }, 'content.view'],
   /* v62.9 A4 举报处理：列未处理举报（按谱聚合计数）；处理＝关闭该谱全部未处理举报（下架另走审核下架接口） */
-  ['GET', /^\/api\/admin\/reports$/, true, (m, b, u) => { requireAdmin(u); return { reports: q.reportOpen.all(100) }; }],
+  ['GET', /^\/api\/admin\/reports$/, true, (m, b, u) => { requireAdmin(u); return { reports: q.reportOpen.all(100) }; }, 'report.handle'],
   ['POST', /^\/api\/admin\/reports\/([A-Za-z0-9_-]+)\/close$/, true, (m, b, u) => {
     requireAdmin(u);
     const r = q.reportClose.run(now(), u.id, m[1]);
     adminLog(u.id, 'report-close', m[1], '处理举报 ' + r.changes + ' 条');
     return { closed: r.changes };
-  }],
+  }, 'report.handle'],
   /* 平台方案期 0 §5.2 审核预览一次性令牌：后台接口收口到 www 之后，zhipu 上的编辑器 ?review= 预览改走 /api/review/scores/:id?rt=。
      后台点「预览」先在 www 签发令牌（128 位随机，库里只存哈希）：绑谱 id 与签发人、5 分钟有效、最多读 3 次（容许刷新） */
   ['POST', /^\/api\/admin\/review-ticket$/, true, (m, b, u) => {
     requireAdmin(u);
-    const s = needScore(String(b.id || ''));
-    const rt = crypto.randomBytes(16).toString('base64url'), t = now();
+    const s = admState(String(b.id || ''));
+    /* 期 1a §2.7 / §3.14：私有谱签预览令牌前必须给原因——view:score 与 review-ticket 两行同一事务提交。
+       审核修第 2 轮（R1-SEC2-RACE）：先取时间点 t，view:score、令牌、review-ticket 三行同一个 t——读取侧按「签发之后（含同一秒）填过原因」判，
+       原先先写 view:score 再取 t，两次取值跨秒时令牌签出后第一次读取就被误拒 403 */
+    const t = now();
+    if (s.status === 'private') admViewPrivate(u, s, b.reason, t);
+    const rt = crypto.randomBytes(16).toString('base64url');
     q.rtAdd.run(sha256(rt), s.id, u.id, t + RT_TTL, t);
-    adminLog(u.id, 'review-ticket', s.id, s.title || '');
+    adminLog(u.id, 'review-ticket', s.id, s.title || '', t);
     return { rt, exp: t + RT_TTL, url: ZHIPU_ORIGIN + '/?review=' + encodeURIComponent(s.id) + '&rt=' + rt };
-  }],
+  }, 'content.review'],
   ['GET', /^\/api\/review\/scores\/([A-Za-z0-9_-]+)$/, true, (m, b, u, req) => {
     const rt = new URL(req.url, 'http://x').searchParams.get('rt') || '';
     const bad = () => new ApiError(403, '预览链接已失效，请从后台重新打开预览');
     if (!/^[A-Za-z0-9_-]{16,64}$/.test(rt) || !u || u.role !== 'admin') throw bad();
     const h = sha256(rt), row = q.rtGet.get(h), t = now();
     if (!row || row.score_id !== m[1] || row.user_id !== u.id || row.exp <= t) throw bad();
+    const s = needScore(m[1]);
+    /* 审核修 SEC-2：签令牌时谱还不是私有（没填原因），之后作者撤回成私有——剩下的读取次数不能绕过「看私有草稿要填原因」：
+       要这位管理员在签发之后为这首谱填过原因（view:score；私有谱签令牌时同一事务写的那一行就算），否则 403、不消耗次数 */
+    if (s.status === 'private' && !q.viewSince.get(s.id, row.created_at, u.id)) throw new ApiError(403, '这首谱已变成私有草稿，请从后台重新打开预览（需填写原因）');
     if (!q.rtUse.run(h, RT_USES, t).changes) throw bad();
-    return { score: adminScoreView(needScore(m[1])) };
+    return { score: adminScoreView(s, u.id) };
   }],
-  /* 审核预览：管理员按 id 读任意谱（含未上架的 pending），供编辑器 ?review=ID 进观看模式核对谱面 */
-  ['GET', /^\/api\/admin\/scores\/([A-Za-z0-9_-]+)$/, true, (m, b, u) => {
-    requireAdmin(u);
-    return { score: adminScoreView(needScore(m[1])) };
-  }],
-  ['POST', /^\/api\/admin\/scores\/([A-Za-z0-9_-]+)\/review$/, true, (m, b, u) => {
+  /* 审核预览：管理员按 id 读任意谱（含未上架的 pending），供编辑器 ?review=ID 进观看模式核对谱面。
+     期 1a：只增字段（§3.4）；私有谱要 ?reason=（§2.7，先写 view:score 审计再取数据） */
+  ['GET', /^\/api\/admin\/scores\/([A-Za-z0-9_-]+)$/, true, (m, b, u, req) => {
     requireAdmin(u);
     const s = needScore(m[1]);
+    if (s.status === 'private') admViewPrivate(u, s, new URL(req.url, 'http://x').searchParams.get('reason'));
+    return { score: adminScoreView(s, u.id) };
+  }, 'content.view'],
+  /* 期 1a §3.8：加 return（退回修改）、状态前置（非法转移 409 bad_state）、下架方列、自操作禁止；src:'preview'＝预览内操作条发起（审计 detail 末尾加「 · 预览内」）。
+     期 0 的四种响应形状不变：{ok, status} 或 {ok, status:'published', revision:'applied'|'rejected'} */
+  ['POST', /^\/api\/admin\/scores\/([A-Za-z0-9_-]+)\/review$/, true, (m, b, u) => {
+    requireAdmin(u);
+    const s = admState(m[1]);
     const act = String(b.action || '');
-    if (!['approve', 'reject', 'unpublish'].includes(act)) throw new ApiError(400, '操作只能是 approve / reject / unpublish');
-    const note = String(b.note || '').slice(0, 200);
+    if (!['approve', 'reject', 'unpublish', 'return'].includes(act)) throw new ApiError(400, '操作只能是 approve / reject / unpublish / return');
+    if (act === 'unpublish') admPerm('content.takedown');
+    admNotSelf(s, u);
+    let note = String(b.note || '').slice(0, 200);
     if (act === 'reject' && !note) throw new ApiError(400, '驳回需填写原因（会展示给创作者）');
-    /* v62.5 A1b 更新审核（已发布谱的修订）：通过＝用草稿刷新快照；驳回＝只记修订驳回原因，谱库继续展示上一版、谱不下架 */
-    if (s.status === 'published' && s.rev_status === 'pending' && act !== 'unpublish') {
-      if (act === 'approve') { q.scoreSnap.run(now(), s.id); baiduPush([s.id]); }
-      else q.scoreRevSet.run('rejected', note, s.id);
-      adminLog(u.id, act === 'approve' ? 'rev-approve' : 'rev-reject', s.id, (s.title || '') + (note ? ' · ' + note : ''));
-      if (s.user_id !== u.id) {
-        const nm = '《' + (s.title || '未命名曲谱') + '》';
-        if (act === 'approve') notify(s.user_id, 'review', '你的曲谱' + nm + '的更新已通过审核', '谱库已换成你的最新版本。', 'https://puku.puyouquan.com/kanpu.html?pub=' + encodeURIComponent(s.id));
-        else notify(s.user_id, 'review', '你的曲谱' + nm + '的更新未通过审核', '驳回原因：' + note + '。谱库仍展示上一版；修改后可再次提交更新审核。', 'https://zhipu.puyouquan.com/?mine=' + encodeURIComponent(s.id));
+    if (act === 'return') {
+      if (/^lib-/.test(s.id)) throw new ApiError(409, '当前状态不能执行这个操作：官方曲库谱的信息只在仓库改，不能退回修改', 'bad_state');   /* 审核修 F7 */
+      note = admText(b.note, 1, NOTE_MAX, '退回修改需填写意见（1–' + NOTE_MAX + ' 字，会通过站内信发给作者）');
+    }
+    return admReviewApply(s, act, note, u, { takedown: b.takedown === true, suffix: b.src === 'preview' ? ' · 预览内' : '' });
+  }, 'content.review'],
+  /* ===== 平台方案期 1a 新后台路由（docs/spec-2026-12-admin-1a.md §3）：全部仍走期 0 的 adminGate ＋ requireAdmin；第 5 个元素＝期 3 权限点（只标注） ===== */
+  /* §3.2 筛选项、模板与计数（一次取齐，前端不硬编码谱种表）；me＝当前管理员 id（前端判「本人」用，服务端仍以 §2.8 为准） */
+  ['GET', /^\/api\/admin\/meta$/, true, (m, b, u) => {
+    requireAdmin(u);
+    return { pz: KIND.PZ.map(p => ({ id: p.id, name: p.name, subs: p.subs.map(x => ({ id: x.id, name: x.name })) })),
+      src: SRC_NAMES, tpl: { reject: tplGet('reject_tpl'), return: tplGet('return_tpl') },
+      limits: { bulk: BULK_MAX, page: 200, purge_days: PURGE_DAYS, reason_min: REASON_MIN, reason_max: REASON_MAX, note_max: NOTE_MAX },
+      counts: { queue: q.cntQueue.get().n, platform: q.cntPlatform.get().n, recycle: q.cntRecycle.get().n },
+      kind_pending: q.kindPending.get().n, me: u.id };
+  }, 'content.view'],
+  /* §3.3 全部曲谱 ＋ 审核队列（status=queue）：keyset 分页，只取轻字段（不选 data / pub_data / 缩图二进制、不给手机号） */
+  ['GET', /^\/api\/admin\/scores$/, true, (m, b, u, req) => {
+    requireAdmin(u);
+    const sp = new URL(req.url, 'http://x').searchParams;
+    const status = sp.get('status') || 'all';
+    if (!ADM_STATUS.has(status)) throw new ApiError(400, '状态不合法');
+    const o = { status, officialId: offId(), limit: 0 };
+    if (status === 'queue' && sp.get('type')) {
+      if (!['new', 'revision', 'resubmit'].includes(sp.get('type'))) throw new ApiError(400, '类型只能是 new / revision / resubmit');
+      o.type = sp.get('type');
+    }
+    const kind = sp.get('kind');
+    if (kind) {
+      const mm = /^([a-z]{2,16})(?:\.([a-z]{2,16}))?$/.exec(kind);
+      if (!mm || !KIND.pzHas(mm[1], mm[2] || '')) throw new ApiError(400, '谱种不合法', 'bad_kind');
+      o.kind = { pz: mm[1], sub: mm[2] || '' };
+    }
+    const src = sp.get('src');
+    if (src) { if (!Object.prototype.hasOwnProperty.call(SRC_NAMES, src)) throw new ApiError(400, '来源只能是 ' + Object.keys(SRC_NAMES).join(' / ')); o.src = src; }
+    const off = sp.get('official');
+    if (off != null && off !== '') { if (off !== '1' && off !== '0') throw new ApiError(400, 'official 只能是 1 / 0'); o.official = +off; }
+    const owner = sp.get('owner');
+    if (owner) { if (!/^[A-Za-z0-9_-]{1,64}$/.test(owner)) throw new ApiError(400, '作者 id 不合法'); o.owner = owner; }
+    /* 审核修 F5：按 id 取一项（详情页直接打开时定位用；列表项不含谱面，私有草稿也不要原因） */
+    const oneId = sp.get('id');
+    if (oneId) { if (!ID_RE.test(oneId)) throw new ApiError(400, '曲谱 id 不合法'); o.id = oneId; }
+    const kw = String(sp.get('q') || '').trim().slice(0, 40);
+    if (kw) o.q = kw;
+    if (status === 'published') o.sort = sp.get('sort') === 'updated' ? 'updated' : 'pub_at';
+    o.cursor = admCursorOf(sp);
+    const limit = admLimitOf(sp.get('limit'), 50);
+    o.limit = limit + 1;
+    const rows = adminScoreList(o), t = now();
+    const more = rows.length > limit, page = rows.slice(0, limit), last = page[page.length - 1];
+    const key = r => status === 'queue' ? r.sub_at : r.sortk;
+    return { items: page.map(r => admItem(r, u.id, status === 'queue', t)),
+      next: more && last ? (key(last) || 0) + ':' + last.rid : null, kind_pending: q.kindPending.get().n };
+  }, 'content.view'],
+  /* §3.5 元数据逐项 ＋ 谱面数量对比（服务端解析 data 与 pub_data 计数，不渲染）；新发布只给 cur；私有谱要 ?reason= */
+  ['GET', /^\/api\/admin\/scores\/([A-Za-z0-9_-]+)\/diff$/, true, (m, b, u, req) => {
+    requireAdmin(u);
+    const s = admState(m[1]);
+    if (s.status === 'private') admViewPrivate(u, s, new URL(req.url, 'http://x').searchParams.get('reason'));
+    const dp = q.scoreDataPair.get(s.id) || {};
+    let d = null; try { d = JSON.parse(dp.data); } catch (_) { d = null; }
+    const bad = !d || typeof d !== 'object' || Array.isArray(d);
+    const dd = bad ? {} : d;
+    let danger = bad ? 'data（无法解析）' : '';
+    if (!bad) { try { danger = scoreDataDanger(d, '', 'data', 0) || ''; } catch (_) { danger = 'data（检查出错）'; } }
+    const cur = diffSide(dd, s.title, s.singer, s.thumb_at);
+    const pub = s.status === 'published' && dp.pub_data != null ? diffSide(dataObjOf(dp.pub_data), s.pub_title, s.pub_singer, s.pub_thumb_at) : null;
+    const qt = admQueueType(s);
+    return { id: s.id, type: qt.type, src: srcNorm(dd.src), danger, resubmit: qt.resubmit, cur, pub,
+      changed: pub ? Object.keys(cur).filter(k => JSON.stringify(cur[k]) !== JSON.stringify(pub[k])) : [] };
+  }, 'content.view'],
+  /* §3.6 审核与处置历史（不含被拒行）＋ 该谱全部举报；不给手机号、不给举报人身份 */
+  ['GET', /^\/api\/admin\/scores\/([A-Za-z0-9_-]+)\/history$/, true, (m, b, u) => {
+    requireAdmin(u);
+    const s = admState(m[1]);
+    return { logs: q.logsByTarget.all(s.id).map(l => ({ at: l.at, action: l.action, admin: l.admin_id === SYS_ID ? '系统' : (l.nickname || ''), via: l.via || 'http', detail: l.detail || '' })),
+      reports: q.reportsByScore.all(s.id).map(r => ({ reason: r.reason, note: r.note || '', status: r.status, at: r.at })) };
+  }, 'content.view'],
+  /* §3.7 草稿缩图（公开缩图接口只出已上架快照）：只对待审 / 已驳回 / 已上架；私有或没有缩图 → 404（空体） */
+  ['GET', /^\/api\/admin\/scores\/([A-Za-z0-9_-]+)\/thumb$/, true, (m, b, u) => {
+    requireAdmin(u);
+    const r = ID_RE.test(m[1]) && q.scoreDraftThumb.get(m[1]);
+    if (!r || !r.thumb || !['pending', 'rejected', 'published'].includes(r.status)) return { ___status: 404, ___raw: '', ___ctype: 'text/plain; charset=utf-8', ___cache: 'no-store' };
+    return { ___raw: Buffer.from(r.thumb), ___ctype: r.thumb_mime || 'image/webp', ___cache: 'private, max-age=86400',
+      ___headers: { 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'inline' } };
+  }, 'content.view'],
+  /* §3.9 平台下架（T2）：note 必填 1–200 字；lock＝版权投诉成立锁定（作者不能再发布） */
+  ['POST', /^\/api\/admin\/scores\/([A-Za-z0-9_-]+)\/takedown$/, true, (m, b, u) => {
+    requireAdmin(u);
+    const s = admState(m[1]);
+    admNotSelf(s, u);
+    return admTakedownApply(s, admNote(b.note), b.lock === true, u, '');
+  }, 'content.takedown'],
+  /* §3.10 重新上架（T3，原样恢复快照与上架时间）/ 移出回收站（T5，停在「平台下架」） */
+  ['POST', /^\/api\/admin\/scores\/([A-Za-z0-9_-]+)\/restore$/, true, (m, b, u) => {
+    requireAdmin(u);
+    const s = admState(m[1]);
+    admNotSelf(s, u);
+    if (s.purge_at != null) {
+      q.scorePurgeSet.run(null, s.id);
+      adminLog(u.id, 'content:restore', s.id, (s.title || '') + ' · 移出回收站');
+      return { ok: true, status: 'private', recycled: 0 };
+    }
+    if (s.status === 'private' && s.takedown_by === 'owner') throw new ApiError(409, '作者自己下架的谱只能由作者重新发布', 'bad_state');
+    if (s.status !== 'private' || s.takedown_by !== 'platform') throw badState(s);
+    if (s.pub_at == null) throw new ApiError(409, '这首谱没有上架过的版本，请作者重新发布后走审核', 'bad_state');
+    q.scoreRestore.run(s.id);
+    admNotify(s, u, '你的曲谱' + nmOf(s) + '已恢复上架', '平台已恢复这首谱在谱库的展示。', 'https://puku.puyouquan.com/kanpu.html?pub=' + encodeURIComponent(s.id));
+    adminLog(u.id, 'content:restore', s.id, (s.title || '') + ' · 重新上架');
+    return { ok: true, status: 'published' };
+  }, 'content.takedown'],
+  /* §3.11 谱种覆盖（只改平台分类口径，谱名印在谱面上不动）：{pz, sub} 或 {clear:true}；官方曲库谱只在仓库改 */
+  ['POST', /^\/api\/admin\/scores\/([A-Za-z0-9_-]+)\/kind$/, true, (m, b, u) => {
+    requireAdmin(u);
+    const s = admState(m[1]);
+    admNotSelf(s, u);
+    if (/^lib-/.test(s.id)) throw new ApiError(409, '官方曲库谱的谱种只在仓库改', 'bad_state');
+    const old = s.kind_pz ? s.kind_pz + '.' + (s.kind_sub || '') : '推断中';
+    if (b.clear === true) {
+      const k = kindCalc(s.id, (q.scoreDataPair.get(s.id) || {}).data, null);
+      q.scoreKindOvrSet.run(null, k.pz, k.sub, s.id);
+      adminLog(u.id, 'content:kind', s.id, '清除覆盖 → ' + k.pz + '.' + k.sub);
+      return { ok: true, kind: { pz: k.pz, sub: k.sub }, kind_ovr: 0 };
+    }
+    const pz = typeof b.pz === 'string' ? b.pz : '', sub = typeof b.sub === 'string' ? b.sub : '';
+    if (!pz || !sub || !KIND.pzHas(pz, sub)) throw new ApiError(400, '谱种不合法', 'bad_kind');
+    q.scoreKindOvrSet.run(JSON.stringify({ pz, sub }), pz, sub, s.id);
+    adminLog(u.id, 'content:kind', s.id, old + ' → ' + pz + '.' + sub + '（覆盖）');
+    return { ok: true, kind: { pz, sub }, kind_ovr: 1 };
+  }, 'content.takedown'],
+  /* §3.12 平台删除（T4）：先按 T2 下架，再进回收站 30 天（到期由 housekeep 级联删除）；原因走查询串 ?reason=（分发器对 DELETE 不读请求体） */
+  ['DELETE', /^\/api\/admin\/scores\/([A-Za-z0-9_-]+)$/, true, (m, b, u, req) => {
+    requireAdmin(u);
+    const s = admState(m[1]);
+    admNotSelf(s, u);
+    const reason = admText(new URL(req.url, 'http://x').searchParams.get('reason'), 2, NOTE_MAX, '删除原因需为 2–' + NOTE_MAX + ' 字（会通过站内信发给作者）');
+    if (s.purge_at != null) throw badState(s);
+    const t = now(), pa = t + PURGE_DAYS * 86400;
+    if (s.status === 'published' || s.status === 'pending' || s.status === 'rejected') q.scoreTakedown.run(reason, reason, t, s.takedown_lock ? 1 : 0, s.id);
+    q.scorePurgeSet.run(pa, s.id);
+    admNotify(s, u, '你的曲谱' + nmOf(s) + '已被平台删除', '原因：' + reason + '。这首谱已从谱库移除，' + PURGE_DAYS + ' 天后从服务器彻底清除。如有异议请联系 support@puyouquan.com。', '');
+    adminLog(u.id, 'content:delete', s.id, (s.title || '') + ' · ' + reason + ' · 清除日 ' + ymdBJ(pa));
+    return { ok: true, status: 'private', purge_at: pa };
+  }, 'content.delete'],
+  /* §3.13 批量驳回 / 下架（≤50，同一原因）：按 ids 顺序逐条，与单条同一段代码；任一条不满足即抛错，分发器的 tx() 整体回滚（被拒审计除外，单独写）。
+     写额度按条数扣（不够 → 429、什么都不写）；各审计行共享本次 req_id，detail 末尾加「 · 批量 n 首」 */
+  ['POST', /^\/api\/admin\/scores\/bulk$/, true, (m, b, u) => {
+    requireAdmin(u);
+    const ids = b.ids;
+    if (!Array.isArray(ids) || !ids.length) throw new ApiError(400, '请至少选一首');
+    if (ids.length > BULK_MAX) throw new ApiError(400, '一次最多处理 ' + BULK_MAX + ' 首', 'too_many');
+    if (ids.some(x => typeof x !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(x)) || new Set(ids).size !== ids.length) throw new ApiError(400, '曲谱 id 不合法或有重复');
+    const act = String(b.act || '');
+    if (act !== 'reject' && act !== 'takedown') throw new ApiError(400, '批量操作只能是 reject / takedown');
+    const note = admNote(b.note);
+    adminWriteQuotaN(u, ids.length - 1);
+    const n = ids.length, sfx = ' · 批量 ' + n + ' 首', items = [];
+    const itemErr = (i, id, title, why) => new ApiError(409, '第 ' + (i + 1) + ' 首' + (title ? '《' + title + '》' : '（' + id + '）') + why + '；本次批量未执行任何操作', 'bulk_item', { index: i, id });
+    ids.forEach((id, i) => {
+      const s = ID_RE.test(id) && q.scoreState.get(id);
+      if (!s) throw itemErr(i, id, '', '不存在');
+      if (s.user_id === u.id) throw new ApiError(403, SELF_MSG, 'self_op', { index: i, id });
+      if (act === 'reject') {
+        if (!(s.status === 'pending' || (s.status === 'published' && s.rev_status === 'pending'))) throw itemErr(i, id, s.title, '当前是「' + admStLabel(s) + '」，不能驳回');
+        const r = admReviewApply(s, 'reject', note, u, { suffix: sfx });
+        items.push(Object.assign({ id }, r.revision ? { status: r.status, revision: r.revision } : { status: r.status }));
+      } else {
+        if (!(s.status === 'published' || s.status === 'pending') || s.purge_at != null) throw itemErr(i, id, s.title, '当前是「' + admStLabel(s) + '」，不能下架');
+        const r = admTakedownApply(s, note, false, u, sfx);
+        items.push({ id, status: r.status });
       }
-      return { ok: true, status: 'published', revision: act === 'approve' ? 'applied' : 'rejected' };
+    });
+    return { ok: true, act, n, req_id: ctxReqId(), items };
+  }, 'content.takedown'],
+  /* §3.15 改模板（驳回 / 退回修改）：1–10 条，每条 2–60 字、不含控制字符，去重后存 JSON；读走 meta 的 tpl */
+  ['PUT', /^\/api\/admin\/settings\/([A-Za-z0-9_]{1,40})$/, true, (m, b, u) => {
+    requireAdmin(u);
+    const k = m[1];
+    if (k !== 'reject_tpl' && k !== 'return_tpl') throw new ApiError(404, '设置项不存在');
+    const v = b.v;
+    if (!Array.isArray(v) || v.length < 1 || v.length > 10) throw new ApiError(400, '模板需为 1–10 条');
+    const out = [];
+    for (const x of v) {
+      const t = typeof x === 'string' ? x.trim() : '';
+      if (ulen(t) < 2 || ulen(t) > 60 || /[\u0000-\u001f\u007f]/.test(t)) throw new ApiError(400, '每条模板需为 2–60 字，不含控制字符');
+      if (out.indexOf(t) < 0) out.push(t);
     }
-    const st = act === 'approve' ? 'published' : act === 'reject' ? 'rejected' : 'private';
-    q.scoreReview.run(st, act === 'approve' ? '' : note, s.id);
-    if (st === 'published') q.scoreSnap.run(now(), s.id);   // v62.5 过审即冻结快照
-    else q.scoreRevSet.run('', '', s.id);
-    adminLog(u.id, act, s.id, (s.title || '') + (note ? ' · ' + note : ''));
-    if (act === 'approve') baiduPush([s.id]);   /* v61.7 过审上架即推百度（未配 token 静默跳过） */
-    /* v60.87 审核结果发站内信给谱主（管理员审自己的谱不发，免自言自语）。
-       通过→附谱库直达链；驳回/下架→附编辑器打开链，正文带原因。 */
-    if (s.user_id !== u.id) {
-      const nm = '《' + (s.title || '未命名曲谱') + '》';
-      if (act === 'approve') notify(s.user_id, 'review', '你的曲谱' + nm + '已通过审核并上架', '现在所有人都能在谱库看到它了。', 'https://puku.puyouquan.com/kanpu.html?pub=' + encodeURIComponent(s.id));
-      else if (act === 'reject') notify(s.user_id, 'review', '你的曲谱' + nm + '未通过审核', '驳回原因：' + note + '。修改后可重新提交发布。', 'https://zhipu.puyouquan.com/?mine=' + encodeURIComponent(s.id));
-      else notify(s.user_id, 'review', '你的曲谱' + nm + '已被平台下架', (note ? '下架原因：' + note + '。' : '') + '曲谱已回到你的私有状态，可修改后重新发布。', 'https://zhipu.puyouquan.com/?mine=' + encodeURIComponent(s.id));
-    }
-    return { ok: true, status: st };
-  }],
+    q.setPut.run(k, JSON.stringify(out), u.id, now());
+    adminLog(u.id, 'sys:setting', k, out.length + ' 条');
+    return { ok: true, k, v: out };
+  }, 'sys.config'],
   /* v60.87 官方公告（广播站内信）：全体用户可见（近 90 天窗口），落审计日志 */
   ['POST', /^\/api\/admin\/broadcast$/, true, (m, b, u) => {
     requireAdmin(u);
@@ -1610,13 +2188,13 @@ const routes = [
     notify(null, 'announce', title, body, link);
     adminLog(u.id, 'broadcast', '', title);
     return { ok: true };
-  }],
+  }, 'ops.bcast'],
   /* -- v60.88 管理控制台强化（admin.html 独立页）-- */
   /* 公告历史（含已读人数）与撤回：撤回=连读记录一并删（事务），全站消息卡即刻消失 */
   ['GET', /^\/api\/admin\/broadcasts$/, true, (m, b, u) => {
     requireAdmin(u);
     return { broadcasts: q.msgBroadcasts.all() };
-  }],
+  }, 'ops.bcast'],
   ['DELETE', /^\/api\/admin\/broadcasts\/(\d+)$/, true, (m, b, u) => {
     requireAdmin(u);
     const msg = q.msgGet.get(+m[1]);
@@ -1624,7 +2202,7 @@ const routes = [
     if (!retractBroadcast(+m[1])) throw new ApiError(404, '公告不存在');
     adminLog(u.id, 'bcast-del', String(m[1]), msg.title || '');
     return { ok: true };
-  }],
+  }, 'ops.bcast'],
   /* 兑换码 HTTP 化（此前只有服务器 CLI）：生成 + 最近列表。码面与 CLI 同一格式（PYQ-XXXX-XXXX-XXXX） */
   ['POST', /^\/api\/admin\/codes$/, true, (m, b, u) => {
     requireAdmin(u);
@@ -1632,22 +2210,25 @@ const routes = [
     if (!/^[a-z0-9_]{2,32}$/.test(kind)) throw new ApiError(400, '权益类型需为 2-32 位小写字母/数字/下划线（如 vip / pack_kaobian）');
     const days = Math.max(0, Math.min(3650, +b.days || 0));
     const count = Math.max(1, Math.min(200, +b.count || 1));
-    const AB = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    const gen = () => 'PYQ-' + Array.from({ length: 3 }, () =>
-      Array.from(crypto.randomBytes(4)).map(x => AB[x % AB.length]).join('')).join('-');
-    const t = now(), codes = [];
-    for (let i = 0; i < count; i++) {
-      let code; do { code = gen(); } while (q.redeemGet.get(code));
-      q.redeemAdd.run(code, kind, days, t);
-      codes.push(code);
-    }
+    const codes = genRedeemCodes(kind, days, count);   /* 期 1a §3.16：生成逻辑抽到 db.js，与 admin.js gen-codes 共用 */
     adminLog(u.id, 'codes', '', kind + ' ×' + count + '（' + (days > 0 ? days + ' 天' : '永久') + '）');
     return { codes, kind, days };
-  }],
-  ['GET', /^\/api\/admin\/codes$/, true, (m, b, u) => {
+  }, 'ops.codes'],
+  /* 期 1a §3.16：加筛选（state＝all / unused / used、kind）与 keyset 翻页（cursor＝<created_at>:<rowid>，limit 缺省 100——与旧页同数——上限 200）。
+     不带参数＝与期 0 同样的 100 条，只多一个 next；每行只增 used_nick（使用人昵称，不给手机号） */
+  ['GET', /^\/api\/admin\/codes$/, true, (m, b, u, req) => {
     requireAdmin(u);
-    return { codes: q.redeemList.all(100) };
-  }],
+    const sp = new URL(req.url, 'http://x').searchParams;
+    const state = sp.get('state') || 'all';
+    if (!['all', 'unused', 'used'].includes(state)) throw new ApiError(400, 'state 只能是 all / unused / used');
+    const kind = sp.get('kind') || '';
+    if (kind && !/^[a-z0-9_]{2,32}$/.test(kind)) throw new ApiError(400, '权益类型不合法');
+    const cursor = admCursorOf(sp), limit = admLimitOf(sp.get('limit'), 100);
+    const rows = redeemPage({ state, kind, cursor, limit });
+    const more = rows.length > limit, page = rows.slice(0, limit), last = page[page.length - 1];
+    return { codes: page.map(r => ({ code: r.code, kind: r.kind, days: r.days, used_by: r.used_by, used_at: r.used_at, created_at: r.created_at, used_nick: r.used_by ? (r.used_nick || '') : null })),
+      next: more && last ? last.created_at + ':' + last.rid : null };
+  }, 'ops.codes'],
   /* 订单列表：带用户昵称与打码手机号（运营对账用） */
   ['GET', /^\/api\/admin\/orders$/, true, (m, b, u) => {
     requireAdmin(u);
@@ -1657,18 +2238,18 @@ const routes = [
         created_at: o.created_at, paid_at: o.paid_at,
         nickname: ou ? ou.nickname : '', phone: (ou && PHONE_RE.test(ou.phone)) ? ou.phone.replace(/^(\d{3})\d{4}/, '$1****') : '' };
     }) };
-  }],
+  }, 'trade.view'],
   /* -- v60.90 课程发布工作台（v1 仅管理员；官方自制先行，签约/UGC 开课复用同一模型再放开）-- */
   ['GET', /^\/api\/admin\/courses$/, true, (m, b, u) => {
     requireAdmin(u);
     return { courses: q.courseAll.all() };
-  }],
+  }, 'ops.course'],
   ['GET', /^\/api\/admin\/courses\/([A-Za-z0-9_-]+)$/, true, (m, b, u) => {
     requireAdmin(u);
     const c = q.courseGet.get(m[1]);
     if (!c) throw new ApiError(404, '课程不存在');
     return { course: { ...c, data: JSON.parse(c.data || '{}') } };
-  }],
+  }, 'ops.course'],
   ['PUT', /^\/api\/admin\/courses\/([A-Za-z0-9_-]+)$/, true, (m, b, u) => {
     requireAdmin(u);
     const id = m[1];
@@ -1693,7 +2274,7 @@ const routes = [
       Math.max(0, Math.min(999, +b.sort || 0)), raw, exist ? exist.created_at : t, t);
     adminLog(u.id, 'course', id, (exist ? '更新' : '新建') + '课程 · ' + title);
     return { saved: true, id, status: exist ? exist.status : 'draft', live: !!(exist && exist.status === 'published') };
-  }],
+  }, 'ops.course'],
   ['POST', /^\/api\/admin\/courses\/([A-Za-z0-9_-]+)\/(publish|unpublish)$/, true, (m, b, u) => {
     requireAdmin(u);
     const c = q.courseGet.get(m[1]);
@@ -1705,7 +2286,7 @@ const routes = [
     q.courseSetStatus.run(st, now(), c.id);
     adminLog(u.id, m[2] === 'publish' ? 'course-pub' : 'course-off', c.id, c.title);
     return { ok: true, status: st };
-  }],
+  }, 'ops.course'],
   ['DELETE', /^\/api\/admin\/courses\/([A-Za-z0-9_-]+)$/, true, (m, b, u) => {
     requireAdmin(u);
     const c = q.courseGet.get(m[1]);
@@ -1714,7 +2295,7 @@ const routes = [
     q.courseDelete.run(c.id);
     adminLog(u.id, 'course-del', c.id, c.title);
     return { ok: true };
-  }],
+  }, 'ops.course'],
 
   /* 用户详情：权益 / 订单 / 曲谱分状态计数——点开用户行即看全貌，不用再去 CLI 查 */
   ['GET', /^\/api\/admin\/users\/([A-Za-z0-9_-]+)\/detail$/, true, (m, b, u) => {
@@ -1726,19 +2307,19 @@ const routes = [
       entitlements: q.entList.all(target.id),
       orders: q.orderByUser.all(target.id).slice(0, 10),
       scores: { total: q.scoreCount.get(target.id).n, byStatus } };
-  }],
+  }, 'user.view'],
   /* -- 平台方案期 0 §4.8 系统状态（只读；响应里只有「已配置 / 未配置」，绝不出现任何密钥值）-- */
-  ['GET', /^\/api\/admin\/sys\/health$/, true, (m, b, u) => { requireAdmin(u); return sysHealth(); }],
+  ['GET', /^\/api\/admin\/sys\/health$/, true, (m, b, u) => { requireAdmin(u); return sysHealth(); }, 'sys.view'],
   ['GET', /^\/api\/admin\/sys\/backups$/, true, (m, b, u) => {
     requireAdmin(u);
     return { status: readJson(BACKUP_STATUS_PATH), offsite: offsiteCfg(), local: localSnaps(), drills: q.drillList.all(20) };
-  }],
+  }, 'sys.view'],
   ['GET', /^\/api\/admin\/sys\/deploys$/, true, (m, b, u) => {
     requireAdmin(u);
     const d = readJson(DEPLOY_INFO_PATH);
     return { deploys: (d && Array.isArray(d.deploys) ? d.deploys : []).slice(-30).reverse(), api: VER };
-  }],
-  ['GET', /^\/api\/admin\/sys\/drills$/, true, (m, b, u) => { requireAdmin(u); return { drills: q.drillList.all(50) }; }],
+  }, 'sys.view'],
+  ['GET', /^\/api\/admin\/sys\/drills$/, true, (m, b, u) => { requireAdmin(u); return { drills: q.drillList.all(50) }; }, 'sys.view'],
   ['POST', /^\/api\/admin\/sys\/drills$/, true, (m, b, u) => {
     requireAdmin(u);
     const kind = ['restore', 'decrypt', 'other'].includes(b.kind) ? b.kind : 'restore';
@@ -1748,13 +2329,13 @@ const routes = [
     const r = q.drillAdd.run(at, u.id, kind, rto, result, note);
     adminLog(u.id, 'sys:drill', String(r.lastInsertRowid), kind + ' ' + result + (rto != null ? ' ' + rto + 's' : '') + (note ? ' · ' + note : ''));
     return { ok: true, id: Number(r.lastInsertRowid) };
-  }],
+  }, 'sys.config'],
   ['GET', /^\/api\/admin\/logs$/, true, (m, b, u, req) => {
     requireAdmin(u);
     /* v70.7 审核修：缺省不含被拒请求（ok=0），?deny=1 才含（后台「含被拒」筛选） */
     const withDeny = new URL(req.url, 'http://x').searchParams.get('deny') === '1';
     return { logs: (withDeny ? q.adminLogList : q.adminLogListOk).all(50).map(l => ({ ...l, admin_phone: PHONE_RE.test(l.admin_phone) ? l.admin_phone.replace(/^(\d{3})\d{4}/, '$1****') : '' })) };
-  }],
+  }, 'sys.audit'],
 
   /* -- v60.90 课程（公开读，无需登录）：章节=谱面+图文+练习任务，整包 JSON 出 -- */
   ['GET', /^\/api\/courses$/, false, () => ({
@@ -2003,14 +2584,17 @@ async function serve(req, res) {
     /* 平台方案期 0 §5.6：/api/admin/* 先过请求级防护（Host / Origin / Sec-Fetch-Site / Content-Type），被拒的记 ok=0 审计 */
     if (path.startsWith('/api/admin/')) {
       isAdmin = true; gateUser = authUser(req);
+      /* 期 1a §3.0：每个后台请求一个 req_id（12 位 base64url，字母为主，不会被误判成手机号）——审计行带上它，批量各行共享 */
+      const st = reqCtx.getStore(); if (st) st.reqId = crypto.randomBytes(9).toString('base64url');
       const g = adminGate(req);
       if (g) throw new ApiError(g[0], g[1]);
       if (gateUser && req.method !== 'GET' && req.method !== 'HEAD') adminWriteQuota(gateUser);
     }
-    for (const [method, re, needAuth, handler] of routes) {
+    for (const [method, re, needAuth, handler, perm] of routes) {
       if (req.method !== method) continue;
       const m = re.exec(path);
       if (!m) continue;
+      if (isAdmin) { const st = reqCtx.getStore(); if (st) st.perm = perm || null; }   /* 期 1a：路由的权限点进请求上下文，审计（含被拒行）自动带上 */
       const user = authUser(req);
       if (needAuth && !user) throw new ApiError(401, '请先登录');
       const body = (method === 'GET' || method === 'DELETE') ? {} : await readBody(req);
@@ -2038,8 +2622,19 @@ async function serve(req, res) {
     res.statusCode = e.status || 500;
     if (!e.status) { console.error(req.method, req.url, e); err5xx.push(Date.now()); if (err5xx.length > 5000) err5xx.splice(0, 1000); }
     if (isAdmin && (e.status === 403 || e.status === 415)) auditDeny(gateUser, req, e.status, e.message);
-    res.end(JSON.stringify({ error: e.status ? e.message : '服务器内部错误' }));
+    /* 期 1a §3.0：带机器码的错误多给 code（及附加字段，如 bulk_item 的 index / id）；旧错误照旧只有 error */
+    const out = Object.assign({}, e instanceof ApiError && e.apiCode ? e.apiExtra || {} : {}, { error: e.status ? e.message : '服务器内部错误' });
+    if (e instanceof ApiError && e.apiCode) out.code = e.apiCode;
+    res.end(JSON.stringify(out));
   }
 }
 
-server.listen(PORT, '127.0.0.1', () => console.log(`pyq-api ${VER} listening on 127.0.0.1:${PORT}`));
+/* 期 1a §3.0：每条 /api/admin 路由都要标权限点、取值在方案 §5.4 集合内（admin1a.test.js P2 另做源码静态核对） */
+routes.forEach(r => { if (/\\\/api\\\/admin/.test(r[1].source) && !PERM_POINTS.has(r[4])) console.error('后台路由缺权限点标注：' + r[0] + ' ' + r[1].source); });
+
+server.listen(PORT, '127.0.0.1', () => {
+  console.log(`pyq-api ${VER} listening on 127.0.0.1:${PORT}`);
+  /* 期 1a §2.3：谱种 / 来源缓存回填——起服后 KIND_BACKFILL_DELAY_MS（缺省 3 秒）开跑，之后每 10 分钟查一次（同一时刻只跑一份） */
+  setTimeout(kindBackfill, KIND_BACKFILL_DELAY_MS).unref();
+  setInterval(kindBackfill, 600000).unref();
+});

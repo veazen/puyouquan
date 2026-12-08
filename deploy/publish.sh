@@ -87,6 +87,13 @@ fi
 #    每次部署 token 变 → 引用变 → 浏览器强制取新文件；HTML 本身发版即取新（见 nginx no-cache）。
 find $TMP/pyq_pub_site -name '*.html' -exec \
   sed -i "s/pyq\.css\"/pyq.css?v=$V\"/g; s/pyq\.js\"/pyq.js?v=$V\"/g" {} +
+# 1b) 平台方案期 1a：新后台 /admin/ 的模块脚本与样式（同目录相对引用，如 src="core.js"、href="admin.css"）同样带 ?v=<token>。
+#     约定：admin/*.html 引本目录资源一律写成 src="core.js" / href="admin.css"（小写字母、数字、连字符）；引 pyq.css 写 ../pyq.css（已被上一条加 ?v=）。
+#     /admin/ 本身 Cache-Control: no-cache 与强制 CSP 在 deploy/pyq-api.conf 的 location ^~ /admin/ 块（部署时刷新 snippet，不经 deploy.yml 改动）。
+if [ -d $TMP/pyq_pub_site/admin ]; then
+  find $TMP/pyq_pub_site/admin -name '*.html' -exec \
+    sed -i -E "s/(src|href)=\"([a-z0-9-]+\.(js|css))\"/\1=\"\2?v=$V\"/g" {} +
+fi
 
 # 2) index.html 原子落位：先写同盘 .staging，再 mv -T 原子替换（消除 2MB 拷贝窗口内被读到截断页）；
 #    替换前留上一版 index.html.prev —— 回滚即 `mv -f index.html.prev index.html`（秒级）。

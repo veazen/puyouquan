@@ -197,6 +197,59 @@ CREATE TABLE IF NOT EXISTS sys_probe(k TEXT PRIMARY KEY, at INTEGER NOT NULL);`)
 try { db.prepare('INSERT OR IGNORE INTO users(id,phone,nickname,role,created_at) VALUES(?,?,?,?,?)').run(SYS_ID, SYS_PHONE, '系统', 'user', now()); }
 catch (e) { console.error('系统账号补建失败（不影响启动）:', e.message); }
 
+/* ---------- 平台方案期 1a（docs/spec-2026-12-admin-1a.md §2）：列只增、表只增、索引只增；迁移幂等（ALTER 失败＝列已存在） ----------
+   scores：takedown_by（'' 未下架 / 'owner' 作者下架 / 'platform' 平台下架）、takedown_note（平台下架原因）、takedown_at、takedown_lock（1＝版权投诉成立锁定）、
+   purge_at（非空＝在回收站，到点由 API 进程级联删除）、kind_pz / kind_sub（生效谱种缓存：有覆盖＝覆盖值，否则按草稿推断；NULL＝还没算）、
+   src_kind（来源 mxl / midi / gp / arr / lib / native）、kind_ovr（谱种覆盖 JSON {"pz","sub"}）、sub_at（最近一次进入待审的时间，队列排序与「已等多久」用）。
+   admin_logs：perm（期 3 的权限点，被拒行也写）、req_id（请求 id，批量各行共享）。新表 admin_settings：运行时配置（只放无密钥的项）。
+   位置必须在 const q 之前：q 里的语句引用新列，prepare 遇到不存在的列直接抛错。新列全部可空或带缺省——回滚到旧 api 照常插入 */
+for (const col of ["takedown_by TEXT NOT NULL DEFAULT ''", "takedown_note TEXT NOT NULL DEFAULT ''", 'takedown_at INTEGER',
+  'takedown_lock INTEGER NOT NULL DEFAULT 0', 'purge_at INTEGER', 'kind_pz TEXT', 'kind_sub TEXT', 'src_kind TEXT',
+  'kind_ovr TEXT', 'sub_at INTEGER']) {
+  try { db.exec('ALTER TABLE scores ADD COLUMN ' + col); } catch { /* 列已存在 */ }
+}
+for (const col of ['perm TEXT', 'req_id TEXT']) {
+  try { db.exec('ALTER TABLE admin_logs ADD COLUMN ' + col); } catch { /* 列已存在 */ }
+}
+db.exec(`CREATE TABLE IF NOT EXISTS admin_settings(k TEXT PRIMARY KEY, v TEXT NOT NULL, by TEXT, at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_scores_upd ON scores(updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_scores_kind ON scores(kind_pz, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_scores_kindpub ON scores(kind_pz, pub_at DESC);
+CREATE INDEX IF NOT EXISTS idx_scores_takedown ON scores(takedown_by, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_scores_purge ON scores(purge_at);
+CREATE INDEX IF NOT EXISTS idx_scores_sub ON scores(status, sub_at);
+CREATE INDEX IF NOT EXISTS idx_scores_rev ON scores(rev_status, status, sub_at);
+CREATE INDEX IF NOT EXISTS idx_fav_score ON favorites(score_id);
+CREATE INDEX IF NOT EXISTS idx_adminlogs_target ON admin_logs(target, created_at DESC);`);
+/* 队列不变式：在审的行 sub_at 非空。老库在审行用 updated_at 补（先建索引再补：走索引只碰在审行；幂等，重跑是空操作） */
+db.exec(`UPDATE scores SET sub_at = updated_at WHERE sub_at IS NULL
+  AND (status = 'pending' OR (status = 'published' AND rev_status = 'pending'))`);
+/* 期 1a 审核修（兼容 D1）：期 0 旧后台「下架」（/review unpublish）时还没有 takedown_* 列——迁移后补成平台下架，原因与时间取那条审计，
+   这样「平台下架」筛选 / 计数、重新上架、创作者中心的原因、作者重发时队列的「重提 · 原下架原因」都对得上（D4）。
+   条件：该 id 最近一次「下架 / 通过 / 恢复上架」审计是 unpublish、现在不在架、下架方还空着；原因去掉开头的「标题 · 」（期 0 detail＝标题 · 原因，没填原因时只有标题）。
+   幂等（补过的不再是空串）；每次启动都跑——回滚到旧 api 期间旧后台新做的下架，再升级时同样补上。只碰有 unpublish 审计的 id（走 idx_adminlogs_action / idx_adminlogs_target）。
+   审核修第 2 轮（R1-D1-EDGE）：与 server.js admHist() 同口径——「最近一次平台处置」也算新后台的下架 / 删除 / 清除（content:takedown / delete / purge），
+   且这一行建立不晚于那次 unpublish 才补：「旧页下架 → 平台删除 → 到期清除 → 作者同 id 重传」或删掉重建的新草稿不是被下架的那一行（重发时队列照样按审计标「重提」） */
+{
+  const LAST = c => `(SELECT l.${c} FROM admin_logs l WHERE l.target = scores.id AND l.ok <> 0
+    AND l.action IN ('unpublish', 'approve', 'rev-approve', 'content:restore', 'content:takedown', 'content:delete', 'content:purge')
+    ORDER BY l.created_at DESC, l.id DESC LIMIT 1)`;
+  db.exec(`UPDATE scores SET takedown_by = 'platform',
+    takedown_note = substr(COALESCE((SELECT CASE WHEN d = t THEN '' WHEN substr(d, 1, length(t) + 3) = t || ' · ' THEN substr(d, length(t) + 4) ELSE d END
+      FROM (SELECT ${LAST('detail')} AS d, COALESCE(scores.title, '') AS t)), ''), 1, 200),
+    takedown_at = ${LAST('created_at')}
+    WHERE id IN (SELECT target FROM admin_logs WHERE action = 'unpublish' AND ok <> 0)
+      AND +takedown_by = '' AND +status <> 'published' AND ${LAST('action')} = 'unpublish' AND +created_at <= ${LAST('created_at')}`);   /* 一元 + ：按 unpublish 名单逐个主键查，不去扫 takedown_by='' 的大半张表 */
+}
+/* 期 1a 审核修（兼容 D2）：回滚到旧 api 期间旧代码写过的行，再升级时纠正——
+   ① 已上架的行不该带下架 / 锁定 / 回收站记录（新代码里上架一律清掉它们；只有旧后台在回滚期间把下架、锁定或回收站里的谱重新通过才会留下），
+      不清的话作者提交更新会吃 403 locked、作者自己下架后仍算平台下架、到期清除会删掉一首已上架的谱；
+   ② 回滚期间提交的更新审核，sub_at 还停在上一次提交（早于上架时间 pub_at——新代码里更新审核一定晚于上一次上架），改用草稿保存时间。
+   都走索引（idx_scores_takedown / idx_scores_purge——写成 purge_at > 0 才走得上，IS NOT NULL 会扫全表 / idx_scores_rev）只碰残留行，幂等。 */
+db.exec(`UPDATE scores SET takedown_by = '', takedown_note = '', takedown_at = NULL, takedown_lock = 0 WHERE takedown_by IN ('owner', 'platform') AND +status = 'published';
+UPDATE scores SET purge_at = NULL WHERE purge_at > 0 AND +status = 'published';
+UPDATE scores SET sub_at = updated_at WHERE rev_status = 'pending' AND status = 'published' AND sub_at < pub_at;`);
+
 /* ---------- 可重入事务 tx(fn)（§2.3）：最外层 BEGIN IMMEDIATE（一开始就拿写锁，配合 timeout 等锁），
    嵌套时用 SAVEPOINT / RELEASE，失败只回滚到对应层再把错抛给外层。
    fn 必须是同步函数——异步函数会在 await 之前就提交，这里直接拒绝（并回滚已执行的部分）。
@@ -261,13 +314,16 @@ const q = {
      rowid 是插入序，既确定又正好等于「谁先发生」。 */
   // 谱面
   /* v62.5 A1b：pub_dirty＝已发布且草稿与快照不同（「有未发布修改」）；rev_status/rev_note＝更新审核状态与驳回原因 */
+  /* 期 1a §3.18：只增 takedown_by / takedown_note / takedown_lock / purge_at（创作者中心显示「平台下架 · 原因」「已锁定」；旧字段与顺序不变） */
   scoreList:    db.prepare(`SELECT id,title,singer,status,review_note,updated_at,created_at,thumb_at,rev_status,rev_note,
-                              CASE WHEN status = 'published' AND (pub_data IS NOT data OR pub_title IS NOT title OR pub_singer IS NOT singer OR pub_thumb_at IS NOT thumb_at) THEN 1 ELSE 0 END AS pub_dirty
+                              CASE WHEN status = 'published' AND (pub_data IS NOT data OR pub_title IS NOT title OR pub_singer IS NOT singer OR pub_thumb_at IS NOT thumb_at) THEN 1 ELSE 0 END AS pub_dirty,
+                              takedown_by,takedown_note,takedown_lock,purge_at
                             FROM scores WHERE user_id = ? ORDER BY updated_at DESC`),
   /* v60.6 起显式列而非 SELECT *：thumb 是 BLOB，随 `{...s}` 进 JSON 会被序列化成
      {"0":82,"1":73,…} 的巨型对象（体积翻十几倍且客户端无用）。只取 thumb_at 供前端判断有无缩图。 */
   scoreGet:     db.prepare(`SELECT id,user_id,title,singer,status,review_note,data,updated_at,created_at,thumb_at,rev_status,rev_note,
-                              CASE WHEN status = 'published' AND (pub_data IS NOT data OR pub_title IS NOT title OR pub_singer IS NOT singer OR pub_thumb_at IS NOT thumb_at) THEN 1 ELSE 0 END AS pub_dirty
+                              CASE WHEN status = 'published' AND (pub_data IS NOT data OR pub_title IS NOT title OR pub_singer IS NOT singer OR pub_thumb_at IS NOT thumb_at) THEN 1 ELSE 0 END AS pub_dirty,
+                              takedown_by,takedown_note,takedown_lock,purge_at
                             FROM scores WHERE id = ?`),
   /* 用草稿刷新快照（过审 / 管理员直发 / 管理员改自己已发布的谱），同时清掉更新审核状态 */
   scoreSnap:    db.prepare(`UPDATE scores SET pub_data = data, pub_title = title, pub_singer = singer,
@@ -289,8 +345,9 @@ const q = {
   // 公开谱库（谱库 puku，无需登录）
   // 含 data 以便服务端算封面/类型；库规模变大时可另建轻量查询（见 server.js pubShape 注释）
   // thumb_at 只取时间戳不取 BLOB——列表接口若带上二进制会撑爆 JSON
-  /* v62.5 A1b：公开端一律读快照列（标题/演唱/署名/谱面/缩图/上架时间），不受作者此后的草稿与改昵称影响 */
-  pubList:      db.prepare(`SELECT s.id,s.pub_title AS title,s.pub_singer AS singer,s.pub_author AS author,s.pub_at AS updated_at,s.pub_thumb_at AS thumb_at,s.pub_data AS data,s.views,
+  /* v62.5 A1b：公开端一律读快照列（标题/演唱/署名/谱面/缩图/上架时间），不受作者此后的草稿与改昵称影响
+     期 1a §2.9：喂给 pubShape 的五条（pubList / pubAll / pubSearchAll / favCards / likeCards）只增选 s.kind_ovr——pubShape 套后台谱种覆盖、不放进响应 */
+  pubList:     db.prepare(`SELECT s.id,s.pub_title AS title,s.pub_singer AS singer,s.pub_author AS author,s.pub_at AS updated_at,s.pub_thumb_at AS thumb_at,s.pub_data AS data,s.views,s.kind_ovr,
                             (SELECT COUNT(*) FROM likes l WHERE l.score_id=s.id) AS likes,
                             (SELECT COUNT(*) FROM favorites f WHERE f.score_id=s.id) AS favs
                             FROM scores s JOIN users u ON u.id = s.user_id
@@ -319,11 +376,11 @@ const q = {
   /* 分类升级 P0（方案 docs/design-2026-11-taxonomy §十四）：按谱种 / 二级 / 乐器筛**全库**（谱种由谱面推断，SQL 里没有列——P4 再加快照列 pub_pz…），
      所以取全部已发布谱（同 pubList 的列、不带 LIMIT）交给 server.js 用 PQ_KIND.pzMatch 筛、分页；pubShapeData 的 shapeCache 免掉重复解析。
      pubSearchAll＝带关键词时同一口径；pubStamp＝/api/pub/cats 计数缓存的作废戳（上架 / 下架 / 重新发布都会改变篇数或最新发布时间） */
-  pubAll:       db.prepare(`SELECT s.id,s.pub_title AS title,s.pub_singer AS singer,s.pub_author AS author,s.pub_at AS updated_at,s.pub_thumb_at AS thumb_at,s.pub_data AS data,s.views,
+  pubAll:       db.prepare(`SELECT s.id,s.pub_title AS title,s.pub_singer AS singer,s.pub_author AS author,s.pub_at AS updated_at,s.pub_thumb_at AS thumb_at,s.pub_data AS data,s.views,s.kind_ovr,
                             (SELECT COUNT(*) FROM likes l WHERE l.score_id=s.id) AS likes,
                             (SELECT COUNT(*) FROM favorites f WHERE f.score_id=s.id) AS favs
                             FROM scores s WHERE s.status = 'published' AND s.pub_data IS NOT NULL ORDER BY s.pub_at DESC, s.rowid DESC`),
-  pubSearchAll: db.prepare(`SELECT s.id,s.pub_title AS title,s.pub_singer AS singer,s.pub_author AS author,s.pub_at AS updated_at,s.pub_thumb_at AS thumb_at,s.pub_data AS data,s.views,
+  pubSearchAll: db.prepare(`SELECT s.id,s.pub_title AS title,s.pub_singer AS singer,s.pub_author AS author,s.pub_at AS updated_at,s.pub_thumb_at AS thumb_at,s.pub_data AS data,s.views,s.kind_ovr,
                             (SELECT COUNT(*) FROM likes l WHERE l.score_id=s.id) AS likes,
                             (SELECT COUNT(*) FROM favorites f WHERE f.score_id=s.id) AS favs
                             FROM scores s WHERE s.status = 'published' AND s.pub_data IS NOT NULL
@@ -344,12 +401,12 @@ const q = {
   /* 某权益已售出/已兑换的明细（负责人核查考编包零交付订单用） */
   entSoldOrders: db.prepare("SELECT id, user_id, amount_fen, channel, status, created_at, paid_at FROM orders WHERE kind = ? AND status = 'paid' ORDER BY created_at"),
   entUsedCodes: db.prepare('SELECT code, used_by, used_at FROM redeem_codes WHERE kind = ? AND used_by IS NOT NULL ORDER BY used_at'),
-  favCards:     db.prepare(`SELECT s.id,s.pub_title AS title,s.pub_singer AS singer,s.pub_author AS author,s.pub_at AS updated_at,s.pub_thumb_at AS thumb_at,s.pub_data AS data,s.views,
+  favCards:     db.prepare(`SELECT s.id,s.pub_title AS title,s.pub_singer AS singer,s.pub_author AS author,s.pub_at AS updated_at,s.pub_thumb_at AS thumb_at,s.pub_data AS data,s.views,s.kind_ovr,
                             (SELECT COUNT(*) FROM likes l WHERE l.score_id=s.id) AS likes,
                             (SELECT COUNT(*) FROM favorites f2 WHERE f2.score_id=s.id) AS favs
                             FROM favorites f JOIN scores s ON s.id = f.score_id
                             WHERE f.user_id = ? AND s.status = 'published' AND s.pub_data IS NOT NULL ORDER BY f.created_at DESC LIMIT 500`),
-  likeCards:    db.prepare(`SELECT s.id,s.pub_title AS title,s.pub_singer AS singer,s.pub_author AS author,s.pub_at AS updated_at,s.pub_thumb_at AS thumb_at,s.pub_data AS data,s.views,
+  likeCards:    db.prepare(`SELECT s.id,s.pub_title AS title,s.pub_singer AS singer,s.pub_author AS author,s.pub_at AS updated_at,s.pub_thumb_at AS thumb_at,s.pub_data AS data,s.views,s.kind_ovr,
                             (SELECT COUNT(*) FROM likes l2 WHERE l2.score_id=s.id) AS likes,
                             (SELECT COUNT(*) FROM favorites f WHERE f.score_id=s.id) AS favs
                             FROM likes l JOIN scores s ON s.id = l.score_id
@@ -545,6 +602,68 @@ const q = {
   adminLogListOk: db.prepare(`SELECT l.id,l.admin_id,l.action,l.target,l.detail,l.created_at,l.via,l.actor,l.ok,u.nickname AS admin_name,u.phone AS admin_phone
                             FROM admin_logs l JOIN users u ON u.id = l.admin_id WHERE l.ok <> 0
                             ORDER BY l.created_at DESC, l.id DESC LIMIT ?`),
+  /* ---------- 平台方案期 1a（docs/spec-2026-12-admin-1a.md）---------- */
+  /* 审计写带权限点 perm 与请求 id req_id（§3.0 / 方案 §5.7）；audit() 用它 */
+  adminLogAdd1a: db.prepare('INSERT INTO admin_logs(admin_id,action,target,detail,created_at,via,actor,ok,ip,ua,perm,req_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)'),
+  /* 后台对一首谱的状态判定（不读 data / pub_data / 缩图二进制）：状态机前置、自操作、列表项口径都用它 */
+  scoreState:   db.prepare(`SELECT id,user_id,title,singer,status,review_note,updated_at,created_at,rev_status,rev_note,pub_title,pub_singer,pub_at,
+                              thumb_at,pub_thumb_at,sub_at,takedown_by,takedown_note,takedown_at,takedown_lock,purge_at,kind_pz,kind_sub,src_kind,kind_ovr,views
+                            FROM scores WHERE id = ?`),
+  scoreDataPair: db.prepare('SELECT data, pub_data FROM scores WHERE id = ?'),
+  scoreDraftThumb: db.prepare('SELECT status, thumb, thumb_mime, thumb_at FROM scores WHERE id = ?'),
+  /* 谱种 / 来源缓存（§2.2）：保存时现场算；覆盖在时只更新来源；其他改 data 的路径置 NULL 交给回填 */
+  scoreKindOvrGet: db.prepare('SELECT kind_ovr FROM scores WHERE id = ?'),
+  /* PUT 保存专用：谱种 / 来源缓存与草稿一起写（一行只重写一次——行里有 data / pub_data / 缩图等大字段，分两条 UPDATE 会把整行连溢出页写两遍） */
+  scoreUpsertK: db.prepare(`INSERT INTO scores(id,user_id,title,singer,data,updated_at,created_at,kind_pz,kind_sub,src_kind)
+                            VALUES(?,?,?,?,?,?,?,?,?,?)
+                            ON CONFLICT(id) DO UPDATE SET title=excluded.title, singer=excluded.singer,
+                              data=excluded.data, updated_at=excluded.updated_at,
+                              kind_pz=excluded.kind_pz, kind_sub=excluded.kind_sub, src_kind=excluded.src_kind`),
+  scoreKindSet: db.prepare('UPDATE scores SET kind_pz = ?, kind_sub = ?, src_kind = ? WHERE id = ?'),
+  scoreSrcSet:  db.prepare('UPDATE scores SET src_kind = ? WHERE id = ?'),
+  scoreKindOvrSet: db.prepare('UPDATE scores SET kind_ovr = ?, kind_pz = ?, kind_sub = ? WHERE id = ?'),
+  scoreKindClear: db.prepare('UPDATE scores SET kind_pz = NULL, kind_sub = NULL, src_kind = NULL WHERE id = ?'),
+  kindTodo:     db.prepare('SELECT rowid AS rid FROM scores WHERE kind_pz IS NULL LIMIT ?'),
+  kindFrom:     db.prepare('SELECT rowid AS rid FROM scores WHERE rowid > ? ORDER BY rowid LIMIT ?'),
+  kindRow:      db.prepare('SELECT id, data, kind_ovr FROM scores WHERE rowid = ?'),
+  kindRowSet:   db.prepare('UPDATE scores SET kind_pz = ?, kind_sub = ?, src_kind = ? WHERE rowid = ?'),
+  kindPending:  db.prepare('SELECT COUNT(*) AS n FROM scores WHERE kind_pz IS NULL'),
+  kindAny:      db.prepare('SELECT 1 AS x FROM scores WHERE kind_pz IS NOT NULL LIMIT 1'),
+  /* 提交审核时间（§2.4）与下架 / 回收状态机（§2.5）。后台操作一律不改 updated_at / data / title / singer / pub_* */
+  scoreSubAt:   db.prepare('UPDATE scores SET sub_at = ? WHERE id = ?'),
+  scoreTakedown: db.prepare(`UPDATE scores SET status = 'private', review_note = ?, rev_status = '', rev_note = '',
+                              takedown_by = 'platform', takedown_note = ?, takedown_at = ?, takedown_lock = ? WHERE id = ?`),
+  scoreTakedownKeep: db.prepare(`UPDATE scores SET status = 'private', review_note = ?, rev_status = '', rev_note = '',
+                              takedown_by = 'platform', takedown_note = ?, takedown_at = ? WHERE id = ?`),   /* 旧 /review unpublish：锁不动 */
+  scoreTakedownClear: db.prepare("UPDATE scores SET takedown_by = '', takedown_note = '', takedown_at = NULL, takedown_lock = 0 WHERE id = ?"),
+  scoreRestore: db.prepare(`UPDATE scores SET status = 'published', review_note = '', takedown_by = '', takedown_note = '', takedown_at = NULL, takedown_lock = 0
+                            WHERE id = ?`),
+  scorePurgeSet: db.prepare('UPDATE scores SET purge_at = ? WHERE id = ?'),
+  scoreOwnerTakedown: db.prepare("UPDATE scores SET takedown_by = 'owner', takedown_at = ? WHERE id = ? AND takedown_by <> 'platform'"),
+  purgeDue:     db.prepare('SELECT id, user_id, title FROM scores WHERE purge_at IS NOT NULL AND purge_at <= ? ORDER BY purge_at LIMIT 500'),
+  /* 运行时配置（§2.6） */
+  setGet:       db.prepare('SELECT v, by, at FROM admin_settings WHERE k = ?'),
+  setPut:       db.prepare('INSERT INTO admin_settings(k,v,by,at) VALUES(?,?,?,?) ON CONFLICT(k) DO UPDATE SET v = excluded.v, by = excluded.by, at = excluded.at'),
+  /* meta 计数（全走索引） */
+  cntQueue:     db.prepare("SELECT (SELECT COUNT(*) FROM scores WHERE status = 'pending') + (SELECT COUNT(*) FROM scores WHERE rev_status = 'pending' AND status = 'published') AS n"),
+  cntPlatform:  db.prepare("SELECT COUNT(*) AS n FROM scores WHERE takedown_by = 'platform' AND status = 'private' AND purge_at IS NULL"),
+  cntRecycle:   db.prepare('SELECT COUNT(*) AS n FROM scores WHERE purge_at IS NOT NULL'),
+  officialId:   db.prepare("SELECT id FROM users WHERE phone = '00000000000'"),
+  /* 单首历史（§3.6）：审计（不含被拒）与举报（不出举报人身份），各新到旧 ≤50 */
+  logsByTarget: db.prepare(`SELECT l.id, l.created_at AS at, l.action, l.via, l.detail, l.admin_id, u.nickname
+                            FROM admin_logs l LEFT JOIN users u ON u.id = l.admin_id
+                            WHERE l.target = ? AND l.ok <> 0 ORDER BY l.created_at DESC, l.id DESC LIMIT 50`),
+  reportsByScore: db.prepare('SELECT reason, note, status, created_at AS at FROM reports WHERE score_id = ? ORDER BY created_at DESC, id DESC LIMIT 50'),
+  /* 期 1a 审核修（F2 / SEC-1 / D3；取代原先只认「到期清除 / 审核通过」的 lastPurgeApprove）：该 id 的平台处置类审计（新到旧）——作者删掉云端行再以同一 id 重传时，行上的下架 / 锁定 / 回收站记录已随旧行删除，
+     server.js admHist() 据此判当初的处置（锁定 / 回收站里不能重新发布、平台下架过的重提标「重提」）。退回修改只认「同时下架」的；走 idx_adminlogs_target */
+  /* 审核修第 2 轮（R1-LOCK-STUCK）：另取 cli:unlock（申诉成立后服务器命令行解锁，admin.js unlock）——admHist 认它为解锁 */
+  admDecisive:  db.prepare(`SELECT action, detail, created_at FROM admin_logs WHERE target = ? AND ok <> 0
+                              AND action IN ('unpublish', 'content:takedown', 'content:delete', 'content:purge', 'content:return', 'content:restore', 'approve', 'cli:unlock')
+                              AND (action <> 'content:return' OR detail LIKE '% · 同时下架' OR detail LIKE '% · 同时下架 · 预览内')
+                            ORDER BY created_at DESC, id DESC LIMIT 20`),
+  /* 期 1a 审核修（SEC-2）：这位管理员在某时刻之后有没有为这首谱填过原因（view:score）——预览令牌签发后谱变成私有，读取时要它 */
+  viewSince:    db.prepare("SELECT 1 AS x FROM admin_logs WHERE target = ? AND created_at >= ? AND action = 'view:score' AND admin_id = ? AND ok <> 0 LIMIT 1"),
+  lastDeleteLog: db.prepare("SELECT detail, created_at FROM admin_logs WHERE target = ? AND ok <> 0 AND action = 'content:delete' ORDER BY created_at DESC, id DESC LIMIT 1"),
 };
 
 /* v45.3 兑换：单事务内 核销码 + 发权益 + 记 0 元订单（防并发重复兑换：redeemUse 带 used_by IS NULL 条件）。
@@ -629,9 +748,135 @@ function retractBroadcast(id) {
 
 /* 期 0 §5.7 审计写：admin_id 缺省＝系统账号；via 缺省 http；ok 缺省 1。**不吞错**——调用方放在 tx 里，审计失败＝业务回滚。
    被拒请求的 ok=0 记录由调用方 try/catch（记录拒绝本身不能变成 500）。 */
+/* 期 1a：另带 perm（期 3 权限点，被拒行也写）与 req_id（请求 id，批量各行共享）——HTTP 侧由 server.js 从请求上下文自动填，CLI / 定时任务为空。
+   o.at（审核修第 2 轮）：调用方已取好的时间点（秒）——要与同一请求里别的行对齐时用（审核预览令牌与它的 view:score），缺省现取 */
 function audit(o) {
-  return q.adminLogAddX.run(o.admin_id || SYS_ID, String(o.action || ''), String(o.target == null ? '' : o.target), String(o.detail == null ? '' : o.detail).slice(0, 2000),
-    now(), o.via || 'http', o.actor ? String(o.actor).slice(0, 64) : null, o.ok === 0 ? 0 : 1, o.ip ? String(o.ip).slice(0, 64) : null, o.ua ? String(o.ua).slice(0, 120) : null);
+  return q.adminLogAdd1a.run(o.admin_id || SYS_ID, String(o.action || ''), String(o.target == null ? '' : o.target), String(o.detail == null ? '' : o.detail).slice(0, 2000),
+    Number.isInteger(o.at) ? o.at : now(), o.via || 'http', o.actor ? String(o.actor).slice(0, 64) : null, o.ok === 0 ? 0 : 1, o.ip ? String(o.ip).slice(0, 64) : null, o.ua ? String(o.ua).slice(0, 120) : null,
+    o.perm ? String(o.perm).slice(0, 40) : null, o.req_id ? String(o.req_id).slice(0, 40) : null);
+}
+
+/* ---------- 期 1a §3.3 后台曲谱列表：白名单片段拼 SQL（所有值走占位符），按 SQL 文本缓存 prepared statement ----------
+   o＝{status, type, kind:{pz, sub}|null, src, official:0|1|null, officialId, owner, id, q, sort, cursor:{k, r}|null, limit}（server.js 已校验取值）。
+   列表绝不选 data / pub_data / thumb / pub_thumb、不算 pub_dirty（要比较两个大字段）；收藏数走 idx_fav_score、未处理举报数走 idx_reports_dedupe。
+   排序键进索引（附录 A 探针）：全部 / 驳回 / 私有 / 平台下架 / 作者下架按 updated_at 倒序；已上架按 pub_at 倒序（sort=updated 时 updated_at）；
+   队列按 sub_at 升序（两路 UNION ALL 各走 idx_scores_sub / idx_scores_rev 按索引序合并）；回收站按 purge_at 升序。并列一律 rowid 破（与排序同向）。
+   带谱种：按更新时间的走 idx_scores_kind、已上架按上架时间的走 idx_scores_kindpub；队列 / 回收站的谱种在行上判（一元 + 让它不去抢状态索引）。
+   已上架的 keyset 不套 COALESCE(pub_at, 0)（套了用不上索引：2 万首 245ms 对 1.8ms）——已上架行的 pub_at 由 scoreSnap 与老库回填保证非空 */
+const ADM_LIST_COLS = `s.rowid AS rid, s.id, s.title, s.pub_title, s.singer, s.status, s.rev_status, s.rev_note, s.review_note, s.user_id, u.nickname AS author,
+  s.kind_pz, s.kind_sub, s.kind_ovr, s.src_kind, s.takedown_by, s.takedown_note, s.takedown_at, s.takedown_lock, s.purge_at,
+  s.updated_at, s.pub_at, s.sub_at, s.views, s.thumb_at, s.pub_thumb_at, s.created_at,
+  (SELECT COUNT(*) FROM favorites f WHERE f.score_id = s.id) AS favs,
+  (SELECT COUNT(*) FROM reports r WHERE r.score_id = s.id AND r.status = 'open') AS reports`;
+/* 「平台下架后重提」的第二种来源：这一行是作者删掉云端行（或到期清除）之后以同一 id 重传的——行上的下架记录已随旧行删除，按该 id 的审计判：
+   最近一次「下架 / 删除 / 清除 / 同时下架的退回」比「审核通过 / 恢复上架」新，且发生在这一行建立之时或之前（之后的事件本来就写在行上）。
+   「移出回收站」不算（谱仍停在平台下架）。与 server.js admHist() 同一口径（审核修 F2 / SEC-1 / D3；原先只认「到期清除」） */
+const ADM_RESUB = `COALESCE((SELECT CASE WHEN l.action IN ('approve', 'content:restore') THEN 0 WHEN l.created_at <= s.created_at THEN 1 ELSE 0 END
+  FROM admin_logs l WHERE l.target = s.id AND l.ok <> 0
+    AND l.action IN ('unpublish', 'content:takedown', 'content:delete', 'content:purge', 'content:return', 'content:restore', 'approve')
+    AND (l.action <> 'content:return' OR l.detail LIKE '% · 同时下架' OR l.detail LIKE '% · 同时下架 · 预览内')
+    AND (l.action <> 'content:restore' OR l.detail NOT LIKE '% · 移出回收站')
+  ORDER BY l.created_at DESC, l.id DESC LIMIT 1), 0) = 1`;
+function adminScoreSql(o) {
+  const st = o.status || 'all', P = [];
+  const common = [];   /* 各状态共用的筛选（队列两路各套一遍） */
+  const pushCommon = (kindPlain) => {
+    const W = [], A = [];
+    if (o.kind) {
+      W.push((kindPlain ? 's.kind_pz' : '+s.kind_pz') + ' = ?'); A.push(o.kind.pz);
+      if (o.kind.sub) { W.push('s.kind_sub = ?'); A.push(o.kind.sub); }
+    }
+    if (o.src) { W.push('s.src_kind = ?'); A.push(o.src); }
+    if (o.official === 1) { W.push('s.user_id = ?'); A.push(o.officialId || ''); }
+    else if (o.official === 0) { W.push('s.user_id <> ?'); A.push(o.officialId || ''); }
+    if (o.owner) { W.push('s.user_id = ?'); A.push(o.owner); }
+    if (o.id) { W.push('s.id = ?'); A.push(o.id); }   /* 审核修 F5：详情页直接打开时按 id 取这一项（列表项不含谱面，不要原因） */
+    if (o.q) {
+      /* 关键词：草稿标题 / 演唱 / 作者昵称（全表扫轻字段，2 万首约 77ms）。不搜上架标题 pub_title：它排在 pub_data 等大字段之后，
+         逐行要穿过溢出页，2 万首 483ms（探针）；两者只在作者上架后改了标题、更新审核还没通过时不同（列表两个都显示） */
+      const like = '%' + String(o.q).replace(/[\\%_]/g, c => '\\' + c) + '%';
+      W.push("(s.title LIKE ? ESCAPE '\\' OR s.singer LIKE ? ESCAPE '\\' OR u.nickname LIKE ? ESCAPE '\\')");
+      A.push(like, like, like);
+    }
+    return { W, A };
+  };
+  const lim = Math.max(1, Math.min(201, o.limit | 0 || 51));
+  const FROM = 'FROM scores s LEFT JOIN users u ON u.id = s.user_id';
+  if (st === 'queue') {
+    /* 两路：待审（新发布 / 重提）走 idx_scores_sub；更新审核走 idx_scores_rev。keyset 升序（最老在前） */
+    const arm = (base, extra) => {
+      const c = pushCommon(false), W = [base].concat(extra || [], c.W), A = c.A.slice();
+      if (o.cursor) { W.push('s.sub_at >= ? AND (s.sub_at > ? OR s.rowid > ?)'); A.push(o.cursor.k, o.cursor.k, o.cursor.r); }
+      return { sql: `SELECT ${ADM_LIST_COLS} ${FROM} WHERE ${W.join(' AND ')}`, A };
+    };
+    const arms = [];
+    if (o.type !== 'revision') {
+      const ex = o.type === 'resubmit' ? [`(s.takedown_by = 'platform' OR ${ADM_RESUB})`]
+        : o.type === 'new' ? [`s.takedown_by <> 'platform'`, `NOT ${ADM_RESUB}`] : [];
+      arms.push(arm("s.status = 'pending'", ex));
+    }
+    if (!o.type || o.type === 'revision') arms.push(arm("s.rev_status = 'pending' AND s.status = 'published'"));
+    arms.forEach(a => P.push(...a.A));
+    P.push(lim);
+    return { sql: arms.map(a => a.sql).join(' UNION ALL ') + ' ORDER BY sub_at ASC, rid ASC LIMIT ?', params: P };
+  }
+  let W = [], key, dir = 'DESC', kindPlain = true;
+  if (st === 'all') key = 's.updated_at';
+  else if (st === 'published') { W.push("s.status = 'published'"); key = o.sort === 'updated' ? 's.updated_at' : 's.pub_at'; }
+  else if (st === 'rejected' || st === 'private') { W.push('s.status = ?'); P.push(st); key = 's.updated_at'; }
+  else if (st === 'platform') { W.push("s.takedown_by = 'platform'", "s.status = 'private'", 's.purge_at IS NULL'); key = 's.updated_at'; }
+  else if (st === 'owner') { W.push("s.takedown_by = 'owner'", "s.status = 'private'"); key = 's.updated_at'; }
+  else if (st === 'recycle') { W.push('s.purge_at IS NOT NULL'); key = 's.purge_at'; dir = 'ASC'; kindPlain = false; }
+  else throw new Error('adminScoreSql: status ' + st);
+  const c = pushCommon(kindPlain);
+  W = W.concat(c.W); P.push(...c.A);
+  if (o.cursor) {
+    if (dir === 'DESC') { W.push(`${key} <= ? AND (${key} < ? OR s.rowid < ?)`); }
+    else { W.push(`${key} >= ? AND (${key} > ? OR s.rowid > ?)`); }
+    P.push(o.cursor.k, o.cursor.k, o.cursor.r);
+  }
+  P.push(lim);
+  return { sql: `SELECT ${ADM_LIST_COLS}, ${key} AS sortk ${FROM}${W.length ? ' WHERE ' + W.join(' AND ') : ''} ORDER BY ${key} ${dir}, s.rowid ${dir} LIMIT ?`, params: P };
+}
+const admStmts = new Map();
+function adminScoreList(o) {
+  const { sql, params } = adminScoreSql(o);
+  let st = admStmts.get(sql);
+  if (!st) { if (admStmts.size > 300) admStmts.clear(); st = db.prepare(sql); admStmts.set(sql, st); }
+  return st.all(...params);
+}
+
+/* ---------- 期 1a §3.16 兑换码：生成逻辑抽成一个函数（server.js POST /api/admin/codes 与 admin.js gen-codes 共用，方案 §4.5） ----------
+   写库并返回码表；码面 PYQ-XXXX-XXXX-XXXX（字母表剔除易混淆字符 0O1I）。调用方各自限 count / days 并写审计（同一 tx） */
+const CODE_AB = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const genCodeOne = () => 'PYQ-' + Array.from({ length: 3 }, () =>
+  Array.from(crypto.randomBytes(4)).map(x => CODE_AB[x % CODE_AB.length]).join('')).join('-');
+function genRedeemCodes(kind, days, count) {
+  return tx(() => {
+    const t = now(), codes = [];
+    for (let i = 0; i < count; i++) {
+      let code; do { code = genCodeOne(); } while (q.redeemGet.get(code));
+      q.redeemAdd.run(code, kind, days, t);
+      codes.push(code);
+    }
+    return codes;
+  });
+}
+/* 兑换码列表：state＝all / unused / used，kind 精确，keyset（created_at, rowid）倒序；不带参数＝与期 0 同样的 100 条（只多 next 与 used_nick） */
+const codeStmts = new Map();
+function redeemPage(o) {
+  const W = [], P = [];
+  if (o.state === 'unused') W.push('c.used_by IS NULL');
+  else if (o.state === 'used') W.push('c.used_by IS NOT NULL');
+  if (o.kind) { W.push('c.kind = ?'); P.push(o.kind); }
+  if (o.cursor) { W.push('c.created_at <= ? AND (c.created_at < ? OR c.rowid < ?)'); P.push(o.cursor.k, o.cursor.k, o.cursor.r); }
+  P.push(o.limit + 1);
+  const sql = `SELECT c.rowid AS rid, c.code, c.kind, c.days, c.used_by, c.used_at, c.created_at, u.nickname AS used_nick
+    FROM redeem_codes c LEFT JOIN users u ON u.id = c.used_by${W.length ? ' WHERE ' + W.join(' AND ') : ''}
+    ORDER BY c.created_at DESC, c.rowid DESC LIMIT ?`;
+  let st = codeStmts.get(sql);
+  if (!st) { st = db.prepare(sql); codeStmts.set(sql, st); }
+  return st.all(...P);
 }
 
 /* v63.3 A5（评审团 P2-69 种子谱 / D-05）：官方示例谱内容单一来源——seedPublished 首次建库用，
@@ -727,7 +972,9 @@ try{ seedCourses(); }catch(e){ console.error('课程种子插入失败（不影�
    · 同 id 已被别的账号占用（v69.3 前 PUT 不拦 lib- 前缀，id 又在公开仓库里）：把那份谱连同收藏 / 点赞 / 谱架 / 谱集 / 举报的引用
      一起改到新 id（人家的数据不丢），官方谱照常补种，日志报出
    · 内容随发版刷新（同 seedCourses）：本函数自己种下（seed_log.at == created_at）、仍在架、从没被人改过（updated_at==created_at）
-     而内容与仓库不一致 → 换成仓库版本，发布时间不变；被下架 / 删掉的、官方账号下手工建的同 id 谱一律不动 */
+     而内容与仓库不一致 → 换成仓库版本，发布时间不变；被下架 / 删掉的、官方账号下手工建的同 id 谱一律不动
+   · 期 1a（spec §2.5）：平台下架（status='private'）的跳过刷新、到期清除（行已不在、seed_log 仍在）的不补种——重启不复活；
+     后台操作不改 updated_at，所以「重新上架」后的官方谱照常随仓库刷新 */
 db.exec('CREATE TABLE IF NOT EXISTS seed_log(id TEXT PRIMARY KEY, at INTEGER NOT NULL)');
 function seedLibrary(list){
   if(!list){ const f=require('node:path').join(__dirname, 'seed-library.json'); if(!require('node:fs').existsSync(f)) return 0;
@@ -746,7 +993,8 @@ function seedLibrary(list){
         if(row && row.user_id === sys.id && row.status === 'published' && row.updated_at === row.created_at && lg.at === row.created_at
            && (row.data !== data || row.title !== title || row.singer !== singer)){
           /* created_at / updated_at 都写回原 created_at——保持「没被人改过」，下次还认得出（同 seedCourses） */
-          tx(() => { q.scoreUpsert.run(it.id, sys.id, title, singer, data, row.created_at, row.created_at); q.scoreSnap.run(row.pub_at || t, it.id); });
+          /* 期 1a §2.2：内容换了，谱种 / 来源缓存置 NULL 交给 API 进程的回填任务（不在启动路径里现场算） */
+          tx(() => { q.scoreUpsert.run(it.id, sys.id, title, singer, data, row.created_at, row.created_at); q.scoreSnap.run(row.pub_at || t, it.id); q.scoreKindClear.run(it.id); });
           fresh.push(it.id);
         }
         continue;
@@ -775,4 +1023,5 @@ function seedLibrary(list){
 try{ seedLibrary(); }catch(e){ console.error('曲库种子插入失败（不影响启动）:', e.message); }
 
 /* seedCourses 导出供 db.test.js 直接驱动（测真实函数而不是复刻一遍判定逻辑） */
-module.exports = { db, q, now, today, tx, audit, SYS_ID, mergeUserInto, deleteScoreCascade, redeemApply, fulfillOrder, retractBroadcast, seedCourses, seedDemoScores, seedLibrary };
+module.exports = { db, q, now, today, tx, audit, SYS_ID, mergeUserInto, deleteScoreCascade, redeemApply, fulfillOrder, retractBroadcast, seedCourses, seedDemoScores, seedLibrary,
+  adminScoreSql, adminScoreList, genRedeemCodes, redeemPage };   /* 期 1a：列表 SQL 拼装（adminScoreSql 也给 db.test.js 做 EXPLAIN QUERY PLAN）、兑换码生成与翻页 */

@@ -22,15 +22,16 @@
      node admin.js seed-fix [--apply] [--force]     v63.3 官方示例谱（小星星/欢乐颂）按仓库新内容修订：默认只列计划；
                                                     --apply 写入并刷新发布快照；只动官方账号、从未被人改过的同名谱（--force 连改过的也覆盖）
      node admin.js drill <restore|decrypt|other> <ok|fail> [RTO秒] [备注]   期 0 登记一次恢复演练（后台系统状态读它）
+     node admin.js unlock <曲谱id> <原因>            期 1a 版权投诉申诉成立后解除锁定（含作者删掉后以同一 id 重建的；写审计 cli:unlock）
      node admin.js scan-xss [--quarantine]          v62.5 扫描全部云端谱面的危险字段（与 PUT 校验同口径）；
                                                     加 --quarantine 把命中的已发布/待审谱打回「驳回」并写明原因（谱主在个人中心可见）
    kind 约定：vip=会员(配额2000) / pack_kaobian=考编内容包 / 其他自定义。
    注意：生产执行需 sudo -u pyq 或 root（DB 文件属 pyq）；本工具不经 HTTP、无认证面。
-   平台方案期 0（docs/plan-2026-12-admin.md §5.7）：所有写库的命令（set-role / grant / revoke / gen-codes / seed-fix --apply / scan-xss --quarantine）
+   平台方案期 0（docs/plan-2026-12-admin.md §5.7）：所有写库的命令（set-role / grant / revoke / gen-codes / seed-fix --apply / scan-xss --quarantine / drill；期 1a 起加 unlock）
    都写审计——admin_id＝系统账号 sys0000、via='cli'、actor＝执行人（SUDO_USER，没有则 USER），target＝目标用户或谱；
    业务写与审计写同一事务（tx），审计写不进去就整体回滚。打开库带 5 秒锁等待（db.js），与 pyq-api 同时写时等锁而不是报错。 */
 const crypto = require('node:crypto');
-const { db, q, now, tx, audit, SYS_ID, seedDemoScores } = require('./db');
+const { db, q, now, tx, audit, SYS_ID, seedDemoScores, genRedeemCodes } = require('./db');
 const ACTOR = String(process.env.SUDO_USER || process.env.USER || process.env.LOGNAME || 'unknown').slice(0, 64);
 const cliAudit = (action, target, detail) => audit({ admin_id: SYS_ID, via: 'cli', actor: ACTOR, action, target, detail });
 const { scoreDataDanger } = require('./scoredata');
@@ -43,10 +44,7 @@ const findUser = phone => {
   if (!u) { console.error('用户不存在：' + phone); process.exit(1); }
   return u;
 };
-/* 兑换码：PYQ-XXXX-XXXX-XXXX，字母表剔除易混淆字符(0O1I) */
-const AB = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const genCode = () => 'PYQ-' + Array.from({ length: 3 }, () =>
-  Array.from(crypto.randomBytes(4)).map(b => AB[b % AB.length]).join('')).join('-');
+/* 兑换码：PYQ-XXXX-XXXX-XXXX，字母表剔除易混淆字符(0O1I)——期 1a 起生成逻辑在 db.js genRedeemCodes（与后台 POST /api/admin/codes 共用，方案 §4.5） */
 
 const cmds = {
   /* v63.3 A5（P2-69 / D-05）：种子谱只在空库时写入，线上存量要靠这条命令修订（评审团：「发版后需负责人在后台逐项确认，
@@ -71,6 +69,7 @@ const cmds = {
     if (apply) tx(() => {   /* 期 0：修订与审计同一事务 */
       for (const { d, r, want } of todo) {
         db.prepare('UPDATE scores SET data = ? WHERE id = ?').run(want, r.id);
+        q.scoreKindClear.run(r.id);   /* 期 1a §2.2：内容换了，谱种 / 来源缓存置 NULL 交给 API 进程的回填任务（CLI 不现场算、不抢写锁） */
         if (r.status === 'published') q.scoreSnap.run(r.pub_at || now(), r.id);   // 刷新外发快照，保持原上架时间与排序
         cliAudit('cli:seed-fix', r.id, '修订官方示例谱《' + d.title + '》' + (force ? '（--force）' : ''));
         done++; console.log(`《${d.title}》 ${r.id}：已修订${r.status === 'published' ? '并刷新发布快照' : ''}`);
@@ -155,14 +154,9 @@ const cmds = {
   'gen-codes'(n, kind, days) {
     n = Math.max(1, Math.min(1000, +n || 0));
     if (!kind) { console.error('用法：gen-codes <数量> <kind> [天数]'); process.exit(1); }
-    const t = now(), out = [];
+    let out = [];
     tx(() => {
-      for (let i = 0; i < n; i++) {
-        let code;
-        do { code = genCode(); } while (q.redeemGet.get(code));
-        q.redeemAdd.run(code, kind, +days > 0 ? +days : 0, t);
-        out.push(code);
-      }
+      out = genRedeemCodes(kind, +days > 0 ? +days : 0, n);   /* 期 1a：与后台接口同一个函数 */
       cliAudit('cli:gen-codes', '', kind + ' ×' + n + '（' + (+days > 0 ? days + ' 天' : '永久') + '）');
     });
     console.log(`已生成 ${n} 个兑换码（kind=${kind} 天数=${+days > 0 ? days : '永久'}）：`);
@@ -196,6 +190,24 @@ const cmds = {
       return r.lastInsertRowid;
     });
     console.log(`已登记演练 #${id}：${kind} ${result}${sec != null ? ' RTO ' + sec + ' 秒' : ''}${txt ? ' · ' + txt : ''}`);
+  },
+  /* 期 1a 审核修第 2 轮（R1-LOCK-STUCK）：版权投诉申诉成立后解除锁定（后台不给按钮：锁定只能走申诉）。锁定在两处——行上 takedown_lock＝1；
+     作者删掉云端行再以同一 id 重建后按该 id 的审计判（与 server.js admHist 同口径：最近一次「平台下架 / 通过 / 恢复上架 / 同时下架的退回 / 解锁」
+     是带「 · 锁定」的平台下架、且不晚于这一行建立；还没重建的 id 一律算）。清行上的锁 ＋ 同一事务写一行 cli:unlock（admHist 认它为解锁）；
+     平台下架记录保留——作者重新发布照常进待审，队列标「重提」并带原下架原因 */
+  unlock(id, ...why) {
+    const reason = why.join(' ').trim(), n = Array.from(reason).length;
+    if (!/^[A-Za-z0-9_-]{8,40}$/.test(String(id || '')) || n < 2 || n > 200) { console.error('用法：unlock <曲谱id> <原因（2–200 字，记入审计）>'); process.exit(1); }
+    const s = db.prepare('SELECT title, created_at, takedown_lock FROM scores WHERE id = ?').get(id);
+    const ev = q.admDecisive.all(id).find(l => ['approve', 'content:takedown', 'cli:unlock'].includes(l.action)
+      || (l.action === 'content:restore' && !/ · 移出回收站$/.test(l.detail)) || (l.action === 'content:return' && / · 同时下架( · 预览内)?$/.test(l.detail)));
+    const hist = !!ev && ev.action === 'content:takedown' && / · 锁定$/.test(ev.detail) && (!s || ev.created_at <= s.created_at);
+    if (!(s && s.takedown_lock) && !hist) { console.error(id + '：没有锁定（行上与审计里都没有生效的锁定），不用解锁'); process.exit(1); }
+    tx(() => {
+      if (s && s.takedown_lock) db.prepare('UPDATE scores SET takedown_lock = 0 WHERE id = ?').run(id);
+      cliAudit('cli:unlock', id, [s && s.title, reason].filter(Boolean).join(' · '));
+    });
+    console.log(`${id}：已解除锁定${s ? '' : '（库里还没有这一行，作者重传后生效）'}。作者重新发布后进待审，队列标「重提」并带原下架原因`);
   },
   reserves() { const r = q.reserveCount.all(); if (!r.length) console.log('还没有预约'); r.forEach(x => console.log(`${x.kind}  ${x.n} 人`)); },
   reports(n) {
@@ -257,7 +269,7 @@ const cmds = {
 };
 
 if (!cmds[cmd]) {
-  console.log('可用命令：user / users / set-role / admins / logs / grant / revoke / gen-codes / codes / orders / stats / sold / reserves / reports / scan-xss / seed-fix / drill（详见文件头注释）');
+  console.log('可用命令：user / users / set-role / admins / logs / grant / revoke / gen-codes / codes / orders / stats / sold / reserves / reports / scan-xss / seed-fix / drill / unlock（详见文件头注释）');
   process.exit(cmd ? 1 : 0);
 }
 cmds[cmd](...args);

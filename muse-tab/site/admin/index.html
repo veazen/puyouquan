@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#161433" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1c1a3d" media="(prefers-color-scheme: dark)">
+<meta name="robots" content="noindex">
+<title>平台管理中心 · 谱友圈</title>
+<link rel="stylesheet" href="../pyq.css">
+<link rel="stylesheet" href="admin.css">
+<!-- 平台方案期 1a 新后台（docs/spec-2026-12-admin-1a.md §4）：薄外壳。强制 CSP——本页不写内联脚本、内联事件处理器与内联样式属性；
+     脚本只从本目录引入（发版时 deploy/publish.sh 1b 给 core.js 等加 ?v=），不引 pyq.js（站点导航会生成内联处理器）。
+     前端隐藏只是入口收敛：/api/admin/* 服务端逐条 requireAdmin 二次鉴权。 -->
+</head>
+<body class="adx">
+<main id="adx-gate" class="me-auth adx-gate">
+  <div class="auth-card">
+    <div class="brand"><span class="mark"></span></div>
+    <h2>平台管理中心</h2>
+    <p class="lg-sub" id="adx-gate-msg">正在确认身份…</p>
+    <a class="lg-go adx-gate-go" id="adx-gate-go" href="../me.html" hidden>去登录 →</a>
+  </div>
+</main>
+
+<div id="adx-app" hidden>
+  <header class="adx-top">
+    <button type="button" id="adx-menu" class="adx-menu" aria-expanded="false" aria-controls="adx-nav">菜单</button>
+    <a class="brand adx-brand" href="#/content/queue"><span class="mark"></span><b>平台管理中心</b><i class="adx-trial">新后台（试用）</i></a>
+    <span class="adx-me" id="adx-me"></span>
+    <a class="adx-oldlink" href="../admin.html">旧版后台</a>
+  </header>
+  <div class="adx-shell">
+    <nav id="adx-nav" class="adx-nav" aria-label="后台导航"></nav>
+    <main id="adx-main" class="adx-main" tabindex="-1"></main>
+  </div>
+</div>
+<div id="adx-toast" class="adx-toast" role="status" aria-live="polite"></div>
+<script src="core.js"></script>
+<script src="m-content.js"></script>
+<script src="m-ops.js"></script>
+</body>
+</html>

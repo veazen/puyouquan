@@ -710,6 +710,9 @@ chk 占位号的谱随人并入手机号账号 'song_mpb00001' "$(M b $B/api/sco
 # 放在 test.sh 里跑＝CI「API 单测 + 端到端」一步自动覆盖，不用改部署工作流
 AT=$(node admin.test.js 2>&1); echo "$AT" | grep -E '^(✅|❌)' | sed 's/^/  [admin0] /'
 chk 后台期0验收全绿 '^PASS ' "$AT"
+# 平台方案期 1a：新后台外壳＋内容的服务端验收（docs/spec-2026-12-admin-1a.md §6.2；独立起服务、临时库、中途两次同库重启；明细见 admin1a.test.js 输出）
+AT1A=$(node admin1a.test.js 2>&1); echo "$AT1A" | grep -E '^(✅|❌)' | sed 's/^/  [admin1a] /'
+chk 后台期1a验收全绿 '^PASS ' "$AT1A"
 
 echo; echo "通过 $pass / $((pass+fail))"
 [ $fail -eq 0 ]
