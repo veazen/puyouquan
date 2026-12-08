@@ -7,7 +7,9 @@
        字母写法 C7+9→C7#9、C7-9→C7b9、C-maj7→Cmmaj7；三个入口（新外壳 Ctrl+K #ck-in、旧外壳构建器 #vc-custom、旧外壳 #i-chord）实点；
        dim(maj7) 名字照写、发 {0,3,6,11}（不发 dim7 的 A）、导出 kind other；「2」按 CK_X2（P-11，0＝C 只显示＝与 v70.7 相同 · 1＝sus2 · 2＝add9）分支——2026-12-08 拍板 A，发版取 1（断言 sus2）
    F4  第三方 harmony（fixtures/v708/fn_harmony_kind.musicxml）：kind＋degree 推后缀、kind@text 规范后音程集一致才采用、kind none → N.C.；
-       认不出的计数点名（台账扩到 <harmony>：numeral / inversion 按名、和弦类型 5——v70.8.1 审核修 验收 F4：text 认得出却与 kind 不一致、按 kind 读的 2 个也计）；再导出 N.C. 写 <kind text="N.C.">none</kind>、过 XSD、music21 读成 NoChord；自家往返名字不变、skip 0
+       认不出的计数点名（台账扩到 <harmony>：numeral / inversion 按名、和弦类型 7——v70.8.1 审核修 验收 F4：text 认得出却与 kind 不一致、按 kind 读的也计；第 2 轮复核 N1：
+       text 只写 kind 部分＋印出的 <degree>、use-symbols="yes"（text 接在符号后）这两种规范写法不计，只有 text 与 kind＋全部 degree、与 kind＋不印的 degree 推出的都不同才计）；
+       再导出 N.C. 写 <kind text="N.C.">none</kind>、过 XSD、music21 读成 NoChord；自家往返名字不变、skip 0。F4② 逐个和弦 23 例核名字与计数（14 例规范写法计 0、9 例真不一致计 1）
    I1  持续变拍（fixtures/v708/fn_meter_run.musicxml，JP3）：逐小节写生效拍号（与谱首不同才写）、irr 只标真正的不完整小节；再导出 music21 每小节拍长＝源谱
    I2  长音中途换和弦（fixtures/v708/fn_harmony_offset.musicxml，FN5＋FN6）落 col.chords{q}（含休止列、负 offset）、skip 0；导出带 <offset> 的 harmony、过 XSD、
        music21 读出的（小节, 拍位, 音级）与源谱逐个相等；落不准的（fn_harmony_place.musicxml：挪拍 2、同位覆盖 1、小节末丢 1）计「和弦拍位」4；
@@ -178,17 +180,48 @@ module.exports = {
         const x = exportMusicXML(song); o.x = x; o.k = __kinds(x);
         const im2 = importMusicXML(x); o.rows2 = im2.song ? __rows(im2.song) : im2.error; o.other2 = im2.skip ? im2.skip.other : null;
         return o; }, FX('fn_harmony_kind.musicxml'));
-      const ROWS = 'D-7 Bø7 B°7 C+|C69 N.C. N.C. Am|G7 FΔ7 Emi Bb7b9|- F|Cxyz C|C(#11) G7';
-      const PCS = ['D-7:0,2,5,9', 'Bø7:2,5,9,11', 'B°7:2,5,8,11', 'C+:0,4,8', 'C69:0,2,4,7,9', 'N.C.:-', 'N.C.:-', 'Am:0,4,9', 'G7:2,5,7,11', 'FΔ7:0,4,5,9', 'Emi:4,7,11', 'Bb7b9:2,5,8,10,11', 'F:0,5,9', 'Cxyz:0,4,7', 'C:0,4,7', 'C(#11):0,4,6,7', 'G7:2,5,7,11'];
+      /* m7–m9：v70.8.1 审核修第 2 轮（复核 N1）补的两类规范写法与 print-object="no"（见夹具文件头） */
+      const ROWS = 'D-7 Bø7 B°7 C+|C69 N.C. N.C. Am|G7 FΔ7 Emi Bb7b9|- F|Cxyz C|C(#11) G7|C7b9 Fmaj7#11 Gadd9 D7sus4|Dm7 Fmaj7 Caug Bm7b5|G7b9 G7b9 Bdim7 Am';
+      const PCS = ['D-7:0,2,5,9', 'Bø7:2,5,9,11', 'B°7:2,5,8,11', 'C+:0,4,8', 'C69:0,2,4,7,9', 'N.C.:-', 'N.C.:-', 'Am:0,4,9', 'G7:2,5,7,11', 'FΔ7:0,4,5,9', 'Emi:4,7,11', 'Bb7b9:2,5,8,10,11', 'F:0,5,9', 'Cxyz:0,4,7', 'C:0,4,7', 'C(#11):0,4,6,7', 'G7:2,5,7,11',
+        'C7b9:0,1,4,7,10', 'Fmaj7#11:0,4,5,9,11', 'Gadd9:2,7,9,11', 'D7sus4:0,2,7,9', 'Dm7:0,2,5,9', 'Fmaj7:0,4,5,9', 'Caug:0,4,8', 'Bm7b5:2,5,9,11', 'G7b9:2,5,7,8,11', 'G7b9:2,5,7,8,11', 'Bdim7:2,5,8,11', 'Am:0,4,9'];
       const ok1 = !r.err && r.rows === ROWS && J(r.pcs) === J(PCS);
-      /* v70.8.1 审核修（验收 F4）：text 认得出却与 kind 不一致（maj7 配 dominant、text="" 的小三）按 kind 读、名字被换——各计「和弦类型」1，3→5 */
+      /* v70.8.1 审核修（验收 F4）：text 认得出却与 kind 不一致（maj7 配 dominant、text="" 的小三）按 kind 读、名字被换——各计「和弦类型」1，3→5。
+         第 2 轮（复核 N1）：m7 / m8 的规范写法不计；m9 text 漏了不印的 ♭9（G7）、text="m7" 配 minor 各计 1，5→7（第 1 轮口径计 16） */
       const srt = o => J(Object.entries(o || {}).sort());   /* 计数表按键比（计到的先后随文件顺序） */
-      const ok2 = !r.err && r.other === 7 && srt(r.by) === srt({ numeral: 1, inversion: 1, '和弦类型': 5 }) && /罗马数字和弦 1/.test(r.txt) && /和弦转位 1/.test(r.txt) && /和弦类型 5/.test(r.txt);
+      const ok2 = !r.err && r.other === 9 && srt(r.by) === srt({ numeral: 1, inversion: 1, '和弦类型': 7 }) && /罗马数字和弦 1/.test(r.txt) && /和弦转位 1/.test(r.txt) && /和弦类型 7/.test(r.txt);
       const ok3 = !r.err && r.k[5] === 'none[N.C.]' && r.k[6] === 'none[N.C.]' && r.k[0] === 'minor-seventh[-7]' && r.k[4] === 'major-sixth[69]+9/0/add' && r.rows2 === ROWS && r.other2 === 0;
       const xs = r.err ? { err: r.err } : xsd(r.x), m = r.err ? { err: r.err } : m21(r.x);
-      const okX = !r.err && lintOk(xs) && extOk(m, d => d.cs.length === 17 && d.cs.filter(c => c.nc).length === 2 && d.cs[0].kind === 'minor-seventh');
-      T(ok1 && ok2 && ok3 && okX, 'F4 第三方 harmony：kind＋degree 推后缀、text 音程集一致才采用（-7 / ø7 / °7 / + / Δ7 / mi 留名，maj7 配 dominant 读 G7，6/9 读 C69，text="" 的小三读 Am，b9 / #11 变化音）、kind none → N.C.；numeral / inversion / 和弦类型 5（v70.8.1 审核修：text 认得出却与 kind 不一致的 2 个也计）计数点名；再导出 N.C. 写 <kind text="N.C.">none</kind>、过 XSD、music21 读 17 个（NoChord 2）、自家往返名字不变 skip 0',
+      const okX = !r.err && lintOk(xs) && extOk(m, d => d.cs.length === 29 && d.cs.filter(c => c.nc).length === 2 && d.cs[0].kind === 'minor-seventh');
+      T(ok1 && ok2 && ok3 && okX, 'F4 第三方 harmony：kind＋degree 推后缀、text 音程集一致才采用（-7 / ø7 / °7 / + / Δ7 / mi 留名，maj7 配 dominant 读 G7，6/9 读 C69，text="" 的小三读 Am，b9 / #11 变化音）、kind none → N.C.；numeral / inversion / 和弦类型 7（v70.8.1 审核修：text 认得出却与 kind 不一致的也计；第 2 轮：text 只写 kind 部分＋印出的 degree、use-symbols 不计）计数点名；再导出 N.C. 写 <kind text="N.C.">none</kind>、过 XSD、music21 读 29 个（NoChord 2）、自家往返名字不变 skip 0',
         J({ rows: r.rows, pcs: r.pcs, by: r.by, txt: r.txt, k: r.k, rows2: r.rows2, other2: r.other2, xsd: xs.skip || xs.err, m21: m.skip || m.err || (m.cs || []).length, err: r.err }));
+      /* F4② v70.8.1 审核修第 2 轮（复核 N1）：逐个和弦单独导入，核名字与「和弦类型」计数。MusicXML 两种规范写法名字与发声都读对、与源谱所印一致，不计：
+         ① kind@text 只写 kind 部分，变化音 / 延伸音由单独印出的 <degree> 表达（XSD：只有 print-object="no" 的 degree 才算已并进 text）；② use-symbols="yes"：text 接在
+         kind 的符号（- Δ + ø °）后面。真正不一致的（text 与 kind＋全部 degree、与 kind＋不印的 degree 推出的都不同）照旧各计 1；「2」配 major 随 CK_X2（0 时 2＝大三、不计） */
+      const r2 = await EV(pg, () => {
+        const H1 = (kind, at, degs) => '<harmony><root><root-step>C</root-step></root><kind' + (at || '') + '>' + kind + '</kind>'
+          + (degs || []).map(([v, a, t, po]) => '<degree' + (po ? ' print-object="no"' : '') + '><degree-value>' + v + '</degree-value><degree-alter>' + a + '</degree-alter><degree-type>' + t + '</degree-type></degree>').join('') + '</harmony>';
+        const TX = t => ' text="' + t + '"', SY = t => ' use-symbols="yes" text="' + t + '"', x2 = typeof CK_X2 !== 'undefined' && CK_X2 !== 0;
+        const CS = [['C7♭9＝7＋印出的 ♭9', H1('dominant', TX('7'), [[9, -1, 'add']]), 'C7b9', 0], ['C7♯9', H1('dominant', TX('7'), [[9, 1, 'add']]), 'C7#9', 0],
+          ['C7♭5（alter）', H1('dominant', TX('7'), [[5, -1, 'alter']]), 'C7b5', 0], ['Cmaj7♯11', H1('major-seventh', TX('maj7'), [[11, 1, 'add']]), 'Cmaj7#11', 0],
+          ['Cm7add11', H1('minor-seventh', TX('m7'), [[11, 0, 'add']]), 'Cm7add11', 0], ['Cadd9（text 空）', H1('major', TX(''), [[9, 0, 'add']]), 'Cadd9', 0],
+          ['C7sus4＝sus4＋印出的 ♭7', H1('suspended-fourth', TX('sus4'), [[7, -1, 'add']]), 'C7sus4', 0], ['C9♯11', H1('dominant-ninth', TX('9'), [[11, 1, 'add']]), 'C9#11', 0],
+          ['C-7（use-symbols）', H1('minor-seventh', SY('7')), 'Cm7', 0], ['CΔ7', H1('major-seventh', SY('7')), 'Cmaj7', 0], ['C+', H1('augmented', SY('')), 'Caug', 0],
+          ['Cø7', H1('half-diminished', SY('7')), 'Cm7b5', 0], ['C°7', H1('diminished-seventh', SY('7')), 'Cdim7', 0],
+          ['7b9＋不印的 ♭9（text 已含）', H1('dominant', TX('7b9'), [[9, -1, 'add', 1]]), 'C7b9', 0],
+          ['maj7 配 dominant', H1('dominant', TX('maj7')), 'C7', 1], ['m7 配 minor', H1('minor', TX('m7')), 'Cm', 1], ['7 配 major-seventh', H1('major-seventh', TX('7')), 'Cmaj7', 1],
+          ['6 配 major', H1('major', TX('6')), 'C', 1], ['add2 配 major', H1('major', TX('add2')), 'C', 1], ['2 配 major', H1('major', TX('2')), x2 ? 'C' : 'C2', x2 ? 1 : 0],
+          ['7＋不印的 ♭9（text 漏了）', H1('dominant', TX('7'), [[9, -1, 'add', 1]]), 'C7b9', 1], ['use-symbols 的 -7 配 minor', H1('minor', SY('7')), 'Cm', 1],
+          ['maj7 配 dominant＋印出的 ♭9', H1('dominant', TX('maj7'), [[9, -1, 'add']]), 'C7b9', 1]];
+        const doc = h => '<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0"><part-list><score-part id="P1"><part-name>M</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>'
+          + h + '<note><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration><voice>1</voice><type>whole</type></note></measure></part></score-partwise>';
+        const bad = []; let n0 = 0, n1 = 0;
+        CS.forEach(([nm, h, wn, wc]) => { const im = importMusicXML(doc(h)); const c = im.song ? (im.song.measures[0].voxes[0] || [])[0] || {} : {}, by = (im.skip && im.skip.otherBy) || {};
+          const got = (by['和弦类型'] || 0), other = (im.skip && im.skip.other) | 0; if (wc) n1++; else n0++;
+          if (!im.song || c.chord !== wn || got !== wc || other !== wc) bad.push(nm + '：' + (im.song ? c.chord + ' 计 ' + got + '（期望 ' + wn + ' 计 ' + wc + '）' : im.error)); });
+        return { n0, n1, bad, x2 }; });
+      T(!r2.err && !r2.bad.length && r2.n0 + r2.n1 === 23 && r2.n1 === (r2.x2 ? 9 : 8),
+        'F4② 逐个和弦（复核 N1）：kind@text 只写 kind 部分＋印出的 degree（C7♭9 / C7♯9 / C7♭5 / Cmaj7♯11 / Cm7add11 / text 空的 Cadd9 / C7sus4 / C9♯11）、use-symbols="yes"（C-7 / CΔ7 / C+ / Cø7 / C°7）、text 已含不印的 degree，14 例名字读对、计 0；真正不一致的 9 例（maj7 / m7 / 7 / 6 / add2 / 2 配错 kind、text 漏了不印的 ♭9、use-symbols 的 -7 配 minor、maj7 配 dominant＋♭9）名字按 kind、各计 1',
+        J(r2));
     }
 
     /* ================= I1 持续变拍（JP3） ================= */

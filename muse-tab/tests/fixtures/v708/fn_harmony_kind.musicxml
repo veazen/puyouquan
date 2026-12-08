@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- v70.8b FN4 夹具（tests/v708/fn.js F4；手写，iReal Pro / Finale / Sibelius 式 <kind text> 写法）：
      m1 text 与 kind 一致的别名（-7 / ø7 / °7 / +）· m2 6/9、N.C.（kind none，带 / 不带 text）、text="" 的小三 · m3 text 与 kind 不一致（maj7 配 dominant）、Δ7、mi、b9 变化音 ·
-     m4 只有罗马数字（numeral）的和弦、带 <inversion> 的和弦 · m5 kind other（text 认不出）、kind Tristan（表外）· m6 大三＋#11（空基础后缀带变化音）、subtract 删五音 -->
+     m4 只有罗马数字（numeral）的和弦、带 <inversion> 的和弦 · m5 kind other（text 认不出）、kind Tristan（表外）· m6 大三＋#11（空基础后缀带变化音）、subtract 删五音 ·
+     v70.8.1 审核修第 2 轮（复核 N1，两类规范写法，名字与发声都读对、不计数）：m7 kind@text 只写 kind 部分、变化音 / 延伸音另由印出的 <degree> 表达（C7♭9 / Fmaj7♯11 / text="" 的 Gadd9 / D7sus4）·
+     m8 use-symbols="yes"（text 接在符号后：D-7 / FΔ7 / C+ / Bø7）· m9 degree 标 print-object="no"（已并进 text）：text 含它的 G7♭9 不计、text 漏了它的 G7 计 1；use-symbols 的 B°7 不计；text="m7" 配 minor 计 1 -->
 <score-partwise version="4.0">
   <work><work-title>fn_harmony_kind</work-title></work>
   <identification><encoding><software>hand-written fixture</software></encoding></identification>
@@ -57,6 +59,36 @@
       <note><pitch><step>C</step><octave>4</octave></pitch><duration>8</duration><voice>1</voice><type>half</type></note>
       <harmony><root><root-step>G</root-step></root><kind>dominant</kind><degree><degree-value>5</degree-value><degree-alter>0</degree-alter><degree-type>subtract</degree-type></degree></harmony>
       <note><pitch><step>D</step><octave>4</octave></pitch><duration>8</duration><voice>1</voice><type>half</type></note>
+    </measure>
+    <measure number="7">
+      <harmony><root><root-step>C</root-step></root><kind text="7">dominant</kind><degree><degree-value>9</degree-value><degree-alter>-1</degree-alter><degree-type>add</degree-type></degree></harmony>
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type></note>
+      <harmony><root><root-step>F</root-step></root><kind text="maj7">major-seventh</kind><degree><degree-value>11</degree-value><degree-alter>1</degree-alter><degree-type>add</degree-type></degree></harmony>
+      <note><pitch><step>D</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type></note>
+      <harmony><root><root-step>G</root-step></root><kind text="">major</kind><degree><degree-value>9</degree-value><degree-alter>0</degree-alter><degree-type>add</degree-type></degree></harmony>
+      <note><pitch><step>E</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type></note>
+      <harmony><root><root-step>D</root-step></root><kind text="sus4">suspended-fourth</kind><degree><degree-value>7</degree-value><degree-alter>-1</degree-alter><degree-type>add</degree-type></degree></harmony>
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type></note>
+    </measure>
+    <measure number="8">
+      <harmony><root><root-step>D</root-step></root><kind use-symbols="yes" text="7">minor-seventh</kind></harmony>
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type></note>
+      <harmony><root><root-step>F</root-step></root><kind use-symbols="yes" text="7">major-seventh</kind></harmony>
+      <note><pitch><step>D</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type></note>
+      <harmony><root><root-step>C</root-step></root><kind use-symbols="yes" text="">augmented</kind></harmony>
+      <note><pitch><step>E</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type></note>
+      <harmony><root><root-step>B</root-step></root><kind use-symbols="yes" text="7">half-diminished</kind></harmony>
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type></note>
+    </measure>
+    <measure number="9">
+      <harmony><root><root-step>G</root-step></root><kind text="7b9">dominant</kind><degree print-object="no"><degree-value>9</degree-value><degree-alter>-1</degree-alter><degree-type>add</degree-type></degree></harmony>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type></note>
+      <harmony><root><root-step>G</root-step></root><kind text="7">dominant</kind><degree print-object="no"><degree-value>9</degree-value><degree-alter>-1</degree-alter><degree-type>add</degree-type></degree></harmony>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type></note>
+      <harmony><root><root-step>B</root-step></root><kind use-symbols="yes" text="7">diminished-seventh</kind></harmony>
+      <note><pitch><step>B</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type></note>
+      <harmony><root><root-step>A</root-step></root><kind text="m7">minor</kind></harmony>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration><voice>1</voice><type>quarter</type></note>
       <barline location="right"><bar-style>light-heavy</bar-style></barline>
     </measure>
   </part>
