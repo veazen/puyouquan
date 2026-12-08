@@ -176,14 +176,16 @@ function req(method, p, o = {}) {
   const d = new DatabaseSync(DBP, { timeout: 5000 });
   const up1 = d.prepare(`INSERT INTO scores(id,user_id,title,singer,data,updated_at,created_at) VALUES(?,?,?,?,?,?,?)
     ON CONFLICT(id) DO UPDATE SET title=excluded.title, singer=excluded.singer, data=excluded.data, updated_at=excluded.updated_at`);
-  const kset = d.prepare('UPDATE scores SET kind_pz = ?, kind_sub = ?, src_kind = ? WHERE id = ?'), kov = d.prepare('SELECT kind_ovr FROM scores WHERE id = ?');
+  const up1k = d.prepare(`INSERT INTO scores(id,user_id,title,singer,data,updated_at,created_at,kind_pz,kind_sub,src_kind) VALUES(?,?,?,?,?,?,?,?,?,?)
+    ON CONFLICT(id) DO UPDATE SET title=excluded.title, singer=excluded.singer, data=excluded.data, updated_at=excluded.updated_at,
+      kind_pz=excluded.kind_pz, kind_sub=excluded.kind_sub, src_kind=excluded.src_kind`), kov = d.prepare('SELECT kind_ovr FROM scores WHERE id = ?');   /* ＝server.js PUT（db.js scoreUpsertK） */
   const target = d.prepare("SELECT id, user_id FROM scores WHERE status = 'published' LIMIT 1 OFFSET ?").get(Math.floor(N_SCORES / 4));
   const str = J(sample);
   const save = (with1a, i) => {
     const t = process.hrtime.bigint();
     d.exec('BEGIN IMMEDIATE');
-    up1.run(target.id, target.user_id, '保存' + i, '', str, 1900000000 + i, 1);
-    if (with1a) { kov.get(target.id); const k = KIND.pubKindOf(JSON.parse(str)); kset.run(k.pz, k.sub, 'native', target.id); }
+    if (with1a) { kov.get(target.id); const k = KIND.pubKindOf(JSON.parse(str)); up1k.run(target.id, target.user_id, '保存' + i, '', str, 1900000000 + i, 1, k.pz, k.sub, 'native'); }
+    else up1.run(target.id, target.user_id, '保存' + i, '', str, 1900000000 + i, 1);
     d.exec('COMMIT');
     return Number(process.hrtime.bigint() - t) / 1e6;
   };

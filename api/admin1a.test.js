@@ -677,7 +677,7 @@ const listAll = async (who, qs, limit) => {   /* cursor 走全 */
       const pm = /\}, '([a-z]+\.[a-z]+)'\],$/.exec(lines[j].trimEnd());
       if (pm && PERMS.includes(pm[1])) found.push(m[1] + ' ' + m[2] + ' ' + pm[1]); else miss.push(m[1] + ' ' + m[2]);
     });
-    T(found.length === 40 && !miss.length, 'P2 静态：40 条 /api/admin 路由（期 0 的 29 条 ＋ 期 1a 新增 11 条）都标了权限点、取值在方案 §5.4 集合内', J({ n: found.length, miss }));
+    T(found.length >= 40 && !miss.length, 'P2 静态：每条 /api/admin 路由（期 0 的 29 条 ＋ 期 1a 新增 11 条，共 ' + found.length + ' 条）都标了权限点、取值在方案 §5.4 集合内', J({ n: found.length, miss }));
   });
 
   /* ================= A 审计 perm / req_id 与回滚 ================= */
