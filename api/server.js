@@ -1012,8 +1012,16 @@ const admNote = v => admText(v, 1, NOTE_MAX, '原因需为 1–' + NOTE_MAX + ' 
 const admReason = v => admText(v, REASON_MIN, REASON_MAX, '查看私有草稿需要填写原因（会记入审计）', 'need_reason');
 /* §2.7 私有草稿查看：读内容（或由内容算出的东西）之前必须给原因，放行一次记一行 view:score（权限点 content.review）。
    GET 不在写事务里：先写审计再取数据，审计写失败＝500、不返回内容 */
+/* 审核修：
+   · D4 旧版后台（admin.html）不带原因、也不带新后台的请求标记 X-PYQ-Admin——完全没给原因时提示去新后台（新后台按 code 弹原因框，看不到这句）；
+   · SEC-4 带原因的 GET 会写一行审计（有副作用）：不发 Fetch Metadata 的旧浏览器跨站顶层导航带得上 Lax cookie、又没有 Origin，闸放行——
+     所以 GET 还要 Sec-Fetch-Site: same-origin 或 X-PYQ-Admin: 1（自定义头，跨站导航带不上，跨源 fetch 要预检、服务端不应答）之一，否则 403 */
 function admViewPrivate(u, s, reason) {
+  const st = reqCtx.getStore(), req = st && st.req;
+  const mark = !!req && req.headers['x-pyq-admin'] === '1';
+  if (!mark && (reason == null || String(reason).trim() === '')) throw new ApiError(400, '查看私有草稿需要填写原因（会记入审计）。旧版后台不能填写原因，请到新后台 www.puyouquan.com/admin/ 查看', 'need_reason');
   const r = admReason(reason);
+  if (req && req.method === 'GET' && !mark && req.headers['sec-fetch-site'] !== 'same-origin') throw new ApiError(403, '跨站请求已拒绝（请在后台页面里查看私有草稿）');
   admPerm('content.review');
   adminLog(u.id, 'view:score', s.id, r);
 }
@@ -1040,20 +1048,62 @@ const admTakedownOf = r => r && r.takedown_by ? { by: r.takedown_by, note: r.tak
 function admActs(r, mine) {
   if (mine) return [];
   if (r.purge_at != null) return ['restore'];
-  const lib = /^lib-/.test(r.id), kind = lib ? [] : ['kind'];
-  if (r.status === 'pending' || (r.status === 'published' && r.rev_status === 'pending')) return ['approve', 'reject', 'return', 'takedown', 'delete', ...kind];
-  if (r.status === 'published') return ['takedown', 'return', 'delete', ...kind];
+  /* 审核修 F7：官方曲库谱（lib-*）的元数据只在仓库改（方案 §4.3.2）——不给「改谱种」，也不给「退回修改」（站内信会发给没人看的官方系统账号） */
+  const lib = /^lib-/.test(r.id), kind = lib ? [] : ['kind'], ret = lib ? [] : ['return'];
+  if (r.status === 'pending' || (r.status === 'published' && r.rev_status === 'pending')) return ['approve', 'reject', ...ret, 'takedown', 'delete', ...kind];
+  if (r.status === 'published') return ['takedown', ...ret, 'delete', ...kind];
   if (r.status === 'rejected') return ['delete', ...kind];
   if (r.status === 'private' && r.takedown_by === 'platform') return [...(r.pub_at != null ? ['restore'] : []), 'delete', ...kind];
   return ['delete', ...kind];
 }
-/* 队列类型（§3.3）：更新审核 / 平台下架后重提（takedown_by='platform'，或清除后重新上传：该 id 最近一次「清除 / 审核通过」是清除）/ 新发布 */
+/* 审核修（F2 / SEC-1 / D3）：同一 id 的平台处置史。作者用自己的删除接口删掉云端行、再让编辑器把本机副本以同一 id 同步上来（或到期清除后重传）时，
+   行上的下架 / 锁定 / 回收站记录已随旧行删除——按该 id 的审计（q.admDecisive，新到旧）判当初的处置，与 db.js ADM_RESUB 同一口径：
+   · 只认「这一行建立之时或之前」的事件（created_at ≤ 行的 created_at）：之后的事件本来就写在行上；行上被未审计的路径清掉的（如管理员本人直发），以行为准；
+   · resub：最近一次「下架 / 删除 / 清除 / 同时下架的退回」比「审核通过 / 恢复上架」新 → 重提，带原因（去掉「标题 · 」前缀与固定后缀）；「移出回收站」不算；
+   · lock：最近一次「平台下架 / 审核通过 / 恢复上架 / 同时下架的退回」是带「 · 锁定」的平台下架 → 仍锁定（删除、清除都不解锁：版权投诉成立只能走申诉）；
+   · del：最近一次「删除 / 恢复 / 清除 / 通过」是平台删除、且还没到清除日 → 仍在回收站（过了清除日按「已清除」处理：可重提，purged=1） */
+const RX_LOCK = / · 锁定$/, RX_RET_TD = / · 同时下架( · 预览内)?$/, RX_RECYC = / · 移出回收站$/;
+function admEvNote(l, title) {
+  let d = String(l.detail || '');
+  const t = String(title || '');
+  if (d === t) return '';
+  if (t && d.startsWith(t + ' · ')) d = d.slice(t.length + 3);
+  return d.replace(/ · 批量 \d+ 首$/, '').replace(/ · 预览内$/, '').replace(/ · 同时下架$/, '').replace(/ · 锁定$/, '').replace(/ · 清除日 \d{4}-\d{2}-\d{2}$/, '');
+}
+function admHist(r) {
+  const out = { resub: null, lock: null, del: null };
+  if (!r || r.created_at == null) return out;
+  const born = r.created_at, t = now();
+  let fR = false, fL = false, fD = false;
+  for (const l of q.admDecisive.all(r.id)) {
+    const a = l.action, d = String(l.detail || ''), mine = l.created_at <= born;
+    const clear = a === 'approve' || (a === 'content:restore' && !RX_RECYC.test(d));
+    if (!fR && (clear || a === 'unpublish' || a === 'content:takedown' || a === 'content:delete' || a === 'content:purge' || a === 'content:return')) {
+      fR = true;
+      if (!clear && mine) {
+        const gone = a === 'content:purge' || a === 'content:delete';
+        out.resub = { note: admEvNote(l, r.title), at: l.created_at, purged: gone ? 1 : 0 };
+      }
+    }
+    if (!fL && (clear || a === 'content:takedown' || (a === 'content:return' && RX_RET_TD.test(d)))) {
+      fL = true;
+      if (a === 'content:takedown' && RX_LOCK.test(d) && mine) out.lock = { note: admEvNote(l, r.title), at: l.created_at };
+    }
+    if (!fD && (a === 'approve' || a === 'content:restore' || a === 'content:delete' || a === 'content:purge')) {
+      fD = true;
+      if (a === 'content:delete' && mine && t < l.created_at + PURGE_DAYS * 86400) out.del = { note: admEvNote(l, r.title), at: l.created_at, purge_at: l.created_at + PURGE_DAYS * 86400 };
+    }
+    if (fR && fL && fD) break;
+  }
+  return out;
+}
+/* 队列类型（§3.3）：更新审核 / 平台下架后重提（takedown_by='platform'，或这一行是删掉后以同一 id 重传的、当初被平台处置过：admHist）/ 新发布 */
 function admQueueType(r) {
   if (r.status === 'published' && r.rev_status === 'pending') return { type: 'revision', resubmit: null };
   if (r.status !== 'pending') return { type: null, resubmit: null };
   if (r.takedown_by === 'platform') return { type: 'resubmit', resubmit: { note: r.takedown_note || '', at: r.takedown_at == null ? null : r.takedown_at, purged: 0 } };
-  const lg = q.lastPurgeApprove.get(r.id);
-  if (lg && lg.action === 'content:purge') return { type: 'resubmit', resubmit: { note: lg.detail || '', at: lg.created_at, purged: 1 } };
+  const h = admHist(r).resub;
+  if (h) return { type: 'resubmit', resubmit: h };
   return { type: 'new', resubmit: null };
 }
 function admItem(r, me, queue, t) {
@@ -1726,8 +1776,10 @@ const routes = [
     if (!isCreator(u)) throw new ApiError(403, '请先在个人中心「成为创作者」');
     /* 期 1a T7x / T7y：版权投诉成立锁定的、在回收站里的不能重新发布（编辑器原样弹出 error 文案）。
        平台下架的照常重发进待审，下架记录保留——队列据此标「重提」并显示原下架原因（D4） */
-    if (s.takedown_lock) throw new ApiError(403, '这首谱因版权投诉成立已被锁定，不能重新发布；如有异议请联系 support@puyouquan.com', 'locked');
-    if (s.purge_at != null) throw new ApiError(403, '这首谱已被平台删除，不能重新发布', 'deleted');
+    /* 审核修（F2 / SEC-1 / D3）：作者先用自己的删除接口删掉云端行、再以同一 id 重传，行上的锁定 / 回收站记录就没了——再按该 id 的审计判一次（admHist） */
+    const hist = s.takedown_lock || s.purge_at != null ? null : admHist(s);
+    if (s.takedown_lock || (hist && hist.lock)) throw new ApiError(403, '这首谱因版权投诉成立已被锁定，不能重新发布；如有异议请联系 support@puyouquan.com', 'locked');
+    if (s.purge_at != null || (hist && hist.del)) throw new ApiError(403, '这首谱已被平台删除，不能重新发布', 'deleted');
     const t = now();
     return tx(() => {
       /* v62.5 A1b 已发布谱再点发布＝「提交更新审核」：公开端在通过前一直是旧快照；
@@ -1904,8 +1956,12 @@ const routes = [
     if (!/^[A-Za-z0-9_-]{16,64}$/.test(rt) || !u || u.role !== 'admin') throw bad();
     const h = sha256(rt), row = q.rtGet.get(h), t = now();
     if (!row || row.score_id !== m[1] || row.user_id !== u.id || row.exp <= t) throw bad();
+    const s = needScore(m[1]);
+    /* 审核修 SEC-2：签令牌时谱还不是私有（没填原因），之后作者撤回成私有——剩下的读取次数不能绕过「看私有草稿要填原因」：
+       要这位管理员在签发之后为这首谱填过原因（view:score；私有谱签令牌时同一事务写的那一行就算），否则 403、不消耗次数 */
+    if (s.status === 'private' && !q.viewSince.get(s.id, row.created_at, u.id)) throw new ApiError(403, '这首谱已变成私有草稿，请从后台重新打开预览（需填写原因）');
     if (!q.rtUse.run(h, RT_USES, t).changes) throw bad();
-    return { score: adminScoreView(needScore(m[1]), u.id) };
+    return { score: adminScoreView(s, u.id) };
   }],
   /* 审核预览：管理员按 id 读任意谱（含未上架的 pending），供编辑器 ?review=ID 进观看模式核对谱面。
      期 1a：只增字段（§3.4）；私有谱要 ?reason=（§2.7，先写 view:score 审计再取数据） */
@@ -1926,7 +1982,10 @@ const routes = [
     admNotSelf(s, u);
     let note = String(b.note || '').slice(0, 200);
     if (act === 'reject' && !note) throw new ApiError(400, '驳回需填写原因（会展示给创作者）');
-    if (act === 'return') note = admText(b.note, 1, NOTE_MAX, '退回修改需填写意见（1–' + NOTE_MAX + ' 字，会通过站内信发给作者）');
+    if (act === 'return') {
+      if (/^lib-/.test(s.id)) throw new ApiError(409, '当前状态不能执行这个操作：官方曲库谱的信息只在仓库改，不能退回修改', 'bad_state');   /* 审核修 F7 */
+      note = admText(b.note, 1, NOTE_MAX, '退回修改需填写意见（1–' + NOTE_MAX + ' 字，会通过站内信发给作者）');
+    }
     return admReviewApply(s, act, note, u, { takedown: b.takedown === true, suffix: b.src === 'preview' ? ' · 预览内' : '' });
   }, 'content.review'],
   /* ===== 平台方案期 1a 新后台路由（docs/spec-2026-12-admin-1a.md §3）：全部仍走期 0 的 adminGate ＋ requireAdmin；第 5 个元素＝期 3 权限点（只标注） ===== */
@@ -1962,6 +2021,9 @@ const routes = [
     if (off != null && off !== '') { if (off !== '1' && off !== '0') throw new ApiError(400, 'official 只能是 1 / 0'); o.official = +off; }
     const owner = sp.get('owner');
     if (owner) { if (!/^[A-Za-z0-9_-]{1,64}$/.test(owner)) throw new ApiError(400, '作者 id 不合法'); o.owner = owner; }
+    /* 审核修 F5：按 id 取一项（详情页直接打开时定位用；列表项不含谱面，私有草稿也不要原因） */
+    const oneId = sp.get('id');
+    if (oneId) { if (!ID_RE.test(oneId)) throw new ApiError(400, '曲谱 id 不合法'); o.id = oneId; }
     const kw = String(sp.get('q') || '').trim().slice(0, 40);
     if (kw) o.q = kw;
     if (status === 'published') o.sort = sp.get('sort') === 'updated' ? 'updated' : 'pub_at';

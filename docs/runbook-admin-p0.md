@@ -166,6 +166,10 @@ bash /opt/puyouquan/publish.sh --rollback api     # 回滚 API 代码并重启 p
 bash /opt/puyouquan/publish.sh --rollback all
 ```
 
+**跨期 1a 回滚 API 再升级**（新后台 `/admin/` 上线后适用；见 `docs/spec-2026-12-admin-1a.md` §10）：回滚期间旧代码不维护期 1a 的列——再升级时迁移会自动纠正「已上架却带下架 / 锁定 / 回收站记录」的行、把回滚期间提交的更新审核的提交时间改成保存时间，并把旧后台在回滚期间做的「下架」补成平台下架（原因取审计）。不会自动纠正的两项：① 回滚期间作者改过的谱，谱种缓存不重算——再升级后在服务器上执行 `sudo -u pyq /opt/node/bin/node -e 'const {DatabaseSync}=require("node:sqlite");new DatabaseSync("/var/lib/puyouquan/pyq.db").prepare("DELETE FROM admin_settings WHERE k = ?").run("kind_ver")'` 再 `systemctl restart pyq-api`（删掉规则版本记录＝下次启动按「规则变了」处理），进程内会按批全表重算（2 万首约半分钟，期间列表显示旧值）；② 回滚期间被驳回后又重新提交的新发布，队列「已等多久」偏长（从上一次提交算），审核时以谱面为准即可。
+
+**期 1a 起旧版后台 `admin.html` 的三处行为变化**（旧页代码没改，服务端规则变了；切换日前照常可用）：① 「举报」页对**已下架（私有）**的谱点「预览谱面」会提示「查看私有草稿需要填写原因……旧版后台不能填写原因，请到新后台 www.puyouquan.com/admin/ 查看」——私有草稿只在新后台填原因后查看（留痕）；② 对**自己的谱**点「下架 / 通过 / 驳回」返回「不能处理自己的曲谱（请由另一位管理员处理）」；③ 对状态已变的谱（如别的管理员刚处理过、已上架且没有待审更新的谱再点「通过」）返回「当前状态不能执行这个操作：…」，刷新列表即可。
+
 数据库**不自动回滚**。确需用发版前快照恢复时：先按 `docs/runbook-restore-drill.md` §3 校验快照完整性 → `systemctl stop pyq-api` → 备份现库（连同 `-wal`、`-shm`）→ 用快照替换 `/var/lib/puyouquan/pyq.db`（属主 pyq、权限 600）→ `systemctl start pyq-api` → `/api/health` 的 `db` 为 `ok`。快照之后到恢复之间的新数据会丢，务必先与负责人确认。
 
 ---

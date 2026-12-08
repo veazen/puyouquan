@@ -224,6 +224,28 @@ CREATE INDEX IF NOT EXISTS idx_adminlogs_target ON admin_logs(target, created_at
 /* 队列不变式：在审的行 sub_at 非空。老库在审行用 updated_at 补（先建索引再补：走索引只碰在审行；幂等，重跑是空操作） */
 db.exec(`UPDATE scores SET sub_at = updated_at WHERE sub_at IS NULL
   AND (status = 'pending' OR (status = 'published' AND rev_status = 'pending'))`);
+/* 期 1a 审核修（兼容 D1）：期 0 旧后台「下架」（/review unpublish）时还没有 takedown_* 列——迁移后补成平台下架，原因与时间取那条审计，
+   这样「平台下架」筛选 / 计数、重新上架、创作者中心的原因、作者重发时队列的「重提 · 原下架原因」都对得上（D4）。
+   条件：该 id 最近一次「下架 / 通过 / 恢复上架」审计是 unpublish、现在不在架、下架方还空着；原因去掉开头的「标题 · 」（期 0 detail＝标题 · 原因，没填原因时只有标题）。
+   幂等（补过的不再是空串）；每次启动都跑——回滚到旧 api 期间旧后台新做的下架，再升级时同样补上。只碰有 unpublish 审计的 id（走 idx_adminlogs_action / idx_adminlogs_target） */
+{
+  const LAST = c => `(SELECT l.${c} FROM admin_logs l WHERE l.target = scores.id AND l.ok <> 0 AND l.action IN ('unpublish', 'approve', 'rev-approve', 'content:restore')
+    ORDER BY l.created_at DESC, l.id DESC LIMIT 1)`;
+  db.exec(`UPDATE scores SET takedown_by = 'platform',
+    takedown_note = substr(COALESCE((SELECT CASE WHEN d = t THEN '' WHEN substr(d, 1, length(t) + 3) = t || ' · ' THEN substr(d, length(t) + 4) ELSE d END
+      FROM (SELECT ${LAST('detail')} AS d, COALESCE(scores.title, '') AS t)), ''), 1, 200),
+    takedown_at = ${LAST('created_at')}
+    WHERE id IN (SELECT target FROM admin_logs WHERE action = 'unpublish' AND ok <> 0)
+      AND +takedown_by = '' AND +status <> 'published' AND ${LAST('action')} = 'unpublish'`);   /* 一元 + ：按 unpublish 名单逐个主键查，不去扫 takedown_by='' 的大半张表 */
+}
+/* 期 1a 审核修（兼容 D2）：回滚到旧 api 期间旧代码写过的行，再升级时纠正——
+   ① 已上架的行不该带下架 / 锁定 / 回收站记录（新代码里上架一律清掉它们；只有旧后台在回滚期间把下架、锁定或回收站里的谱重新通过才会留下），
+      不清的话作者提交更新会吃 403 locked、作者自己下架后仍算平台下架、到期清除会删掉一首已上架的谱；
+   ② 回滚期间提交的更新审核，sub_at 还停在上一次提交（早于上架时间 pub_at——新代码里更新审核一定晚于上一次上架），改用草稿保存时间。
+   都走索引（idx_scores_takedown / idx_scores_purge——写成 purge_at > 0 才走得上，IS NOT NULL 会扫全表 / idx_scores_rev）只碰残留行，幂等。 */
+db.exec(`UPDATE scores SET takedown_by = '', takedown_note = '', takedown_at = NULL, takedown_lock = 0 WHERE takedown_by IN ('owner', 'platform') AND +status = 'published';
+UPDATE scores SET purge_at = NULL WHERE purge_at > 0 AND +status = 'published';
+UPDATE scores SET sub_at = updated_at WHERE rev_status = 'pending' AND status = 'published' AND sub_at < pub_at;`);
 
 /* ---------- 可重入事务 tx(fn)（§2.3）：最外层 BEGIN IMMEDIATE（一开始就拿写锁，配合 timeout 等锁），
    嵌套时用 SAVEPOINT / RELEASE，失败只回滚到对应层再把错抛给外层。
@@ -629,9 +651,14 @@ const q = {
                             FROM admin_logs l LEFT JOIN users u ON u.id = l.admin_id
                             WHERE l.target = ? AND l.ok <> 0 ORDER BY l.created_at DESC, l.id DESC LIMIT 50`),
   reportsByScore: db.prepare('SELECT reason, note, status, created_at AS at FROM reports WHERE score_id = ? ORDER BY created_at DESC, id DESC LIMIT 50'),
-  /* 清除后重新上传＝重提（§3.3）：该 id 最近一次「到期清除 / 审核通过」是清除 → 还没被重新审核过 */
-  lastPurgeApprove: db.prepare(`SELECT action, detail, created_at FROM admin_logs WHERE target = ? AND ok <> 0 AND action IN ('content:purge', 'approve')
-                            ORDER BY created_at DESC, id DESC LIMIT 1`),
+  /* 期 1a 审核修（F2 / SEC-1 / D3；取代原先只认「到期清除 / 审核通过」的 lastPurgeApprove）：该 id 的平台处置类审计（新到旧）——作者删掉云端行再以同一 id 重传时，行上的下架 / 锁定 / 回收站记录已随旧行删除，
+     server.js admHist() 据此判当初的处置（锁定 / 回收站里不能重新发布、平台下架过的重提标「重提」）。退回修改只认「同时下架」的；走 idx_adminlogs_target */
+  admDecisive:  db.prepare(`SELECT action, detail, created_at FROM admin_logs WHERE target = ? AND ok <> 0
+                              AND action IN ('unpublish', 'content:takedown', 'content:delete', 'content:purge', 'content:return', 'content:restore', 'approve')
+                              AND (action <> 'content:return' OR detail LIKE '% · 同时下架' OR detail LIKE '% · 同时下架 · 预览内')
+                            ORDER BY created_at DESC, id DESC LIMIT 20`),
+  /* 期 1a 审核修（SEC-2）：这位管理员在某时刻之后有没有为这首谱填过原因（view:score）——预览令牌签发后谱变成私有，读取时要它 */
+  viewSince:    db.prepare("SELECT 1 AS x FROM admin_logs WHERE target = ? AND created_at >= ? AND action = 'view:score' AND admin_id = ? AND ok <> 0 LIMIT 1"),
   lastDeleteLog: db.prepare("SELECT detail, created_at FROM admin_logs WHERE target = ? AND ok <> 0 AND action = 'content:delete' ORDER BY created_at DESC, id DESC LIMIT 1"),
 };
 
@@ -725,7 +752,7 @@ function audit(o) {
 }
 
 /* ---------- 期 1a §3.3 后台曲谱列表：白名单片段拼 SQL（所有值走占位符），按 SQL 文本缓存 prepared statement ----------
-   o＝{status, type, kind:{pz, sub}|null, src, official:0|1|null, officialId, owner, q, sort, cursor:{k, r}|null, limit}（server.js 已校验取值）。
+   o＝{status, type, kind:{pz, sub}|null, src, official:0|1|null, officialId, owner, id, q, sort, cursor:{k, r}|null, limit}（server.js 已校验取值）。
    列表绝不选 data / pub_data / thumb / pub_thumb、不算 pub_dirty（要比较两个大字段）；收藏数走 idx_fav_score、未处理举报数走 idx_reports_dedupe。
    排序键进索引（附录 A 探针）：全部 / 驳回 / 私有 / 平台下架 / 作者下架按 updated_at 倒序；已上架按 pub_at 倒序（sort=updated 时 updated_at）；
    队列按 sub_at 升序（两路 UNION ALL 各走 idx_scores_sub / idx_scores_rev 按索引序合并）；回收站按 purge_at 升序。并列一律 rowid 破（与排序同向）。
@@ -733,12 +760,18 @@ function audit(o) {
    已上架的 keyset 不套 COALESCE(pub_at, 0)（套了用不上索引：2 万首 245ms 对 1.8ms）——已上架行的 pub_at 由 scoreSnap 与老库回填保证非空 */
 const ADM_LIST_COLS = `s.rowid AS rid, s.id, s.title, s.pub_title, s.singer, s.status, s.rev_status, s.rev_note, s.review_note, s.user_id, u.nickname AS author,
   s.kind_pz, s.kind_sub, s.kind_ovr, s.src_kind, s.takedown_by, s.takedown_note, s.takedown_at, s.takedown_lock, s.purge_at,
-  s.updated_at, s.pub_at, s.sub_at, s.views, s.thumb_at, s.pub_thumb_at,
+  s.updated_at, s.pub_at, s.sub_at, s.views, s.thumb_at, s.pub_thumb_at, s.created_at,
   (SELECT COUNT(*) FROM favorites f WHERE f.score_id = s.id) AS favs,
   (SELECT COUNT(*) FROM reports r WHERE r.score_id = s.id AND r.status = 'open') AS reports`;
-/* 「平台下架后重提」的第二种来源：清除后作者把本机副本重新同步上来再发布——该 id 最近一次「到期清除 / 审核通过」是清除 */
-const ADM_PURGED = `(SELECT l.action FROM admin_logs l WHERE l.target = s.id AND l.ok <> 0 AND l.action IN ('content:purge', 'approve')
-  ORDER BY l.created_at DESC, l.id DESC LIMIT 1) = 'content:purge'`;
+/* 「平台下架后重提」的第二种来源：这一行是作者删掉云端行（或到期清除）之后以同一 id 重传的——行上的下架记录已随旧行删除，按该 id 的审计判：
+   最近一次「下架 / 删除 / 清除 / 同时下架的退回」比「审核通过 / 恢复上架」新，且发生在这一行建立之时或之前（之后的事件本来就写在行上）。
+   「移出回收站」不算（谱仍停在平台下架）。与 server.js admHist() 同一口径（审核修 F2 / SEC-1 / D3；原先只认「到期清除」） */
+const ADM_RESUB = `COALESCE((SELECT CASE WHEN l.action IN ('approve', 'content:restore') THEN 0 WHEN l.created_at <= s.created_at THEN 1 ELSE 0 END
+  FROM admin_logs l WHERE l.target = s.id AND l.ok <> 0
+    AND l.action IN ('unpublish', 'content:takedown', 'content:delete', 'content:purge', 'content:return', 'content:restore', 'approve')
+    AND (l.action <> 'content:return' OR l.detail LIKE '% · 同时下架' OR l.detail LIKE '% · 同时下架 · 预览内')
+    AND (l.action <> 'content:restore' OR l.detail NOT LIKE '% · 移出回收站')
+  ORDER BY l.created_at DESC, l.id DESC LIMIT 1), 0) = 1`;
 function adminScoreSql(o) {
   const st = o.status || 'all', P = [];
   const common = [];   /* 各状态共用的筛选（队列两路各套一遍） */
@@ -752,6 +785,7 @@ function adminScoreSql(o) {
     if (o.official === 1) { W.push('s.user_id = ?'); A.push(o.officialId || ''); }
     else if (o.official === 0) { W.push('s.user_id <> ?'); A.push(o.officialId || ''); }
     if (o.owner) { W.push('s.user_id = ?'); A.push(o.owner); }
+    if (o.id) { W.push('s.id = ?'); A.push(o.id); }   /* 审核修 F5：详情页直接打开时按 id 取这一项（列表项不含谱面，不要原因） */
     if (o.q) {
       /* 关键词：草稿标题 / 演唱 / 作者昵称（全表扫轻字段，2 万首约 77ms）。不搜上架标题 pub_title：它排在 pub_data 等大字段之后，
          逐行要穿过溢出页，2 万首 483ms（探针）；两者只在作者上架后改了标题、更新审核还没通过时不同（列表两个都显示） */
@@ -772,8 +806,8 @@ function adminScoreSql(o) {
     };
     const arms = [];
     if (o.type !== 'revision') {
-      const ex = o.type === 'resubmit' ? [`(s.takedown_by = 'platform' OR ${ADM_PURGED})`]
-        : o.type === 'new' ? [`s.takedown_by <> 'platform'`, `NOT COALESCE(${ADM_PURGED}, 0)`] : [];
+      const ex = o.type === 'resubmit' ? [`(s.takedown_by = 'platform' OR ${ADM_RESUB})`]
+        : o.type === 'new' ? [`s.takedown_by <> 'platform'`, `NOT ${ADM_RESUB}`] : [];
       arms.push(arm("s.status = 'pending'", ex));
     }
     if (!o.type || o.type === 'revision') arms.push(arm("s.rev_status = 'pending' AND s.status = 'published'"));

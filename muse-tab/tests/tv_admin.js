@@ -18,6 +18,20 @@ const ONLY = process.env.ADMIN1A_ONLY ? new Set(process.env.ADMIN1A_ONLY.split('
 const seg = k => !ONLY || ONLY.has(k);
 let pass = 0, total = 0;
 const T = (ok, name, d) => { total++; if (ok) pass++; console.log((ok ? '✅' : '❌') + ' ' + name + (d !== undefined && !ok ? ': ' + String(d).slice(0, 600) : '')); };
+/* 预览页几何（R9）：操作条底、观看工具条上下沿、按钮左右；谱面标题＝谱面 SVG 里字号最大的文字，看它中心点上压着的是不是两条工具条 */
+const rvGeo = pg => pg.evaluate(() => {
+  const bar = document.getElementById('rv-bar').getBoundingClientRect(), vb = document.getElementById('viewerbar').getBoundingClientRect();
+  const btn = [...document.querySelectorAll('#rv-bar [data-rv]')].map(b => b.getBoundingClientRect()).map(r => [Math.round(r.left), Math.round(r.right)]);
+  const texts = [...document.querySelectorAll('#stage svg text')].map(t => ({ t: t.textContent || '', fs: parseFloat(getComputedStyle(t).fontSize) || 0, r: t.getBoundingClientRect() }))
+    .filter(x => x.r.height > 0 && x.t.trim()).sort((a, b2) => b2.fs - a.fs);
+  let title = null;
+  if (texts[0]) {
+    const r = texts[0].r, cx = Math.min(innerWidth - 1, Math.max(0, Math.round(r.left + r.width / 2))), cy = Math.round(r.top + r.height / 2);
+    const hit = cy >= 0 && cy < innerHeight ? document.elementFromPoint(cx, cy) : null;
+    title = { t: texts[0].t.slice(0, 20), top: Math.round(r.top), bottom: Math.round(r.bottom), hit: hit ? hit.tagName + '#' + hit.id : null, hitVb: !!(hit && hit.closest('#viewerbar, #rv-bar')) };
+  }
+  return { sw: document.documentElement.scrollWidth, iw: innerWidth, barB: Math.round(bar.bottom), vbT: Math.round(vb.top), vbB: Math.round(vb.bottom), vbH: Math.round(vb.height), btn, title };
+});
 
 (async () => {
   if (REAL) { await realStart(); }
@@ -141,7 +155,7 @@ const T = (ok, name, d) => { total++; if (ok) pass++; console.log((ok ? '✅' : 
     const df = await pg.evaluate(() => ({ cols: document.querySelectorAll('.adx-dlg .adx-dtable thead th').length, chg: [...document.querySelectorAll('.adx-dlg .adx-dtable tr.chg')].map(r => r.dataset.k),
       danger: (document.querySelector('.adx-dlg .adx-ddanger') || {}).textContent || '' }));
     await dlgOk(pg); await dlgGone(pg);
-    T(qf.query && qf.query.status === 'queue' && qf.query.type === 'revision' && J(typeIds) === J(['song_q3rev001']) && df.cols === 3 && df.chg.includes('title') && df.chg.includes('notes') && /未发现危险字段/.test(df.danger),
+    T(qf.query && qf.query.status === 'queue' && qf.query.type === 'revision' && J(typeIds) === J(['song_q3rev001']) && df.cols === 3 && df.chg.includes('title') && df.chg.includes('notes') && /未发现危险内容/.test(df.danger),
       'Q8 筛选写进 hash（type=revision → 请求带 status=queue&type=revision）；更新对比三列、改动项高亮、安全检查', J({ q: qf.query, typeIds, df }));
     await pg.goto(ADM + '#/content/queue'); await listReady(pg);
     await rowAct(pg, 'song_q7new003', 'diff');
@@ -194,6 +208,22 @@ const T = (ok, name, d) => { total++; if (ok) pass++; console.log((ok ? '✅' : 
       'Q12 编辑驳回模板：每行一条、去重、2–60 字前端先拦 → PUT /settings/reject_tpl {v} → 驳回弹窗芯片随之更新', J({ tErr, wt: wt.body, chips2 }));
     /* 批量上限：limits.bulk（桩里调成 2 验证按钮置灰 ＋ 提示） */
     await closeCtx(S3);
+    /* Q15（审核修 F6）：别的管理员已经通过了这一首，本页再点「通过」→ 409 → 提示条报原因，并刷新列表与计数（旧行不留在列表里） */
+    {
+      const S5 = await ctxOf();
+      const p5 = await openAdmin(S5);
+      if (REAL) await call('POST', '/api/admin/scores/song_q7new003/review', { action: 'approve' }, RS.cookies.adm00001);
+      else Object.assign(S5.stub.st.rows.find(x => x.id === 'song_q7new003'), { status: 'published', pub_at: S5.stub.NOW, pub_title: '虫儿飞' });
+      const nList = S5.reqs.filter(x => x.method === 'GET' && x.path === '/api/admin/scores').length, nMeta = S5.reqs.filter(x => x.path === '/api/admin/meta').length;
+      await rowAct(p5, 'song_q7new003', 'approve');
+      await until(() => p5.evaluate(() => !document.querySelector('.adx-row[data-id="song_q7new003"]')), 6000);
+      await until(() => S5.reqs.filter(x => x.path === '/api/admin/meta').length > nMeta, 3000);   /* refreshMeta 去抖 300ms */
+      const q15 = { gone: await p5.evaluate(() => !document.querySelector('.adx-row[data-id="song_q7new003"]')), t: await toastText(p5),
+        list: S5.reqs.filter(x => x.method === 'GET' && x.path === '/api/admin/scores').length - nList, meta: S5.reqs.filter(x => x.path === '/api/admin/meta').length - nMeta };
+      T(q15.gone && /当前状态不能执行这个操作/.test(q15.t) && q15.list >= 1 && q15.meta >= 1,
+        'Q15 别的管理员已处理过的谱再点「通过」→ 409：提示条报原因，列表与计数随即刷新、旧行不留', J(q15));
+      await closeCtx(S5);
+    }
     if (!REAL) {
       const S4 = await ctxOf({ stubOpt: { limits: { bulk: 2 } } });
       const p4 = await openAdmin(S4);
@@ -250,6 +280,9 @@ const T = (ok, name, d) => { total++; if (ok) pass++; console.log((ok ? '✅' : 
       && (acts.song_q4inf001 || {}).k === '推断中' && /平台下架\/锁定/.test((acts.song_lck00001 || {}).st),
       'S3 按服务端 acts 出按钮：已上架「查看」开 puku 看谱页（新标签、noopener）；平台下架有「重新上架」；回收站只有「移出回收站」；官方曲库无「改谱种」；本人的谱无操作；推断中；平台下架 ＋ 锁定徽标',
       J({ pub: A('song_pub0001'), plt: A('song_plt00001'), rcy: A('song_rcy00001'), lib: A('lib-os-molihua'), mine: A('song_minepub1'), own: A('song_own00001'), lck: acts.song_lck00001 }));
+    const libB = await pg.evaluate(() => [...document.querySelectorAll('.adx-row[data-id="lib-os-molihua"] .adx-badge')].map(b => b.textContent));
+    T(libB.filter(t => t === '官方曲库').length === 1 && !A('lib-os-molihua').includes('return'),
+      'S3b 官方曲库谱：只出一个「官方曲库」徽标（来源已是官方曲库，审核修 F8）；没有「退回修改」（审核修 F7）', J({ libB, acts: A('lib-os-molihua') }));
     /* 下架（锁定勾选） */
     await rowAct(pg, 'song_pub0003', 'takedown');
     await dlgFill(pg, { note: '版权方投诉', lock: true });
@@ -299,6 +332,10 @@ const T = (ok, name, d) => { total++; if (ok) pass++; console.log((ok ? '✅' : 
     if (pop) await until(() => /review=song_prv00001&rt=/.test(pop.url()), 6000);
     T(noTicket === 0 && J(wtk.body) === J({ id: 'song_prv00001', reason: '核实用户举报' }) && pop && /^https:\/\/zhipu\.puyouquan\.com\/\?review=song_prv00001&rt=/.test(pop.url()),
       'S8 私有草稿「查看（需原因）」：先弹原因框（不先签令牌）→ POST /review-ticket {id, reason} → 预览窗口打开', J({ noTicket, wtk: wtk.body, url: pop && pop.url() }));
+    if (pop) await until(() => pop.evaluate(() => { const b = document.getElementById('rv-bar'); return !!b && b.dataset.mode === 'live'; }), 20000);
+    const s8b = pop ? await rvState(pop) : null;
+    T(s8b && s8b.mode === 'live' && /只读/.test(s8b.text) && !/\d+ \/ \d+/.test(s8b.text) && s8b.btns.length === 0,
+      'S8b 从全部曲谱打开的只读预览：操作条标「只读」、没有按钮，也不出「第几 / 共几」（审核修 F9）', J(s8b));
     if (pop) await pop.close();
     /* 点作者 → owner 筛选 */
     await afterList(pg, S, () => pg.click('.adx-row[data-id="song_own00001"] .adx-author'));
@@ -321,14 +358,22 @@ const T = (ok, name, d) => { total++; if (ok) pass++; console.log((ok ? '✅' : 
     T(dt.h1 === '小燕子' && /平台下架/.test(dt.logs) && /审核通过/.test(dt.logs) && /谱面错误多/.test(dt.logs) && /第3小节错音/.test(dt.logs) && dt.diff
       && J(dt.acts) === J(['view', 'diff', 'approve', 'reject', 'return', 'takedown', 'kind', 'delete']),
       'S11 曲谱详情：审核与处置历史（动作中文名）、举报列表、谱面对比、同一组操作按钮', J(dt));
-    /* 直接打开私有谱详情 → 先要原因 */
+    /* 直接打开私有谱详情（审核修 F5）：按 id 取列表项定位——不读谱面、不弹原因框、标题是谱名；谱面对比点「填写原因后查看」才弹一次原因框 → /diff 带 reason */
     const p2 = await S.ctx.newPage(); await p2.goto(ADM + '#/content/score/song_prv00001');
-    await until(() => p2.evaluate(() => !!document.querySelector('.adx-dlg [name="reason"]')), 6000);
-    const askR = await p2.evaluate(() => !!document.querySelector('.adx-dlg [name="reason"]'));
+    await until(() => p2.evaluate(() => !!document.querySelector('.adx-detail .adx-dtitle') && !!document.querySelector('.adx-sec [data-act="diff"]')), 6000);
+    await sleep(200);
+    const s12 = await p2.evaluate(() => ({ dlg: !!document.querySelector('.adx-dlg'), h1: (document.querySelector('.adx-dtitle') || {}).textContent || '' }));
+    const lq = S.reqs.filter(x => x.path === '/api/admin/scores' && x.query.id === 'song_prv00001').length;
+    await p2.click('.adx-sec [data-act="diff"]');
+    await until(() => p2.evaluate(() => !!document.querySelector('.adx-dlg [name="reason"]')), 4000);
+    const dlgT = await p2.evaluate(() => (document.querySelector('.adx-dlg h3') || {}).textContent || '');
     await dlgFill(p2, { reason: '处理版权投诉' }); await dlgOk(p2);
-    await until(() => p2.evaluate(() => !!document.querySelector('.adx-detail .adx-dtitle')), 6000);
-    const gr = S.reqs.filter(x => x.path === '/api/admin/scores/song_prv00001' && x.method === 'GET').map(x => x.query.reason || '');
-    T(askR && J(gr) === J(['', '处理版权投诉']), 'S12 直接打开私有草稿详情：接口回 need_reason → 弹原因框 → 带 reason 重取', J({ askR, gr }));
+    await until(() => p2.evaluate(() => !!document.querySelector('.adx-sec .adx-dtable')), 6000);
+    const gr = S.reqs.filter(x => x.path === '/api/admin/scores/song_prv00001' && x.method === 'GET').length;
+    const dr = S.reqs.filter(x => x.path === '/api/admin/scores/song_prv00001/diff').map(x => x.query.reason || '');
+    const tbl = await p2.evaluate(() => !!document.querySelector('.adx-sec .adx-dtable'));
+    T(!s12.dlg && /私有草稿/.test(s12.h1) && lq >= 1 && gr === 0 && J(dr) === J(['处理版权投诉']) && /私有草稿《私有草稿/.test(dlgT) && tbl,
+      'S12 直接打开私有草稿详情：按 id 取列表项定位（不读谱面、不弹原因框、标题是谱名）；谱面对比点「填写原因后查看」只弹一次原因框 → /diff 带 reason', J({ s12, lq, gr, dr, dlgT }));
     /* 批量下架（只对已上架行可勾） */
     await pg.goto(ADM + '#/content/scores'); await adminReady(pg); await listReady(pg);
     const selable = await pg.evaluate(() => [...document.querySelectorAll('#adx-main .adx-row')].filter(r => r.querySelector('input.adx-sel')).length);
@@ -435,8 +480,8 @@ const T = (ok, name, d) => { total++; if (ok) pass++; console.log((ok ? '✅' : 
     await pg.fill('#adx-main input[name="kind"]', 'zz_none'); await afterList(pg, S, () => pg.press('#adx-main input[name="kind"]', 'Enter'));
     const kq2 = S.reqs.filter(x => x.path === '/api/admin/codes' && x.method === 'GET').pop() || {};
     const em = await pg.evaluate(() => (document.querySelector('#adx-main .adx-empty') || {}).textContent || '');
-    T(kq.query && kq.query.state === 'used' && used.length === 3 && used.every(u => /^1\|小谱$/.test(u)) && kq2.query.kind === 'zz_none' && kq2.query.state === 'used' && em === '还没有兑换码',
-      'K7 筛选已用 / 权益写进 hash 与查询串；已用的显示使用人昵称；无结果「还没有兑换码」', J({ kq: kq.query, used, kq2: kq2.query, em }));
+    T(kq.query && kq.query.state === 'used' && used.length === 3 && used.every(u => /^1\|小谱$/.test(u)) && kq2.query.kind === 'zz_none' && kq2.query.state === 'used' && em === '没有符合条件的兑换码',
+      'K7 筛选已用 / 权益写进 hash 与查询串；已用的显示使用人昵称；带筛选没有结果「没有符合条件的兑换码」（审核修 F10：不说「还没有兑换码」）', J({ kq: kq.query, used, kq2: kq2.query, em }));
     await closeCtx(S);
   }
 
@@ -553,6 +598,12 @@ const T = (ok, name, d) => { total++; if (ok) pass++; console.log((ok ? '✅' : 
       if (h5) await evil.evaluate(h => { window.__adm.postMessage({ type: 'pyq-review:act', v: 1, id: h.id, nonce: h.nonce, act: 'approve' }, '*'); }, h5.data);
       await sleep(800);
       T(adm && pop2 && h5 && reviewPosts().length === n3, 'R6b 外站页面（evil.example）打开后台页后发伪造 act（id、nonce 都对）→ 来源窗口与来源不符，静默丢弃', J({ adm: !!adm, pop2: !!pop2, h5: !!h5, d: reviewPosts().length - n3 }));
+      /* R6c（审核修 SEC-3）：后台页带 COOP same-origin-allow-popups——外站拿到的窗口引用随即失效，不能把后台标签导航到仿冒页；后台自己开的预览仍有 opener（上面 R6b 握手即证） */
+      const evRef = await evil.evaluate(() => { const w = window.__adm; let nav = 'none'; try { w.location.href = 'https://evil.example/phish-admin'; nav = 'tried'; } catch (_) { nav = 'threw'; } return { closed: !!(w && w.closed), nav }; });
+      await sleep(500);
+      const admUrl = adm ? adm.url() : '';
+      T(evRef.closed && /^https:\/\/www\.puyouquan\.com\/admin\//.test(admUrl) && pop2 && await pop2.evaluate(() => !!window.opener).catch(() => false),
+        'R6c 外站 window.open 打开后台页：拿到的引用已失效（closed），导航不动后台标签（反向标签劫持）；后台自己打开的预览窗口仍有 opener', J({ evRef, admUrl }));
       if (pop2) await pop2.close();
       if (adm) await adm.close();
       /* R7 外站页面打开预览并发伪造 hello → 预览仍是被动条 */
@@ -621,18 +672,26 @@ const T = (ok, name, d) => { total++; if (ok) pass++; console.log((ok ? '✅' : 
         await pop9.setViewportSize({ width: 390, height: 844 });
         await until(() => pop9.evaluate(() => document.querySelectorAll('#rv-bar [data-rv]').length === 3), 20000);
         await sleep(300);
-        const geo = () => pop9.evaluate(() => {
-          const bar = document.getElementById('rv-bar').getBoundingClientRect(), vb = document.getElementById('viewerbar').getBoundingClientRect();
-          const btn = [...document.querySelectorAll('#rv-bar [data-rv]')].map(b => b.getBoundingClientRect()).map(r => [Math.round(r.left), Math.round(r.right)]);
-          return { sw: document.documentElement.scrollWidth, iw: innerWidth, barB: Math.round(bar.bottom), vbT: Math.round(vb.top), vbH: Math.round(vb.height), btn };
-        });
-        g = { top: await geo() };
+        g = { top: await rvGeo(pop9) };
         await pop9.evaluate(() => window.scrollTo(0, 600)); await sleep(200);
-        g.scrolled = await geo();
+        g.scrolled = await rvGeo(pop9);
       }
-      const ok9 = s => s && s.sw <= s.iw && s.vbT >= s.barB - 1 && s.vbH > 0 && s.btn.every(([l, r]) => l >= 0 && r <= s.iw);
-      T(pop9 && ok9(g.top) && ok9(g.scrolled), 'R9 390px：预览操作条换行不溢出、按钮都在屏内；#viewerbar 吸顶在操作条下面（滚动后仍两条可见）', J(g));
+      /* 审核修 F1：≤820px 时 body 是滚动容器，吸顶位移与 body 上内边距叠成两倍——两条之间空出一条、工具条压住谱面标题。收紧为紧贴（0–2px），且标题不被工具条盖住 */
+      const ok9 = s => s && s.sw <= s.iw && s.vbT - s.barB >= -1 && s.vbH > 0 && s.btn.every(([l, r]) => l >= 0 && r <= s.iw);
+      const tight = s => s && s.vbT - s.barB >= 0 && s.vbT - s.barB <= 2 && s.title && !s.title.hitVb && s.title.top >= s.vbB - 1;
+      T(pop9 && ok9(g.top) && tight(g.top) && ok9(g.scrolled), 'R9 390px：预览操作条换行不溢出、按钮都在屏内；#viewerbar 紧贴操作条下面（0–2px，不空出一条）、谱面标题不被它盖住；滚动后两条仍不重叠', J(g));
       await closeCtx(S9);
+      /* R9b 390px 被动条（直接打开预览链接，没有后台页）：同样紧贴、标题不被盖住 */
+      const S9b = await ctxOf({ vp: { width: 390, height: 844 } });
+      let url9 = '';
+      if (REAL) { const r = await call('POST', '/api/admin/review-ticket', { id: 'song_q7new003' }, RS.cookies.adm00001); url9 = r.json.url ? r.json.url.replace(/^https?:\/\/[^/]+/, 'https://zhipu.puyouquan.com') : ''; }
+      else url9 = S9b.stub.ticket('song_q7new003').url;
+      const p9b = await S9b.ctx.newPage(); await p9b.goto(url9);
+      await until(() => p9b.evaluate(() => { const b = document.getElementById('rv-bar'); return b && b.dataset.mode === 'passive' && document.body.classList.contains('viewer'); }), 20000);
+      await sleep(300);
+      const g9b = await rvGeo(p9b);
+      T(tight(g9b) && ok9(g9b), 'R9b 390px 被动条（无后台页）：#viewerbar 紧贴操作条（0–2px）、谱面标题不被盖住', J(g9b));
+      await closeCtx(S9b);
     }
   }
 
@@ -679,11 +738,14 @@ const T = (ok, name, d) => { total++; if (ok) pass++; console.log((ok ? '✅' : 
     const c = await pg.evaluate(() => {
       const P = window.PYQA;
       return { esc: P.esc('&<>"\'x'), esc2: P.esc(null), csv: P.csv([['=1+1', '+2', '-3', '@SUM(A1)', '\tt', '\rr', 'a,b', 'he said "hi"', 'l1\nl2', 'ok', 5]]),
+        csv2: P.csv([[' =1+1', '\n=1+1', '＝1+1', '\u3000＋1', ' ok', '－3']]),
         mask: P.maskCode('PYQ-ABCD-EFGH-WXYZ'), mask2: P.maskCode('ABCDEFGHI') };
     });
     T(c.esc === '&amp;&lt;&gt;&quot;&#39;x' && c.esc2 === '', 'C1 esc 转义 & < > " \'（单引号 &#39;）', J(c));
     const want = '﻿' + ["'=1+1", "'+2", "'-3", "'@SUM(A1)", "'\tt", '"\'\rr"', '"a,b"', '"he said ""hi"""', '"l1\nl2"', 'ok', '5'].join(',') + '\r\n';
     T(c.csv === want, 'C2 csv：BOM ＋ CRLF；= + - @ 制表 回车开头前置单引号；逗号 / 引号 / 换行加双引号并转义（V10）', J({ got: c.csv, want }));
+    const want2 = '\uFEFF' + ["' =1+1", '"\'\n=1+1"', "'＝1+1", "'\u3000＋1", ' ok', "'－3"].join(',') + '\r\n';
+    T(c.csv2 === want2, 'C2b csv（审核修 SEC-5）：前导空格 / 换行 / 全角空格之后才是公式符号、或全角＝＋－＠开头，同样前置单引号；空白后不是公式的照原样', J({ got: c.csv2, want: want2 }));
     T(c.mask === 'PYQ-ABCD-••••-WXYZ' && c.mask2 === 'ABC•••GHI', 'C3 maskCode 中段打码 PYQ-ABCD-••••-WXYZ', J(c));
     await closeCtx(S);
   }
@@ -741,8 +803,9 @@ const T = (ok, name, d) => { total++; if (ok) pass++; console.log((ok ? '✅' : 
     const blk = /location \^~ \/admin\/ \{([\s\S]*?)\n\}/.exec(conf);
     const b2 = blk ? blk[1] : '';
     T(blk && b2.includes('add_header Content-Security-Policy "' + FX.CSP + '" always;') && /add_header Cache-Control "no-cache";/.test(b2) && /include snippets\/pyq-headers\.conf;/.test(b2)
-      && /return 301 https:\/\/www\.puyouquan\.com\$request_uri/.test(b2) && !/Cross-Origin-Opener-Policy/.test(b2) && !/Report-Only/.test(b2),
-      'P4 nginx：location ^~ /admin/ 下发强制 CSP（与页内 meta 同一策略 ＋ frame-ancestors）、no-cache、再引安全头 snippet；非 www 301；不加 COOP', b2.slice(0, 400));
+      && /return 301 https:\/\/www\.puyouquan\.com\$request_uri/.test(b2) && b2.includes('add_header Cross-Origin-Opener-Policy "same-origin-allow-popups" always;')
+      && !/Cross-Origin-Opener-Policy "same-origin"/.test(b2) && !/Report-Only/.test(b2),
+      'P4 nginx：location ^~ /admin/ 下发强制 CSP（与页内 meta 同一策略 ＋ frame-ancestors）、no-cache、再引安全头 snippet；非 www 301；COOP 只用 same-origin-allow-popups（防外站反向标签劫持，预览窗口仍留 opener）', b2.slice(0, 600));
   }
 
   /* ---------------- L 旧页页头链接 ---------------- */

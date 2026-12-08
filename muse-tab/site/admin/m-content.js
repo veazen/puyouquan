@@ -106,7 +106,8 @@
     }
     out.push(kindBadge(it));
     out.push(badge(it.src ? A.srcName(it.src) : '来源推断中', 'b-src' + (it.src ? '' : ' b-pending'), { data: { src: it.src || '' } }));
-    if (it.lib) out.push(badge('官方曲库', 'b-off'));
+    /* 审核修 F8：官方曲库谱的来源徽标已是「官方曲库」，不再重复出一个 */
+    if (it.lib) { if (it.src !== 'lib') out.push(badge('官方曲库', 'b-off')); }
     else if (it.official) out.push(badge('官方', 'b-off'));
     if (it.mine) out.push(badge('本人', 'b-mine', { title: '自己的谱不能自己审（请由另一位管理员处理）' }));
     if ((+it.reports || 0) > 0) out.push(badge('举报 ' + (+it.reports), 'b-rep', { data: { rep: String(+it.reports) } }));
@@ -137,7 +138,7 @@
     const out = [];
     if (it.resubmit && (it.type === 'resubmit' || page !== 'queue')) {
       out.push(el('p', { class: 'adx-note adx-resub' }, [el('b', { text: '原下架原因：' }), el('span', { text: it.resubmit.note || '（未填写）' }),
-        el('small', { text: (it.resubmit.at ? ' · ' + A.fmt(it.resubmit.at) : '') + (it.resubmit.purged ? ' · 曾被平台删除并清除，作者重新上传' : '') })]));
+        el('small', { text: (it.resubmit.at ? ' · ' + A.fmt(it.resubmit.at) : '') + (it.resubmit.purged ? ' · 曾被平台删除，作者重新上传' : '') })]));
     } else if (page !== 'queue' && it.takedown && it.takedown.by === 'platform' && it.takedown.note) {
       out.push(el('p', { class: 'adx-note' }, [el('b', { text: '下架原因：' }), el('span', { text: it.takedown.note })]));
     }
@@ -219,7 +220,7 @@
       body: n ? '同一原因通过站内信发给每位作者；其中任何一首不满足条件时，整批都不执行。' : '原因会通过站内信发给作者（必填）。',
       fields: [
         { type: 'chips', label: '常用原因', items: tpl('reject'), target: 'note' },
-        { name: 'note', type: 'textarea', label: '驳回原因', required: true, max: lim('note_max', 200), rows: 3, placeholder: '可点上方常用原因快速填入后修改' },
+        { name: 'note', type: 'textarea', label: '驳回原因', required: true, max: lim('note_max', 200), rows: 3, placeholder: '可点常用原因快速填入后修改' },
       ],
       ok: '确认驳回', danger: true,
     }).then(v => v && v.note);
@@ -320,7 +321,12 @@
       if (ctx && ctx.after) ctx.after(name, it, r);
       A.refreshMeta();
       return r;
-    }, e => { A.toast(errText(e), 'err'); markBad(e); throw e; });
+    }, e => {
+      A.toast(errText(e), 'err'); markBad(e);
+      /* 审核修 F6：别的管理员已经处理过（状态不对 409 bad_state / 谱已不在 404）→ 刷新列表（详情页重取）与计数，旧行不留在列表里 */
+      if (e && (e.code === 'bad_state' || e.status === 404)) { if (ctx && ctx.after) { try { ctx.after(name, it, null); } catch (_) { /* 页面已切走 */ } } A.refreshMeta(); }
+      throw e;
+    });
   }
   function errText(e) {
     if (!e) return '操作失败';
@@ -346,7 +352,7 @@
     const box = el('div', { class: 'adx-diff' });
     const src = d.src ? (A.srcName(d.src.via) || d.src.via || '') + (d.src.sw ? ' · ' + d.src.sw : '') : '站内制作或来源不明';
     A.add(box, el('p', { class: 'adx-dsrc' }, [el('b', { text: '来源：' }), el('span', { text: src })]));
-    A.add(box, el('p', { class: 'adx-ddanger' + (d.danger ? ' bad' : '') }, [el('b', { text: '安全检查：' }), el('span', { text: d.danger ? '发现危险内容（' + d.danger + '）' : '未发现危险字段' })]));
+    A.add(box, el('p', { class: 'adx-ddanger' + (d.danger ? ' bad' : '') }, [el('b', { text: '安全检查：' }), el('span', { text: d.danger ? '发现危险内容（' + d.danger + '）' : '未发现危险内容' })]));
     if (d.resubmit) A.add(box, el('p', { class: 'adx-note adx-resub' }, [el('b', { text: '重提 · 原下架原因：' }), el('span', { text: d.resubmit.note || '（未填写）' })]));
     const ch = new Set(Array.isArray(d.changed) ? d.changed : []);
     const two = !!d.pub;
@@ -396,12 +402,13 @@
     return A.api('/admin/review-ticket', { method: 'POST', body }).then(j => {
       const url = String(j && j.url || '');
       if (!urlOk(url)) { shut(); A.toast('预览打开失败：预览地址不对，请稍后再试', 'err'); return null; }
-      const list = opt.ctx && opt.ctx.pager ? opt.ctx.pager : null;
+      /* 审核修 F9：只有从审核队列打开的预览才带列表（「下一条」与「第几 / 共几」）；全部曲谱 / 详情打开的是只读预览，不出序号 */
+      const list = opt.kind !== 'view' && opt.ctx && opt.ctx.pager ? opt.ctx.pager : null;
       PV = { win: w, origin: new URL(url).origin, id: it.id, nonce: nonce(), issued: Date.now(), kind: opt.kind || 'view', acts: (opt.acts || []).slice(),
         title: titleOf(it), item: it, list, q: opt.ctx && opt.ctx.q || null, ctx: opt.ctx || null, idx: list ? list.items().findIndex(x => x.id === it.id) : -1, decided: false, busy: false };
       if (w) {
         w.location.href = url;
-        A.toast('已打开预览（链接 5 分钟内有效）' + (PV.acts.length ? '；预览页顶部可直接通过 / 驳回 / 下一条' : ''));
+        A.toast('已打开预览（链接 5 分钟内有效）' + (PV.acts.length ? '；预览页可直接通过、驳回或看下一条' : ''));
       } else {
         const a = el('a', { href: url, target: 'pyq-review', rel: 'opener', text: '点此打开预览' });
         a.addEventListener('click', e => { const w2 = window.open(url, 'pyq-review'); if (w2) { e.preventDefault(); if (PV && PV.id === it.id) PV.win = w2; } });
@@ -543,7 +550,7 @@
   function pageQueue(main, p, q) {
     const sel = new Set();
     const head = el('div', { class: 'adx-head' }, [
-      el('div', {}, [el('h1', { text: '审核队列' }), el('p', { class: 'adx-sub', text: '按提交时间从早到晚。点「预览」看谱，预览页顶部可直接通过、驳回或看下一条。' })]),
+      el('div', {}, [el('h1', { text: '审核队列' }), el('p', { class: 'adx-sub', text: '按提交时间从早到晚。点「预览」看谱，预览页可直接通过、驳回或看下一条。' })]),
       el('div', { class: 'adx-head-acts' }, [
         el('button', { type: 'button', class: 'ad-b', text: '驳回模板', data: { tplEdit: 'reject' }, on: { click: () => tplEdit('reject') } }),
         el('button', { type: 'button', class: 'ad-b', text: '退回模板', data: { tplEdit: 'return' }, on: { click: () => tplEdit('return') } }),
@@ -632,19 +639,10 @@
   }
 
   /* ---------- 页面：曲谱详情 ---------- */
-  /* 列表点进来直接用缓存的列表项；直接打开（刷新 / 粘贴地址）先取 /scores/:id（私有要原因）拿到作者，再在该作者的列表里找到这一项（acts 以服务端为准） */
-  function locate(id, uid) {
-    const scan = (u, cursor, n) => A.api('/admin/scores' + A.qstr({ status: 'all', owner: u, limit: 200, cursor })).then(j => {
-      const hit = (j.items || []).find(x => x.id === id);
-      if (hit) return hit;
-      return j.next && n < 5 ? scan(u, j.next, n + 1) : null;
-    });
-    if (uid) return scan(uid, '', 0);
-    const get = reason => A.api('/admin/scores/' + enc(id) + A.qstr({ reason })).then(j => (j && j.score) || {}, e => {
-      if (e.code === 'need_reason' && !reason) return reasonDlg({ id, title: id }).then(r => r ? get(r) : Promise.reject(Object.assign(new Error('需要填写原因才能查看这份私有草稿'), { code: 'need_reason' })));
-      throw e;
-    });
-    return get('').then(s => s.user_id ? scan(s.user_id, '', 0) : null);
+  /* 列表点进来直接用缓存的列表项；直接打开（刷新 / 粘贴地址）或处理后重取：按 id 取这一项（审核修 F5：列表项不含谱面——私有草稿打开详情不用先填原因、
+     不用为了找作者把整份谱面拉一遍；谱面对比 / 预览这些读内容的操作才要原因，各填一次。acts 以服务端为准） */
+  function locate(id) {
+    return A.api('/admin/scores' + A.qstr({ status: 'all', id })).then(j => ((j && Array.isArray(j.items) ? j.items : []).find(x => x.id === id)) || null);
   }
   function pageDetail(main, p) {
     const id = p.id, tok = A.tok;
@@ -663,7 +661,7 @@
       }
       CACHE.set(it.id, it);
       const info = [
-        ['曲谱 id', it.id], ['作者', null], ['演唱', it.singer || '—'],
+        ['曲谱编号', it.id], ['作者', null], ['演唱', it.singer || '—'],
         ['谱种', it.kind ? A.pzName(it.kind.pz, it.kind.sub) + (it.kind_ovr ? '（人工覆盖）' : '（按草稿推断）') : '推断中'],
         ['来源', it.src ? A.srcName(it.src) : '推断中'],
         ['上架时间', A.fmt(it.pub_at)], ['更新时间', A.fmt(it.updated_at)], ['提交审核', A.fmt(it.sub_at)],
@@ -714,9 +712,8 @@
     }
     function refresh(after) {
       const c = CACHE.get(id);
-      const uid = c && c.user_id;
       if (c && !after) render(c);
-      locate(id, uid).then(it => { if (it || after || !c) render(it); }, e => {
+      locate(id).then(it => { if (it || after || !c) render(it); }, e => {
         if (!A.live(tok)) return;
         if (c && !after) return;
         A.clear(top); A.add(top, el('p', { class: 'adx-empty', text: (e.code === 'need_reason' ? '' : '加载失败：') + errText(e) }));

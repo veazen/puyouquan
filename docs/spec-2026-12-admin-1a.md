@@ -679,7 +679,7 @@ default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; c
 2. **页内 meta（第二道）**：`index.html` 的 `<meta http-equiv="Content-Security-Policy" content="…">`（上式去掉 `frame-ancestors`），本地、测试与任何漏配 nginx 的路径也强制。
 3. **不用服务端（Node）下发**：`/admin/` 是 nginx 直出的静态文件，不经 `api/server.js`。
 4. **禁止事项**（CSP 下会静默失效）：内联 `<script>`、`on*=` 属性、`style=` 属性（含 innerHTML 拼出来的与 SVG 的）、`javascript:` 链接、`eval` / `new Function` / 字符串定时器、外部字体与脚本。动态尺寸用 CSSOM（`el.style.width=…` 允许）。
-5. **不加 COOP**：`Cross-Origin-Opener-Policy: same-origin` 会切断预览窗口的 `opener`，操作条（§5）就收不到后台页；以后真要加，后台页用 `same-origin-allow-popups`。
+5. **COOP 只用 `same-origin-allow-popups`**（修复第 1 轮改，§10）：`same-origin` 会切断预览窗口的 `opener`，操作条（§5）就收不到后台页；`same-origin-allow-popups` 让外站 `window.open` 拿到的后台窗口引用失效（防反向标签劫持），后台自己开的预览窗口仍留 opener。只在 nginx 下发（COOP 不能用 meta）。
 
 ### 4.7 缓存规则、`/admin/` 路由与冒烟
 
@@ -762,7 +762,7 @@ default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; c
 
 ### 5.5 编辑器侧改动点与零差异
 
-- **只改一处调用**：`openRemotePubShow` 末尾 `if(review){ … }` 块里加一行 `rvBarInit(id, sc);`（审核预览提示 `toast` 原文不动）。
+- **只改一处调用**：`openRemotePubShow` 末尾 `if(review){ … }` 块里加一行 `rvBarInit(id, sc);`（审核预览提示 `toast` 修复第 1 轮去掉了后半句「回个人中心「平台管理」通过或驳回」，只在审核分支，§10）。
 - **新增函数**（放在 `openRemotePubShow` 之后，函数名已 grep 过基点无重名；单文件后声明覆盖前声明，开工前再 grep 一次）：`rvAdminOriginOk(o)`、`rvBarInit(id, sc)`、`rvBarOnMsg(e)`、`rvBarRender(st)`、`rvBarSend(act)`。
 - 样式：`rvBarInit` 里注入 `<style id="rv-bar-css">`，只在审核预览时出现——非审核页面的 DOM 与样式表零差异，`?shell=classic`、`?next=0`、`?pub=` 都不调用它。
 - 位置：`#rv-bar` 固定在顶部（高约 44px），同时给 `body` 加类把 `#viewerbar` 的吸顶位置下移，两条都可见；390px 宽可换行、不横向溢出。
@@ -931,7 +931,36 @@ S 与 F 之间没有共享文件；唯一的耦合是本契约 §3 的接口形�
 
 **集成复跑性能基线**（`node api/admin1a.perf.js` 跑 3 次，2 万首 / 5 千用户，每项 7 次中位数再取 3 次中位；本机 4 核，主线两组 Playwright 同时在跑）：P1 全部状态首页 / 第 50 页 3.5 / 4.1ms；P2 已上架按上架时间首页 / 第 50 页 3.2 / 2.7ms；P3 常见谱种 3.6 / 3.7ms、稀有谱种 2.4 / 2.4ms、谱种＋二级 2.7ms；P4 队列首页 / 第 2 页 3.8 / 4.2ms；P5 平台下架 / 回收站 3.3 / 1.3ms——全部 <50ms；P6 回填期间 `/api/health` 最大响应 73.6ms（三次 99.4 / 65.4 / 73.6，第 1 次贴近 100ms 阈值），2 万首回填 26–28 秒。参考：关键词 70ms、meta 15ms、PUT 保存 4.9ms（库层：期 1a 2.0ms 对期 0 0.4ms）。
 
-**集成发现的残余风险（未改，交三路审核 / 负责人定）**：版权锁定（`takedown_lock=1`）只绑在这一行上。作者用自己的删除接口（`DELETE /api/scores/:id`，本期未改）删掉云端行，再让编辑器把本机副本以同一 id 同步上来并发布 → 进待审，队列显示「新发布」，不带锁定与原下架原因（探针实测：发布 403 locked → 删除 200 → 保存 200 → 发布 200 pending，队列 `type:'new'`、`takedown:null`）。仍要人工审核，不是自动绕过；但审核员在队列里看不到锁定背景（详情页的审核与处置历史按 id 仍能看到当初的 `content:takedown … · 锁定`）。可选补法：① 作者删除锁定的谱返回 403（改作者侧接口，需拍板）；② 队列「重提」判定与作者发布前置也查该 id 的审计（最近一次下架 / 通过 / 清除是带锁的下架 → 重提且 403）；③ 另建锁定 id 表（只增表）。另存为新 id 的复制本来就绑不住，属方案 §7.8 已接受范围。
+**集成发现的残余风险（未改，交三路审核 / 负责人定）**：版权锁定（`takedown_lock=1`）只绑在这一行上。作者用自己的删除接口（`DELETE /api/scores/:id`，本期未改）删掉云端行，再让编辑器把本机副本以同一 id 同步上来并发布 → 进待审，队列显示「新发布」，不带锁定与原下架原因（探针实测：发布 403 locked → 删除 200 → 保存 200 → 发布 200 pending，队列 `type:'new'`、`takedown:null`）。仍要人工审核，不是自动绕过；但审核员在队列里看不到锁定背景（详情页的审核与处置历史按 id 仍能看到当初的 `content:takedown … · 锁定`）。可选补法：① 作者删除锁定的谱返回 403（改作者侧接口，需拍板）；② 队列「重提」判定与作者发布前置也查该 id 的审计（最近一次下架 / 通过 / 清除是带锁的下架 → 重提且 403）；③ 另建锁定 id 表（只增表）。另存为新 id 的复制本来就绑不住，属方案 §7.8 已接受范围。（修复第 1 轮已按补法② 做，回收站同样补上，见 §10 第 1 条。）
+
+## §10 审核修复（第 1 轮，修复人，2026-12-08，`wip/adm1a-fix1` 自 `adm1a-int`）
+
+三路审核（安全 SEC-1–5、数据兼容 D1–D5、验收 F1–F10）共 20 条：major 3 条（D1、F1、F2）全修；minor 17 条都处理了——其中 D2 只在迁移里自动纠正能判定的部分，谱种缓存重算与「回滚期间驳回后重提」的等待时长两项写进运行手册（`docs/runbook-admin-p0.md` §4）。
+
+| # | 条目 | 改法（只增改动） | 落点 · 测试 |
+|---|---|---|---|
+| 1 | F2 / SEC-1 / D3 同 id 删掉重传绕过锁定 / 回收站 | 按 §9 补法②：作者发布前、队列「重提」判定（含 `type` 筛选与 `/diff`）都再查该 id 的审计——`q.admDecisive` → `server.js admHist()`，SQL 侧 `db.js ADM_RESUB` 同一口径。**只认「这一行建立之时或之前」的事件**（之后的事件本来就写在行上；行一直在、被人工在库里解锁的以行为准）。锁定：最近一次「平台下架 / 审核通过 / 重新上架 / 同时下架的退回」是带「 · 锁定」的平台下架 → 403 `locked`；回收站：最近一次「删除 / 恢复 / 清除 / 通过」是平台删除且未到清除日 → 403 `deleted`；重提：最近一次「下架 / 删除 / 清除 / 同时下架的退回」新于「通过 / 重新上架」→ `type=resubmit`，原因去掉「标题 · 」与固定后缀（删除 / 清除的 `purged=1`；「移出回收站」不算）。作者删除接口不改、不建新表（补法①③要拍板） | `admin1a.test.js` X1–X5 |
+| 2 | D1 期 0 平台下架没迁移 | 迁移块末尾：`takedown_by=''`、不在架、该 id 最近一次「下架 / 通过 / 恢复上架」审计是期 0 的 `unpublish` → 补 `platform`，原因取 detail 去掉「标题 · 」（没填原因时 detail 只有标题 → 空），时间取审计时间；只碰有 `unpublish` 审计的 id；每次启动跑、幂等 | `admin1a.test.js` M5；真旧代码探针 4c |
+| 3 | D2 回滚期间残留 | 迁移块：已上架的行清 `takedown_*` 与 `purge_at`（新代码里上架一律清掉；只有回滚期间旧后台重新通过才留下）；更新审核中的行 `sub_at < pub_at` → `sub_at=updated_at`。谱种缓存与「回滚期间驳回后重提的新发布」的 `sub_at` 不能自动判定 → 运行手册 §4 手工一步 / 说明 | `admin1a.test.js` M6；真旧代码探针 7 |
+| 4 | F1 ≤820px 吸顶位移叠两倍 | `rvBarInit` 注入的样式加 `@media (max-width:820px){body.rv-on #viewerbar{top:0}}`（这一档 body 是滚动容器，与 `html,body{overflow-x:hidden}` 同一断点） | `tv_admin` R9（收紧为 0–2px、标题不被盖）、R9b（被动条） |
+| 5 | SEC-2 令牌签发后变私有 | `GET /api/review/scores/:id?rt=`：谱是私有时，要这位管理员在签发之后为它写过 `view:score`（私有谱签令牌时同事务那一行就算），否则 403「这首谱已变成私有草稿，请从后台重新打开预览（需填写原因）」、不消耗次数 | X6 |
+| 6 | SEC-3 COOP | `pyq-api.conf` 的 `/admin/` 加 `Cross-Origin-Opener-Policy "same-origin-allow-popups" always`，`smoke.sh` 一并检查；测试夹具同口径下发 | `tv_admin` P4、R6c |
+| 7 | SEC-4 带原因的 GET 有副作用 | `admViewPrivate`：GET 还要 `Sec-Fetch-Site: same-origin` 或 `X-PYQ-Admin: 1`（新后台 `PYQA.api` 每个请求都带；自定义头跨站导航带不上、跨源 fetch 要预检），否则 403、不记 `view:score` | X7 |
+| 8 | SEC-5 CSV 公式前缀 | `PYQA.csv`：前导空白（含全角空格、换行）之后的 `= + - @`、全角 `＝＋－＠` 开头同样前置单引号 | `tv_admin` C2b |
+| 9 | D4 旧页预览私有谱 | 保留原因要求；请求完全没带原因、也没带 `X-PYQ-Admin`（＝旧版后台）时 `need_reason` 文案加「旧版后台不能填写原因，请到新后台 www.puyouquan.com/admin/ 查看」（新后台照旧逐字一致）；旧页三处行为变化写进运行手册 §4，发版说明由主会话合入时写 | X8 |
+| 10 | D5 锁定谱的动作文字 | 创作者中心锁定行「去编辑器查看」 | — |
+| 11 | F3 预览旧提示条 | 审核分支 toast 去掉后半句（`?pub=` / classic / `?next=0` 不走这一支） | 语法闸 |
+| 12 | F4 位置词 / 技术词 | 「可点常用原因快速填入后修改」「预览页可直接通过、驳回或看下一条」「请在生成结果里全选复制」「完整码只在生成结果和「复制」里出现」「曲谱编号」「未发现危险内容」 | Q8 |
+| 13 | F5 详情页两次原因 | 列表接口只增参数 `id`（`ID_RE`；列表项不含谱面，私有也不要原因）；详情页直接打开按 id 取这一项，谱面对比 / 预览才各要一次原因 | X10、`tv_admin` S12 |
+| 14 | F6 别人处理过后旧行残留 | 操作失败且 `bad_state` / 404 → 列表重取（详情页重取）＋ 刷新计数 | `tv_admin` Q15 |
+| 15 | F7 官方谱能退回修改 | `lib-*` 的 `acts` 不给 `return`；`/review` `return` 对 `lib-*` 409 `bad_state`（桩同步） | X9、`tv_admin` S3b |
+| 16 | F8 官方谱两个「官方曲库」徽标 | 来源已是「官方曲库」时不再出 lib 徽标 | S3b |
+| 17 | F9 只读预览显示序号 | 只有从审核队列打开的预览带列表（「下一条」与「第几 / 共几」） | S8b |
+| 18 | F10 兑换码筛选空态 | 有筛选时「没有符合条件的兑换码」 | K7 |
+
+**相对本契约的偏差（修复人定，交集成人 / 负责人知悉）**：① 版权锁定跨「到期清除」仍有效（§2.5 末条「清除后重传按重提」对锁定过的 id 改为 403 `locked`——锁定只能走申诉）；② `resubmit.purged=1` 另覆盖「平台删除后作者删掉重传、过了清除日」，前端小字改为「曾被平台删除，作者重新上传」；③ §4.6⑤ 由「不加 COOP」改为加 `same-origin-allow-popups`；④ `need_reason` 只对新后台（带 `X-PYQ-Admin`）保持逐字一致；⑤ 列表只增 `id` 参数；⑥ §5.5 的 toast 原文改短。
+
+**残余（顺延）**：重传时改了标题的，重提原因去不掉旧标题前缀（显示「旧标题 · 原因」）；同一秒内「平台处置」与「删掉重建」按重建处理（偏保守）；从没上架过的锁定谱没有解锁入口（期 1b / 3）；回滚期间作者改过的谱种缓存要手工触发重算（运行手册 §4）。
 
 ## 附录 A 探针（契约人，2026-12-08，本机 4 核，热缓存，每项 7 次中位数）
 

@@ -150,13 +150,13 @@
       A.add(out, [
         el('h2', { text: '本次生成 ' + codes.length + ' 个「' + kind + '」（' + (days > 0 ? days + ' 天' : '永久') + '）' }), ta,
         el('div', { class: 'adx-formbtns' }, [
-          el('button', { type: 'button', class: 'ad-b', text: '复制全部', data: { cd: 'copyall' }, on: { click: () => A.copy(codes.join('\n')).then(() => A.toast('已复制 ' + codes.length + ' 个兑换码', 'ok'), () => A.toast('复制失败，请在上面的文本框里手动全选复制', 'err')) } }),
+          el('button', { type: 'button', class: 'ad-b', text: '复制全部', data: { cd: 'copyall' }, on: { click: () => A.copy(codes.join('\n')).then(() => A.toast('已复制 ' + codes.length + ' 个兑换码', 'ok'), () => A.toast('复制失败，请在生成结果里全选复制', 'err')) } }),
           el('button', { type: 'button', class: 'ad-b', text: '下载 CSV', data: { cd: 'csv' }, on: { click: () => {
             const rows = [['兑换码', '权益', '天数（0＝永久）', '生成时间']].concat(codes.map(c => [c, kind, days, A.fmt(Math.floor(Date.now() / 1000))]));
             A.download('pyq-codes-' + kind + '-' + stamp() + '.csv', A.csv(rows), 'text/csv;charset=utf-8');   /* 文件名只用 ASCII：部分浏览器对非 ASCII 的 download 名回落成「download」 */
           } } }),
         ]),
-        el('p', { class: 'adx-hint', text: '列表里的码只显示中段打码；完整码只在这里与「复制」里出现。' }),
+        el('p', { class: 'adx-hint', text: '列表里的码只显示中段打码；完整码只在生成结果和「复制」里出现。' }),
       ]);
       out.hidden = false;
     }
@@ -190,7 +190,8 @@
       el('div', { class: 'adx-racts' }, el('button', { type: 'button', class: 'ad-b', text: '复制', data: { copy: '1' },
         on: { click: () => A.copy(c.code).then(() => A.toast('已复制兑换码', 'ok'), () => A.toast('复制失败', 'err')) } })),
     ]);
-    const pager = A.pager({ list, foot, unit: '个', empty: '还没有兑换码',
+    /* 审核修 F10：带了筛选还没有结果时不说「还没有兑换码」（方案 §3 的空态只用于不带筛选） */
+    const pager = A.pager({ list, foot, unit: '个', empty: state || fkind ? '没有符合条件的兑换码' : '还没有兑换码',
       load: cur => A.api('/admin/codes' + A.qstr({ state, kind: fkind, cursor: cur })).then(j => ({
         items: (Array.isArray(j.codes) ? j.codes : []).map(c => Object.assign({}, c, { id: String(c.code) })), next: j.next || null })),
       row });

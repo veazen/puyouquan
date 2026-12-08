@@ -131,9 +131,10 @@ hdr puyouquan.com /
 # 其他子域 301 到 www。CSP 头来自 deploy/pyq-api.conf 的 location ^~ /admin/（上一步「刷新 nginx 安全响应头 snippet」落位），漏了它页内 meta 仍兜底，但这里要报出来。
 AH=$(curl -sI --max-time 15 --connect-to "www.puyouquan.com:443:$H:443" "https://www.puyouquan.com/admin/" 2>/dev/null | tr -d '\r' || true)
 if grep -qi '^HTTP/[0-9.]* 200' <<< "$AH" && grep -qi "^content-security-policy:.*script-src 'self'" <<< "$AH" \
-   && grep -qi "^content-security-policy:.*frame-ancestors 'none'" <<< "$AH" && grep -qi '^cache-control: *no-cache' <<< "$AH"; then
-  echo "✅ 新后台 www/admin/ 强制 CSP ＋ no-cache"
-else echo "❌ 新后台 www/admin/ 缺 200、强制 CSP（script-src 'self' / frame-ancestors 'none'）或 no-cache"; fail=1; fi
+   && grep -qi "^content-security-policy:.*frame-ancestors 'none'" <<< "$AH" && grep -qi '^cache-control: *no-cache' <<< "$AH" \
+   && grep -qi '^cross-origin-opener-policy: *same-origin-allow-popups' <<< "$AH"; then
+  echo "✅ 新后台 www/admin/ 强制 CSP ＋ no-cache ＋ COOP same-origin-allow-popups"
+else echo "❌ 新后台 www/admin/ 缺 200、强制 CSP（script-src 'self' / frame-ancestors 'none'）、no-cache 或 COOP same-origin-allow-popups"; fail=1; fi
 PA=$(curl -s -o /dev/null --max-time 15 -w '%{http_code} %{redirect_url}' --connect-to "puku.puyouquan.com:443:$H:443" "https://puku.puyouquan.com/admin/" 2>/dev/null || true)
 if [ "$PA" = "301 https://www.puyouquan.com/admin/" ]; then echo "✅ puku /admin/ → www（301）"
 else echo "❌ puku /admin/ 未 301 到 www（返回 ${PA:-无响应}）"; fail=1; fi

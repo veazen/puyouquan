@@ -53,11 +53,12 @@
 
   /* ---------- 接口 ---------- */
   /* fetch('/api'+path)：非 GET 一律带 Content-Type: application/json 与请求体（无体发 {}：期 0 的 Content-Type 闸要求）；
-     非 2xx 抛 Error（带 .status .code .data）；401 → 门卫「请先登录」 */
+     每个请求都带 X-PYQ-Admin: 1（审核修 SEC-4：服务端对会写审计的 GET——带原因查看私有草稿——认它或 Sec-Fetch-Site: same-origin；
+     自定义头跨站导航带不上、跨源 fetch 要预检，旧浏览器也伪造不了）；非 2xx 抛 Error（带 .status .code .data）；401 → 门卫「请先登录」 */
   A.api = function (path, o) {
     o = o || {};
     const m = String(o.method || 'GET').toUpperCase(), w = m !== 'GET';
-    const init = { method: m, credentials: 'include', headers: {} };
+    const init = { method: m, credentials: 'include', headers: { 'X-PYQ-Admin': '1' } };
     if (w) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(o.body || {}); }
     return fetch('/api' + path, init).catch(() => {
       const e = new Error('网络连接失败，请检查网络后重试'); e.status = 0; e.code = 'network'; e.data = {}; throw e;
@@ -114,11 +115,12 @@
   };
 
   /* ---------- CSV 与下载 ---------- */
-  /* BOM ＋ CRLF；以 = + - @ 或制表 / 回车开头的单元格前置单引号（防表格软件当公式执行）；含逗号、引号、换行的加双引号并转义 */
+  /* BOM ＋ CRLF；以 = + - @（含全角＝＋－＠）开头、或前面先有空白（空格 / 全角空格 / 制表 / 回车 / 换行）再接这些的单元格前置单引号
+     （防表格软件当公式执行；审核修 SEC-5：表格软件会忽略前导空白再判公式）；以制表 / 回车开头的照旧也前置；含逗号、引号、换行的加双引号并转义 */
   A.csv = function (rows) {
     const cell = v => {
       let s = v == null ? '' : String(v);
-      if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+      if (/^[\t\r]|^[\s\u3000]*[=+\-@\uFF1D\uFF0B\uFF0D\uFF20]/.test(s)) s = "'" + s;
       if (/[",\r\n]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
       return s;
     };

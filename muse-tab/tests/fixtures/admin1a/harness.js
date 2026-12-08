@@ -103,7 +103,8 @@ function serveSite(route, u) {
   if (!f.startsWith(SITE + path.sep) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return route.fulfill({ status: 404, body: '' });
   const type = /\.css$/.test(f) ? 'text/css; charset=utf-8' : /\.js$/.test(f) ? 'application/javascript; charset=utf-8' : /\.png$/.test(f) ? 'image/png' : 'text/html; charset=utf-8';
   const headers = { 'X-Content-Type-Options': 'nosniff' };
-  if (/^\/admin\//.test(u.pathname)) Object.assign(headers, { 'Content-Security-Policy': FX.CSP, 'Cache-Control': 'no-cache', 'X-Frame-Options': 'SAMEORIGIN' });
+  /* 与 deploy/pyq-api.conf 的 location ^~ /admin/ 同口径：强制 CSP、no-cache、COOP same-origin-allow-popups（审核修 SEC-3） */
+  if (/^\/admin\//.test(u.pathname)) Object.assign(headers, { 'Content-Security-Policy': FX.CSP, 'Cache-Control': 'no-cache', 'X-Frame-Options': 'SAMEORIGIN', 'Cross-Origin-Opener-Policy': 'same-origin-allow-popups' });
   return route.fulfill({ status: 200, contentType: type, headers, body: fs.readFileSync(f) });
 }
 async function mkCtx(b, o) {

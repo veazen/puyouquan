@@ -114,10 +114,10 @@ function mkStub(o) {
   const typeOf = r => isRev(r) ? 'revision' : (r.takedown_by === 'platform' || r.purged) ? 'resubmit' : 'new';
   function actsOf(r) {
     if (r.user_id === st.me) return [];
-    const k = hasLib(r) ? [] : ['kind'];
+    const k = hasLib(r) ? [] : ['kind'], ret = hasLib(r) ? [] : ['return'];   /* 审核修 F7：官方曲库谱不给「退回修改」（同真服务端 admActs） */
     if (r.purge_at) return ['restore'];
-    if (inQueue(r)) return ['approve', 'reject', 'return', 'takedown', 'delete'].concat(k);
-    if (r.status === 'published') return ['takedown', 'return', 'delete'].concat(k);
+    if (inQueue(r)) return ['approve', 'reject'].concat(ret, ['takedown', 'delete'], k);
+    if (r.status === 'published') return ['takedown'].concat(ret, ['delete'], k);
     if (r.status === 'rejected') return ['delete'].concat(k);
     if (r.takedown_by === 'platform') return (r.pub_at ? ['restore'] : []).concat(['delete'], k);
     return ['delete'].concat(k);
@@ -150,6 +150,7 @@ function mkStub(o) {
     if (q.kind) { [kpz, ksub] = String(q.kind).split('.'); if (!(ksub ? KIND.pzHas(kpz, ksub) : KIND.pzHas(kpz))) err(400, '谱种不合法', 'bad_kind'); }
     if (q.src && !SRC[q.src]) err(400, '来源不合法');
     if (q.owner && !/^[A-Za-z0-9_-]{1,64}$/.test(q.owner)) err(400, '作者 id 不合法');
+    if (q.id && !/^[A-Za-z0-9_-]{8,40}$/.test(q.id)) err(400, '曲谱 id 不合法');   /* 审核修 F5：按 id 取一项（详情页定位） */
     const kw = String(q.q || '').slice(0, 40).toLowerCase();
     const sortPub = status === 'published' && q.sort !== 'updated';
     let rows = st.rows.filter(r => {
@@ -167,6 +168,7 @@ function mkStub(o) {
       if (q.official === '1' && r.user_id !== 'official0000') return false;
       if (q.official === '0' && r.user_id === 'official0000') return false;
       if (q.owner && r.user_id !== q.owner) return false;
+      if (q.id && r.id !== q.id) return false;
       /* 关键词只搜草稿标题 / 演唱 / 作者昵称（集成裁定：与真服务端同口径，不搜上架标题，契约 §3.3） */
       if (kw && ![r.title, r.singer, nick(r.user_id)].some(s => String(s || '').toLowerCase().includes(kw))) return false;
       return true;
@@ -202,6 +204,7 @@ function mkStub(o) {
       if (!['published', 'pending', 'rejected'].includes(r.status) || r.purge_at) err(409, '当前状态不能执行这个操作', 'bad_state');
       takedown(r, String(b.note || '').slice(0, 200), r.takedown_lock); return { ok: true, status: 'private' };
     }
+    if (hasLib(r)) err(409, '当前状态不能执行这个操作：官方曲库谱的信息只在仓库改，不能退回修改', 'bad_state');   /* 审核修 F7 */
     const note = noteOk(b.note, 1, 200, '修改意见');
     if (!inQueue(r) && r.status !== 'published') err(409, '当前状态不能执行这个操作', 'bad_state');
     if (rev) Object.assign(r, { rev_status: 'rejected', rev_note: note });

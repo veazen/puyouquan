@@ -52318,7 +52318,7 @@ function openRemotePubShow(id, review, sc, data, pubStats, nota){
   if(review){
     document.title='审核预览 · '+(song.title||'曲谱');
     const STCN={pending:'待审核', published:'已上架', rejected:'已驳回', private:'未提交'};
-    toast('审核预览：'+(sc.title||'')+'（'+(STCN[sc.status]||sc.status)+'）——回个人中心「平台管理」通过或驳回');
+    toast('审核预览：'+(sc.title||'')+'（'+(STCN[sc.status]||sc.status)+'）');   /* 审核修 F3：通过 / 驳回改在顶部操作条或「回后台」，不再指向个人中心 */
     rvBarInit(id, sc);   /* 平台方案期 1a：审核预览操作条（只在 ?review= 进成观看页时出现） */
   }
 }
@@ -52349,6 +52349,9 @@ function rvBarInit(id, sc){
       +'#rv-bar button:disabled{opacity:.42;cursor:default}#rv-bar a[data-rv-back]{margin-left:auto;color:inherit;font-weight:700;white-space:nowrap;text-decoration:underline}'
       +'#rv-bar [data-rv-msg]{font-size:12px;color:var(--chrome-muted,#aeacca);min-width:0}#rv-bar [data-rv-msg]:empty{display:none}'
       +'body.rv-on{padding-top:var(--rv-h,44px)}body.rv-on #viewerbar{top:var(--rv-h,44px)}'
+      /* 审核修 F1：≤820px 时 html,body{overflow-x:hidden} 让 body 成了滚动容器，吸顶位移从 body 的内容区（已让出上内边距）算起——再下移一次就叠成两倍，
+         两条之间空出一条、工具条压住谱面标题；这一档不再下移（断点与那条规则同一个） */
+      +'@media (max-width:820px){body.rv-on #viewerbar{top:0}}'
       +'body.stand #rv-bar{display:none}body.stand.rv-on{padding-top:0}@media print{#rv-bar{display:none!important}body.rv-on{padding-top:0}}';
     document.head.appendChild(st);
   }

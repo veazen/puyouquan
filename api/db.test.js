@@ -374,6 +374,21 @@ T('DB3 后台曲谱列表各 status（含带谱种）的 SQL：EXPLAIN QUERY PLA
   assert.ok(!bad.length, bad.slice(0, 3).join('\n'));
 });
 
+T('DB4 审核修：列表按 id 取一项走主键（不扫表）；期 1a 迁移的纠正语句都走索引（D1 按 unpublish 名单逐个主键查、D2 回收站写成 purge_at > 0）', () => {
+  const { db, adminScoreSql } = require('./db');
+  const plan = sql => db.prepare('EXPLAIN QUERY PLAN ' + sql).all().map(r => r.detail);
+  const { sql, params } = adminScoreSql({ status: 'all', id: 'song_abcdefgh', limit: 51, officialId: 'official0000' });
+  const p1 = db.prepare('EXPLAIN QUERY PLAN ' + sql).all(...params).map(r => r.detail);
+  assert.ok(p1.some(d => /SEARCH s USING INDEX sqlite_autoindex_scores_1 \(id=\?\)/.test(d)) && !p1.some(d => /^SCAN (s|scores)\b/.test(d)), JSON.stringify(p1));
+  const LAST = c => `(SELECT l.${c} FROM admin_logs l WHERE l.target = scores.id AND l.ok <> 0 AND l.action IN ('unpublish', 'approve', 'rev-approve', 'content:restore') ORDER BY l.created_at DESC, l.id DESC LIMIT 1)`;
+  const p2 = plan(`UPDATE scores SET takedown_by = 'platform' WHERE id IN (SELECT target FROM admin_logs WHERE action = 'unpublish' AND ok <> 0) AND +takedown_by = '' AND +status <> 'published' AND ${LAST('action')} = 'unpublish'`);
+  const p3 = plan("UPDATE scores SET purge_at = NULL WHERE purge_at > 0 AND +status = 'published'");
+  const p4 = plan("UPDATE scores SET sub_at = updated_at WHERE rev_status = 'pending' AND status = 'published' AND sub_at < pub_at");
+  for (const p of [p2, p3, p4]) assert.ok(!p.some(d => /^SCAN (scores|s)\b/.test(d)), JSON.stringify(p));
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, 'db.js'), 'utf8');
+  assert.ok(src.includes("AND +takedown_by = '' AND +status <> 'published'") && src.includes("WHERE purge_at > 0 AND +status = 'published'"), '迁移语句与这里核对的写法不一致');
+});
+
 setTimeout(() => {
   try { require('node:fs').unlinkSync(process.env.DB_PATH); } catch {}
   console.log('PASS ' + pass + '/' + total);
