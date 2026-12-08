@@ -32,6 +32,7 @@
     <div class="me-hbtns">
       <a class="btn me-gocr" href="me.html">← 个人中心</a>
       <a class="btn me-openzp" href="//zhipu.puyouquan.com/">打开编辑器</a>
+      <a class="btn" href="admin/">新后台（试用）</a>
     </div>
   </header>
 
@@ -445,7 +446,10 @@
     course:'编辑课程', 'course-pub':'发布课程', 'course-off':'下架课程', 'course-del':'删除课程', 'cli:set-role':'服务器改角色',
     /* 期 0 新动作（只增） */
     'review-ticket':'签发预览', 'sys:drill':'登记演练', deny:'被拒请求', 'cli:grant':'服务器发权益', 'cli:revoke':'服务器撤权益',
-    'cli:gen-codes':'服务器生成兑换码', 'cli:seed-fix':'服务器修订示例谱', 'cli:scan-xss':'服务器安全隔离', 'cli:drill':'服务器登记演练'};
+    'cli:gen-codes':'服务器生成兑换码', 'cli:seed-fix':'服务器修订示例谱', 'cli:scan-xss':'服务器安全隔离', 'cli:drill':'服务器登记演练',
+    /* 平台方案期 1a 新动作（只增；新后台 /admin/ 写的审计行在这里也能看懂） */
+    'content:return':'退回修改', 'content:takedown':'平台下架', 'content:restore':'恢复', 'content:delete':'平台删除', 'content:purge':'到期清除',
+    'content:kind':'改谱种', 'view:score':'查看私有草稿', 'sys:setting':'改后台设置'};
   /* v70.7 审核修：缺省不含被拒请求（服务端 ok=0 另有每人每分钟 5 行限额），勾「含被拒」才列出 */
   var adLogDeny=false;
   function adLogs(){
