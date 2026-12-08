@@ -8179,11 +8179,46 @@ const DEG_OF_SEMI = ['1','b2','2','b3','3','4','b5','5','b6','6','b7','7'];
    G♯=第 5 级升高 → ♯5（III7 第一转位/副属常用拼法）；A♭ → ♭6——同一半音、按拼写区分。
    字母→级数=与调名字母的字母距；变音=实际 pc − 该级调内 pc；重升降之外的极端拼写回退半音查表。 */
 const LNAT={C:0,D:2,E:4,F:5,G:7,A:9,B:11}, MAJ_SEMI=[0,2,4,5,7,9,11];
-function degOfNote(note, key){
+/* v70.8b FN2 方案二（规格 §2.14，D-23）：和弦根音在调 key 里定哪一级（1–7）——chordDegree（谱面 / 构建器级数）与 shiftChordName（换调的源级数）共用。
+   调内音、以及字母级就是惯例级的：照写的字母定级（v60.31 口径：E7/A♭＝3⁷/♭6、E7/G♯＝3⁷/♯5 不变）。
+   调外音的惯例级：减 / 半减和弦（dim ° o m7b5 ø 开头，或音程集是小三＋减五）取 ♯n（♯4°7、♯4ø7、♯5°7），其余一律 ♭(n+1)（♭2 ♭3 ♭6 ♭7；增四度位置写 ♭5，如三全音替代 ♭5⁷）。
+   **只在惯例级要重变音才写得出、这个名字正是 keySpell 退回的写法时**才改用惯例级（1=♭D 的 ♭6＝B𝄫 被写成 A：级数 ♭6，不再 ♯5；♭D→C 换调写回 A♭ 不写 G♯）。
+   数据值域不扩（bb / ## 仍属方案一，v71.x）。V708.fnDn＝0 返回字母级（＝v70.8a） */
+const FN_DIM_SUF=/^(?:dim|°|o(?!mit)|m7b5|ø)/;
+function chordFnDim(suf){ if(FN_DIM_SUF.test(suf||'')) return true; const r=chordIvOf(suf||''); return !!(r.exact && r.iv[3]===3 && r.iv[5]===6); }
+function chordFnDn(root, key, suf){
+  const m=/^([A-G])(#|b)?$/.exec(root||''), K=String(key||(song && song.key)||'C'), Ki='CDEFGAB'.indexOf(K[0]);
+  if(!m || Ki<0) return null;
+  const ldn=(('CDEFGAB'.indexOf(m[1])-Ki)%7+7)%7+1;
+  if(!V708.fnDn || KEY_PC[K]==null || KEY_PC[root]==null) return ldn;
+  const pc=KEY_PC[root], s=((pc-KEY_PC[K])%12+12)%12;
+  if(MAJ_SEMI.includes(s)) return ldn;
+  const fl=MAJ_SEMI.indexOf((s+1)%12)+1, sh=MAJ_SEMI.indexOf(s-1)+1, back=dn=> dn!==ldn && keySpell(K, pc, dn)===root;
+  if(!back(fl) && !back(sh)) return ldn;
+  return chordFnDim(suf)? (back(sh)? sh : ldn) : (back(fl)? fl : ldn);
+}
+/* 斜线低音的级：是根音和弦的和弦音（3 / 5 / 7）时按根音的功能级 rdn＋该槽字母数（accSlotL，与伴奏拼写同口径）推期望级，同样只在期望级要重变音、
+   这个低音正是 keySpell 退回的写法时改用（♭D 调 Gbm/A＝4m/♭6）；不是和弦音的低音按调外惯例（chordFnDn，非减）定级。V708.fnDn＝0 返回字母级 */
+function chordFnBassDn(root, rdn, suf, bass, key){
+  const m=/^([A-G])(#|b)?$/.exec(bass||''), K=String(key||(song && song.key)||'C'), Ki='CDEFGAB'.indexOf(K[0]);
+  if(!m || Ki<0) return null;
+  const ldn=(('CDEFGAB'.indexOf(m[1])-Ki)%7+7)%7+1;
+  if(!V708.fnDn || KEY_PC[K]==null || KEY_PC[bass]==null || KEY_PC[root]==null || !rdn) return ldn;
+  const r=chordIvOf(suf||''), iv=r.known? r.iv : QUAL_INTERVALS[''], rel=((KEY_PC[bass]-KEY_PC[root])%12+12)%12;
+  for(const tn of ['3','5','7']){
+    if(iv[tn]==null || iv[tn]%12!==rel) continue;
+    const L=accSlotL(tn, iv[tn]); if(L==null) break;
+    const edn=(rdn-1+L)%7+1, a=((KEY_PC[bass]-KEY_PC[K]-MAJ_SEMI[edn-1])%12+12)%12;
+    /* 期望级本身要重升降（C 调 G♭m/A 的 A＝𝄫7）不改：级数前缀只出单升降（x / bb 属方案一） */
+    return (edn!==ldn && (a===1 || a===11) && keySpell(K, KEY_PC[bass], edn)===bass)? edn : ldn;
+  }
+  return chordFnDn(bass, K, '');
+}
+function degOfNote(note, key, dn){
   const m=/^([A-G])(#|b)?$/.exec(note||''); if(!m) return null;
   key=key||song.key;   /* v68.9 收尾（TAB-11）可按指定调换算（逐轨夹位的六线谱轨按本轨指法调） */
   const keyPc=KEY_PC[key]||0, keyLetter=(key||'C')[0];
-  const dnum=((('CDEFGAB'.indexOf(m[1])-'CDEFGAB'.indexOf(keyLetter))%7)+7)%7+1;
+  const dnum=dn || ((('CDEFGAB'.indexOf(m[1])-'CDEFGAB'.indexOf(keyLetter))%7)+7)%7+1;   /* v70.8b FN2：dn＝chordFnDn 定的级（缺省＝字母距） */
   const pc=((LNAT[m[1]]+(m[2]==='#'?1:m[2]==='b'?-1:0))%12+12)%12;
   const d=(((pc-(keyPc+MAJ_SEMI[dnum-1]))%12)+12)%12;
   const acc = d===0?'': d===1?'#': d===11?'b': d===2?'x': d===10?'bb': null;
@@ -8193,9 +8228,9 @@ function chordDegree(name, k){
   const m=/^([A-G](?:#|b)?)([^/]*)(?:\/([A-G](?:#|b)?))?$/.exec((name||'').trim());
   if(!m || KEY_PC[m[1]]==null) return name;
   k=k||song.key;
-  const key=KEY_PC[k]||0;
-  let out=(degOfNote(m[1], k)||DEG_OF_SEMI[((KEY_PC[m[1]]-key)%12+12)%12])+(m[2]||'');
-  if(m[3] && KEY_PC[m[3]]!=null) out+='/'+(degOfNote(m[3], k)||DEG_OF_SEMI[((KEY_PC[m[3]]-key)%12+12)%12]);
+  const key=KEY_PC[k]||0, rdn=chordFnDn(m[1], k, m[2]);   /* v70.8b FN2：根音 / 斜线低音的级走 chordFnDn / chordFnBassDn（V708.fnDn＝0 即字母级，逐字节同 v70.8a） */
+  let out=(degOfNote(m[1], k, rdn)||DEG_OF_SEMI[((KEY_PC[m[1]]-key)%12+12)%12])+(m[2]||'');
+  if(m[3] && KEY_PC[m[3]]!=null) out+='/'+(degOfNote(m[3], k, chordFnBassDn(m[1], rdn, m[2], m[3], k))||DEG_OF_SEMI[((KEY_PC[m[3]]-key)%12+12)%12]);
   return out;
 }
 /* v68.9 收尾（H4/H5/H6/H10/H11）按调号的拼写器：字母＝调名字母沿级数步进（dnum 1–7），变音＝实际音高 pc 与该字母自然音之差；
@@ -8213,9 +8248,10 @@ function keySpell(key, pc, dnum){
 }
 /* 第 dnum 级（1–7）升降 acc 个半音的音名（1=key） */
 function degSpell(key, dnum, acc){ return keySpell(key, (KEY_PC[key]||0)+DEG_SEMI[dnum]+(acc|0), dnum); }
-/* 谱面和弦框宽度（含 20% 放大字号）：随显示模式（级数/音名）变化，排版与渲染共用 */
-function vcDispW(chord){
-  const disp = (song && song.funcNames)? chord : chordDegree(chord);
+/* 谱面和弦框宽度（含 20% 放大字号）：随显示模式（级数/音名）变化，排版与渲染共用。
+   v70.8b FN1（规格 §2.13）mi＝小节号：级数按本小节调（fnKeyAt＝keyAt，measureLayout 在 layoutSystems 里查 FN_KT 表）；不给 mi＝谱首调（＝v70.8a） */
+function vcDispW(chord, mi){
+  const disp = (song && song.funcNames)? chord : chordDegree(chord, mi!=null? fnKeyAt(mi) : undefined);
   return 13 + [...disp].reduce((a,ch)=>a+(/[\/#b1ilj.]/.test(ch)?5.5:8),0);
 }
 /* 用户和弦库（全局，跨曲谱可用）：指板自选创建后保存于本机 */
@@ -10245,6 +10281,24 @@ function keyAt(mi){
   for(let i=0;i<=n;i++) if(song.measures[i].keyTo && KEY_PC[song.measures[i].keyTo]!=null) k=song.measures[i].keyTo;
   return k;
 }
+/* v70.8b FN1（规格 §2.13，D-22）和弦级数 / 和弦框宽 / 级数构建器 / 调内功能条的「本小节调」：keyAt(mi)——转调 keyTo 之后按新调（含 keyToSig='text' 的标注式转调，
+   与简谱读法同源）；V708.fnKey＝0 或不给小节号＝谱首调 song.key（＝v70.8a）。layoutSystems 期间查 FN_KT 表（一遍建好，measureLayout 不逐小节从头扫） */
+var FN_KT = null;   /* layoutSystems 期间：{s 谱, k 每小节调（全谱无 keyTo 为 null＝快路径）, mi 小节对象→小节号 WeakMap}；其余时候 null */
+function fnKeyAt(mi){
+  if(!song) return undefined;
+  if(!V708.fnKey || mi==null || mi<0) return song.key;
+  let T=(FN_KT && FN_KT.s===song)? FN_KT : null;
+  if(!T && RMEMO){ const h=RMEMO.get('fnKT'); if(h && h.s===song) T=h; else { T=fnKeyTab(); RMEMO.set('fnKT', T); } }   /* 单次 render 内只建一张表 */
+  if(T) return !T.k? song.key : T.k[mi]!=null? T.k[mi] : keyAt(mi);
+  return keyAt(mi);
+}
+function fnKeyTab(){
+  const s=song, ms=(s && s.measures)||[];
+  if(!V708.fnKey || !ms.some(m=>m && m.keyTo && KEY_PC[m.keyTo]!=null)) return {s, k:null, mi:null};
+  const k=[], mi=new WeakMap(); let cur=s.key;
+  ms.forEach((m, i)=>{ if(m && m.keyTo && KEY_PC[m.keyTo]!=null) cur=m.keyTo; k.push(cur); if(m && typeof m==='object' && !mi.has(m)) mi.set(m, i); });
+  return {s, k, mi};
+}
 function keyRefAt(mi){ return keyRefOf(keyAt(mi)); }
 /* v64.9 B2b 真调号（评审团 P1-10 余项，D-10）：中途转调 mea.keyTo 此前只是「转1=X」标注，五线谱/MusicXML 的
    调号与拼写仍按谱首调。现在：画在谱表上的调号也随 keyTo 走（keyTo 小节先还原号、再新调号；换行处上一行行末补提示调号），
@@ -11972,6 +12026,8 @@ function measureLayout(mea){
   /* v43.5 变拍子：本小节有效拍号（mea 覆盖优先），并在拍号变化处预留拍号横向空间 */
   const {beats, unit} = mea.beats? {beats:mea.beats, unit:mea.unit||song.unit} : {beats:song.beats||4, unit:song.unit};
   const myIdx = song.measures.indexOf(mea);
+  /* v70.8b FN1：和弦框按本小节调量宽——layoutSystems 期间查 FN_KT（全谱无 keyTo＝undefined＝谱首调快路径）；layoutSystems 之外单独量一个小节时按 myIdx 现算（同一个 fnKeyAt） */
+  const fnMi = (FN_KT && FN_KT.s===song)? (FN_KT.k? FN_KT.mi.get(mea) : undefined) : (myIdx>=0? myIdx : undefined);
   const prevM = myIdx>0? meaMeter(myIdx-1) : null;
   const meterChanged = !!prevM && (prevM.beats!==beats || prevM.unit!==unit);
   /* 首小节/变拍处预留拍号横向空间：五线谱/联排谱在行首画叠置拍号，内容整体右移不重叠；
@@ -12048,7 +12104,7 @@ function measureLayout(mea){
              +(isVox&&c.graceA? 5+6.5*normGrace(c.graceA).notes.length+(SP? graceFlagW(c.graceA) : 0) : 0)
              +(!isVox&&c.grace? tabGraceW(normTabGrace(c.grace)) : 0)    /* v52.7 TAB 倚音占位；v60.69 与渲染共用 */
              +(!isVox&&c.graceA? tabGraceW(normTabGrace(c.graceA)) : 0)
-             +(isVox&&c.chord? Math.max(0, vcDispW(c.chord)-durW(c.dur)+4) : 0)
+             +(isVox&&c.chord? Math.max(0, vcDispW(c.chord, fnMi)-durW(c.dur)+4) : 0)
              +(isVox? accW(c, ci) : 0)   /* v60.52 变化音左伸计入拍宽（v70.8 JP1 简谱行按进位计划） */
              +(jpV&&jpV[ci]&&(jAPL? !!jpAccPick(jAPL, ci, 'main') : jpV[ci].acc)? 14 : 0)
              +(isVox&&cK(c, ci)&&!(SP&&ci===0)? 20 : 0)   // v45.6 小节内换谱号：小谱号占位（v69.7 五线谱首列换谱号挪到小节线前，本小节不占）
@@ -12058,7 +12114,7 @@ function measureLayout(mea){
       let hw, hf;
       if(isVox){
         hw = hf = JP_HALF;
-        if(c.chord){ const ch=vcDispW(c.chord)/2; hw=Math.max(hw,ch); hf=Math.max(hf,ch); }
+        if(c.chord){ const ch=vcDispW(c.chord, fnMi)/2; hw=Math.max(hw,ch); hf=Math.max(hf,ch); }
       }else{
         hw = Math.max(colHalf(c,false), 4.5*hs);   // 空列（×/休止）也占一点位
         hf = Math.max(colHalf(c,true),  3);
@@ -12535,6 +12591,8 @@ function measureLayout(mea){
   return L;
 }
 function layoutSystems(){
+  /* v70.8b FN1：本次排版的「小节→调」表（全谱无 keyTo 时 k 为 null＝快路径，和弦框照谱首调量宽，逐字节不变）；measureLayout 查表，量完还原 */
+  if(!FN_KT || FN_KT.s!==song){ const f0=FN_KT; FN_KT=fnKeyTab(); try{ return layoutSystems(); } finally{ FN_KT=f0; } }
   /* v67.1 简谱联排行：render 之外单独量版面（回归套件 / 打印分页预估）时也给虚拟简谱列一份临时缓存（量版面期间谱不变） */
   if(!JP_MEMO && song && tabJpAny()){ JP_MEMO = new Map(); try{ return layoutSystems(); } finally{ JP_MEMO = null; } }
   const availW = PAGE_W - 2*MARGIN - STAFF_HEAD_W;
@@ -17014,9 +17072,10 @@ function renderCore(){
               }else{
               const cy2 = (isStaff? ((vlP && vlChordYf()!=null)? vlChordYf() : staffT-16) : voxY-25-(col.oct>0? Math.min(3,col.oct)*4.2 : 0)-jpAddsH(col))   /* v53.3 和弦框避让和音纵列；v70.6 两声部小节宿主符干朝上——和弦框整小节抬到符干端之上 */
                 - ((col.ferm && !(ch.q>0))? 11 : 0);   /* v64.9 B4c ①（P2-03）延长号在框下方让出位置——此前延长号压进和弦名框 */
-              const disp = song.funcNames? ch.chord : chordDegree(ch.chord);
-              const alt  = song.funcNames? chordDegree(ch.chord) : ch.chord;
-              const w = vcDispW(ch.chord);
+              const kF = fnKeyAt(lm.mi);   /* v70.8b FN1：级数按本小节调（转调段与简谱旋律同一个 1=X）；框宽同一函数取调 */
+              const disp = song.funcNames? ch.chord : chordDegree(ch.chord, kF);
+              const alt  = song.funcNames? chordDegree(ch.chord, kF) : ch.chord;
+              const w = vcDispW(ch.chord, lm.mi);
               p.push(`<g data-vchord="${vtag}" style="cursor:pointer">
                 <rect x="${(ax-w/2).toFixed(1)}" y="${(cy2-13.8).toFixed(1)}" width="${w.toFixed(1)}" height="18.5" rx="6" fill="var(--paper)" stroke="var(--ink)" stroke-opacity="0.5" stroke-width="1"/>
                 <text x="${ax}" y="${cy2}" font-size="14" font-weight="600" text-anchor="middle" fill="var(--ink)">${chordSvgLabel(disp, 14)}</text>
@@ -24196,7 +24255,7 @@ function ceCommit(md, v, o){
   const quiet=!!(o && o.move), slot=ceSlot();
   /* v68.9 收尾（H2）值没改（与本处已有的和弦相同）直接放行：已有的 C6/9、N.C. 等不再在连续标注里原地报错卡住 */
   if(!ceState.ceDirty && String(v==null? '' : v).trim()===chordSlotName(slot)) return true;
-  const r=ckNameGate(v);
+  const r=ckNameGate(v, fnKeyAt(slot.mi));   /* v70.8b FN1：级数直写按本小节调 */
   if(!r.ok){ ckErr(md, r.err); return false; }
   if(r.free){ chordWriteAt(slot, r.name, {quiet}); return true; }
   /* 动过指法后又键入了别的名字（防抖还没装入）：以键入的为准 */
@@ -24212,12 +24271,12 @@ function ceUnsaved(md){
   const slot=ceSlot(), own=chordSlotName(slot);
   let act=null;
   if(ceState.ceDirty){
-    const r=chordNameCheck(inp.value), nm=(r.ok && r.name && r.name!==ceName())? r.name : ceName(), sh=(nm===ceName())? ceShape() : null;
+    const r=chordNameCheck(inp.value, fnKeyAt(slot.mi)), nm=(r.ok && r.name && r.name!==ceName())? r.name : ceName(), sh=(nm===ceName())? ceShape() : null;
     act={t:'写入', k:'ckw', run:()=>{ if(sh) ceApplyAt(slot, nm, sh, true); else chordWriteAt(slot, nm); }};
   } else {
     const v=inp.value, orig=String((CK.open && CK.kind==='tab' && CK.orig!=null)? CK.orig : own).trim();
     if(v.trim()===orig) return;
-    const r=chordNameCheck(v);
+    const r=chordNameCheck(v, fnKeyAt(slot.mi));
     if(r.ok && r.name===own) return;
     act = r.ok? {t:'写入', k:'ckw', run:()=>chordWriteAt(slot, r.name)} : null;
   }
@@ -24423,7 +24482,7 @@ function renderChordEditor(){
       ceState.ckT=setTimeout(()=>{
         ceState.ckPend=false;
         if(!inp.isConnected) return;
-        const r=chordNameCheck(inp.value);
+        const r=chordNameCheck(inp.value, fnKeyAt(ceState.mi));
         if(!r.ok || !r.name || r.name===ceName()) return;
         ceCkSave(); if(ceLoad(r.name)){ closeModal(); renderChordEditor(); }
       }, 250);
@@ -24533,7 +24592,7 @@ function renderChordEditor(){
      #ck-in 里刚键入、防抖还没装入的名字先装入（认不出就地报错不关） */
   if(CKH) document.getElementById('ce-ok').onclick = ()=>{
     const i=document.getElementById('ck-in');
-    if(i && ceState.ckPend){ const r=ckNameGate(i.value); if(!r.ok){ ckErr(host.root, r.err); return; }
+    if(i && ceState.ckPend){ const r=ckNameGate(i.value, fnKeyAt(ceState.mi)); if(!r.ok){ ckErr(host.root, r.err); return; }
       if(r.free){ clearTimeout(ceState.ckT); ceState.ckPend=false; chordWriteAt(ceSlot(), r.name); host.close(); return; }
       if(r.name && r.name!==ceName()) ceLoad(r.name); }
     clearTimeout(ceState.ckT); ceState.ckPend=false;
@@ -25960,7 +26019,7 @@ function setVoxChord(name, quiet, q){
     song.chordRecent = [t, ...(song.chordRecent||[]).filter(x=>x!==t)].slice(0,8);
     persist();
   }
-  if(!quiet) toast(t? '已标注 '+t+'（级数 '+chordDegree(t)+'）' : '已清除和弦标注');
+  if(!quiet) toast(t? '已标注 '+t+'（级数 '+chordDegree(t, fnKeyAt(sel.mi))+'）' : '已清除和弦标注');   /* v70.8b FN1 本小节调 */
 }
 /* 功能谱和弦编辑器：级数为主构建（级数 × 类型/扩展 × 转位低音），实时应用到谱面 */
 const VC_SEMI=[0,2,4,5,7,9,11];                       // 大调音级半音
@@ -25970,25 +26029,26 @@ const VC_SUFS=[
   {t:'七和弦', c:[['7','7'],['maj7','maj7'],['m7','m7'],['m7b5','m7b5'],['dim7','dim7'],['mM7','mmaj7']]},
   {t:'扩展',   c:[['6','6'],['m6','m6'],['9','9'],['add9','add9'],['m9','m9'],['maj9','maj9'],['11','11'],['13','13'],['7sus4','7sus4']]},
 ];
-function vcNote(i){ return degSpell(song.key, i+1, 0); }   /* v68.9 收尾（H4）按调号拼：1=E 的 3 级＝G♯（此前 KEY_LIST 写 A♭） */
+function vcNote(i, k){ return degSpell(k||song.key, i+1, 0); }   /* v68.9 收尾（H4）按调号拼：1=E 的 3 级＝G♯（此前 KEY_LIST 写 A♭）；v70.8b FN1 k＝本小节调（缺省谱首调） */
 /* v60.31 转位低音改半音制（用户报告 37/#5 无法实现）：st.bass=相对主音半音 0..11。
    标签用功能记谱惯用拼法（升 ♯1♯2♯4♯5、降 ♭7），音名拼写随标签的级数字母走 */
 const VC_BASS=[[0,'1'],[1,'#1'],[2,'2'],[3,'#2'],[4,'3'],[5,'4'],[6,'#4'],[7,'5'],[8,'#5'],[9,'6'],[10,'b7'],[11,'7']];
-function vcBassName(semi){
+function vcBassName(semi, k){
+  k=k||song.key;   /* v70.8b FN1：k＝本小节调（缺省谱首调） */
   const lab=(VC_BASS.find(x=>x[0]===semi)||[])[1];
-  const keyPc=KEY_PC[song.key]||0, pc=((keyPc+semi)%12+12)%12;
-  if(lab==null) return keySpell(song.key, pc, 0);
+  const keyPc=KEY_PC[k]||0, pc=((keyPc+semi)%12+12)%12;
+  if(lab==null) return keySpell(k, pc, 0);
   /* v68.9 收尾（H5）：字母＝标签级数在本调的字母，音高＝主音＋semi（此前差两个半音时只拼了别的音的变音、字母不变：1=A 的 /b7 写成 A/A） */
-  return keySpell(song.key, pc, +lab.replace(/[#b]/,''));
+  return keySpell(k, pc, +lab.replace(/[#b]/,''));
 }
-function vcBuild(st){
+function vcBuild(st, k){
   if(st.deg<0) return '';
-  return vcNote(st.deg)+st.suf+(st.bass>=0? '/'+vcBassName(st.bass):'');
+  return vcNote(st.deg, k)+st.suf+(st.bass>=0? '/'+vcBassName(st.bass, k):'');
 }
-function vcParse(name){
+function vcParse(name, k){
   const m=/^([A-G](?:#|b)?)(.*?)(?:\/([A-G](?:#|b)?))?$/.exec((name||'').trim());
   if(!m || KEY_PC[m[1]]==null) return null;
-  const pc=KEY_PC[song.key]||0;
+  const pc=KEY_PC[k||song.key]||0;   /* v70.8b FN1：k＝本小节调（缺省谱首调） */
   const di=VC_SEMI.indexOf(((KEY_PC[m[1]]-pc)%12+12)%12);
   const bi=m[3]!=null && KEY_PC[m[3]]!=null? ((KEY_PC[m[3]]-pc)%12+12)%12 : -1;   /* 低音任意半音都可表达 */
   if(di<0) return null;              // 调外根音 → 走自定义框（级数写法 degChordName 亦可）
@@ -25996,11 +26056,11 @@ function vcParse(name){
 }
 /* v60.31 级数写法 → 音名（用户报告 57sus、37/#5 无法实现——自定义框现接受级数直写，1=当前调）：
    '57sus'→G7sus4、'37/#5'→E7/G#、'4m7'→Fm7、'#4dim'→F#dim。后缀别名 sus→sus4、7sus→7sus4、°→dim、ø→m7b5 */
-function degChordName(txt){
+function degChordName(txt, k){
   const m=/^([#b]?)([1-7])([^/]*)(?:\/([#b]?)([1-7]))?$/.exec((txt||'').trim());
   if(!m) return null;
-  const keyPc=KEY_PC[song.key]||0;
-  const note=(acc,dn)=>keySpell(song.key, keyPc+VC_SEMI[dn-1]+(acc==='#'?1:acc==='b'?-1:0), dn);   /* v68.9 收尾（H4/H5）按调号拼 */
+  const K=k||song.key, keyPc=KEY_PC[K]||0;   /* v70.8b FN1：k＝本小节调（转调段按新调；缺省谱首调） */
+  const note=(acc,dn)=>keySpell(K, keyPc+VC_SEMI[dn-1]+(acc==='#'?1:acc==='b'?-1:0), dn);   /* v68.9 收尾（H4/H5）按调号拼 */
   let suf=(m[3]||'').trim();
   suf=({'sus':'sus4','7sus':'7sus4','°':'dim','ø':'m7b5'})[suf]||suf;
   return note(m[1],+m[2])+suf+(m[5]? '/'+note(m[4]||'',+m[5]) : '');
@@ -26032,7 +26092,7 @@ function showVoxChordPopup(cx, cy, q){
   const hasTab = !!(song.tabVoices && song.tabVoices.length);
   const recs=[TAB_PATTERN_GROUPS[0].items[0], TAB_PATTERN_GROUPS[2].items[2]];
   /* v60.33 面板不再重复画和弦图（用户指正：点的就是和弦图，预览冗余） */
-  div.innerHTML=`<div class="t pm-drag" title="拖动可移动" style="cursor:move;touch-action:none">和弦：<b>${chordHtmlLabel(cur)||'（未设）'}</b>　<span style="font-weight:400;color:var(--muted)">级数 ${esc(chordDegree(cur))}${q>0?' · 第'+q+'拍位':''}</span></div>
+  div.innerHTML=`<div class="t pm-drag" title="拖动可移动" style="cursor:move;touch-action:none">和弦：<b>${chordHtmlLabel(cur)||'（未设）'}</b>　<span style="font-weight:400;color:var(--muted)">级数 ${esc(chordDegree(cur, fnKeyAt(sel.mi)))}${q>0?' · 第'+q+'拍位':''}</span></div>
     <div class="row"><button id="vp-edit" class="primary">编辑和弦…</button>
     <button id="vp-play" title="按吉他指法自低音弦琶音试听">▶ 试听</button>
     <button id="vp-clear">清除</button></div>
@@ -26064,7 +26124,8 @@ function showVoxChordMenu(cx, cy, q){
   closePop();
   /* v60.30 拍位和弦：q>0 时读写本列第 q 条增时线拍位的槽（col.chords），列头槽不动 */
   const cV=()=> q>0? (((col.chords||[]).find(x=>x&&x.q===q)||{}).chord||'') : (col.chord||'');
-  const st = vcParse(cV()) || {deg:-1, suf:'', bass:-1};
+  const kM = fnKeyAt(sel.mi);   /* v70.8b FN1（规格 §2.13）：级数格 / 转位低音 / 解析 / 级数直写 / 预览一律按本小节调（转调段按新调；两外壳共用引擎） */
+  const st = vcParse(cV(), kM) || {deg:-1, suf:'', bass:-1};
   const div=document.createElement('div');
   div.className='popmenu pm-follow'; div.id='popmenu';
   div.style.width=NEW? 'min(440px, 94vw)' : 'min(420px, 94vw)';
@@ -26077,18 +26138,18 @@ function showVoxChordMenu(cx, cy, q){
   const slot={row:'vox', mi:sel.mi, vi:sel.vi, ci:sel.ci, q};
   let host=null;
   const draw=()=>{
-    const cur=vcBuild(st) || cV() || '';
+    const cur=vcBuild(st, kM) || cV() || '';
     const recent=(song.chordRecent||[]).slice(0,8);
-    div.innerHTML=`<div class="t pm-drag" title="拖动可移动本窗" style="display:flex;align-items:center;gap:8px;cursor:move;touch-action:none">和弦${q>0? ' · 延长音第'+q+'拍位':''} · 1=${esc(song.key)}
+    div.innerHTML=`<div class="t pm-drag" title="拖动可移动本窗" style="display:flex;align-items:center;gap:8px;cursor:move;touch-action:none">和弦${q>0? ' · 延长音第'+q+'拍位':''} · 1=${esc(kM)}
         <button id="vc-names" class="${song.funcNames?'on':''}" title="谱面所有和弦标注一键切换：级数 ↔ 音名">谱面显示：${song.funcNames?'音名':'级数'}</button></div>
       <div class="vc-prev" style="display:flex;align-items:center;gap:10px">${cur
-        ? `<b>${supHtml(chordDegree(cur))}</b><span class="alt">音名 ${esc(cur)}</span>`
+        ? `<b>${supHtml(chordDegree(cur, kM))}</b><span class="alt">音名 ${esc(cur)}</span>`
           +((s2=>s2? `<svg width="46" height="56" viewBox="0 0 56 66" style="flex:none">${chordDiagramSVG('',6,2,0.95,s2,true)}</svg>`:'')(chordShape(cur)))
           +`<button id="vc-play" title="试听该和弦（按吉他指法自低音弦琶音）" style="padding:3px 10px">▶ 试听</button>`
         : `<span class="none">未标注 —— 点下方级数开始</span>`}</div>
-      <div class="t" style="color:var(--faint)">级数（1=${esc(song.key)}，默认调内性质）</div>
+      <div class="t" style="color:var(--faint)">级数（1=${esc(kM)}，默认调内性质）</div>
       <div class="vc-grid">${VC_SEMI.map((_,i)=>
-        `<button data-vd="${i}" class="${st.deg===i?'on':''}">${i+1}${VC_DIA[i]?'<b style="font-size:10px">'+VC_DIA[i]+'</b>':''}<small>${esc(vcNote(i))}</small></button>`).join('')}
+        `<button data-vd="${i}" class="${st.deg===i?'on':''}">${i+1}${VC_DIA[i]?'<b style="font-size:10px">'+VC_DIA[i]+'</b>':''}<small>${esc(vcNote(i, kM))}</small></button>`).join('')}
         <button data-vd="-1" class="${st.deg<0&&!cV()?'on':''}" title="清除标注">∅<small>无</small></button></div>
       <div class="t" style="color:var(--faint)">类型 / 扩展</div>
       ${VC_SUFS.map(g=>`<div class="vc-grid sufs">${g.c.map(([lb,sf])=>
@@ -26097,9 +26158,9 @@ function showVoxChordMenu(cx, cy, q){
       <div class="t" style="color:var(--faint)">转位（斜杠低音·含变化音级）</div>
       <div class="vc-grid">
         <button data-vb="-1" class="${st.bass<0?'on':''}">原位</button>
-        ${VC_BASS.map(([s2,lab])=>`<button data-vb="${s2}" class="${st.bass===s2?'on':''}">/${esc(lab)}<small>${esc(vcBassName(s2))}</small></button>`).join('')}</div>
+        ${VC_BASS.map(([s2,lab])=>`<button data-vb="${s2}" class="${st.bass===s2?'on':''}">/${esc(lab)}<small>${esc(vcBassName(s2, kM))}</small></button>`).join('')}</div>
       ${recent.length? `<div class="t" style="color:var(--faint)">最近使用</div><div class="row">${recent.map(c2=>
-        `<button data-vc="${esc(c2)}" class="${cV()===c2?'on':''}">${esc(chordDegree(c2))}<span class="pm-sub" style="font-size:10px;margin-left:3px">${esc(c2)}</span></button>`).join('')}</div>`:''}
+        `<button data-vc="${esc(c2)}" class="${cV()===c2?'on':''}">${esc(chordDegree(c2, kM))}<span class="pm-sub" style="font-size:10px;margin-left:3px">${esc(c2)}</span></button>`).join('')}</div>`:''}
       <div class="row" style="margin-top:7px">
         <input id="vc-custom" placeholder="自定义：F#m7、Bb/D 或级数 57sus、37/#5" value="${esc(cV())}" style="flex:1;min-width:150px">
         <button id="vc-ok" class="primary" style="padding:3px 13px">应用</button>
@@ -26109,18 +26170,18 @@ function showVoxChordMenu(cx, cy, q){
   /* v68.9 新外壳版本：同一组级数格 / 类型 / 转位（[data-vd] 8 · [data-vs] 22 · [data-vb] 13 与旧版同数），级数格带调内功能色标（data-fn / data-pri） */
   const gridNew=()=>{
     const cur=cV();
-    let kc=[]; try{ kc=chordKeyChords(ckMelVoice(slot)); }catch(_){}
+    let kc=[]; try{ kc=chordKeyChords(ckMelVoice(slot), ckKeyOf(slot)); }catch(_){}   /* v70.8b FN1：调内功能条按本小节调 */
     const fnOf=nm=>kc.find(x=>x.kind==='in' && x.name===nm);
     return `<div class="t" style="color:var(--faint)">级数</div>
-      <div class="vc-grid ck-fng">${VC_SEMI.map((_,i)=>{ const nm=vcNote(i)+VC_DIA[i], it=fnOf(nm);
-        return `<button data-vd="${i}" class="${st.deg===i?'on':''}"${it? ` data-fn="${it.fn}" data-pri="${it.pri?1:0}" title="${esc(it.tip)}"` : ''}>${i+1}${VC_DIA[i]?'<b style="font-size:10px">'+VC_DIA[i]+'</b>':''}<small>${esc(vcNote(i))}</small>${it? `<i class="ck-fl" aria-hidden="true">${it.fn}</i>` : ''}</button>`; }).join('')}
+      <div class="vc-grid ck-fng">${VC_SEMI.map((_,i)=>{ const nm=vcNote(i, kM)+VC_DIA[i], it=fnOf(nm);
+        return `<button data-vd="${i}" class="${st.deg===i?'on':''}"${it? ` data-fn="${it.fn}" data-pri="${it.pri?1:0}" title="${esc(it.tip)}"` : ''}>${i+1}${VC_DIA[i]?'<b style="font-size:10px">'+VC_DIA[i]+'</b>':''}<small>${esc(vcNote(i, kM))}</small>${it? `<i class="ck-fl" aria-hidden="true">${it.fn}</i>` : ''}</button>`; }).join('')}
         <button data-vd="-1" class="${st.deg<0&&!cur?'on':''}" title="清除标注">∅<small>无</small></button></div>`;
   };
   const drawNew=()=>{
-    const cur=vcBuild(st) || cV() || '';
+    const cur=vcBuild(st, kM) || cV() || '';
     div.innerHTML=ckHeadHTML(host)
       +`<div class="vc-prev" style="display:flex;align-items:center;gap:10px">${cur
-        ? `<b>${supHtml(chordDegree(cur))}</b><span class="alt">${esc(cur)}</span>`
+        ? `<b>${supHtml(chordDegree(cur, kM))}</b><span class="alt">${esc(cur)}</span>`
           +((s2=>s2? `<svg width="40" height="48" viewBox="0 0 56 66" style="flex:none">${chordDiagramSVG('',6,2,0.95,s2,true)}</svg>`:'')(chordShape(cur)))
           +`<button id="vc-play" title="试听" style="padding:3px 10px;margin-left:auto">▶ 试听</button>`
         : `<span class="none">未标注</span>`}</div>
@@ -26131,17 +26192,17 @@ function showVoxChordMenu(cx, cy, q){
       <div class="t" style="color:var(--faint)">转位</div>
       <div class="vc-grid">
         <button data-vb="-1" class="${st.bass<0?'on':''}">原位</button>
-        ${VC_BASS.map(([s2,lab])=>`<button data-vb="${s2}" class="${st.bass===s2?'on':''}">/${esc(lab)}<small>${esc(vcBassName(s2))}</small></button>`).join('')}</div>`;
+        ${VC_BASS.map(([s2,lab])=>`<button data-vb="${s2}" class="${st.bass===s2?'on':''}">/${esc(lab)}<small>${esc(vcBassName(s2, kM))}</small></button>`).join('')}</div>`;
   };
   /* 写入后重画：#ck-in 回到该处当前的和弦并全选（P8：鼠标点完芯片再按空格不会把芯片又点一次）；高度变了就再夹一次视口 */
   const redraw=()=>{ drawNew(); const v=chordSlotName(slot); CK.orig=v; ckFocusIn(div, v); if(!div.classList.contains('ck-sheet')) ckClampPop(div); };
   const writeNew=(name, o)=>chordWriteAt(slot, name, Object.assign({quiet:true}, o||{}));
-  const apply=()=>{ if(NEW){ writeNew(vcBuild(st)); redraw(); return; } setVoxChord(vcBuild(st), true, q); draw(); };
+  const apply=()=>{ if(NEW){ writeNew(vcBuild(st, kM)); redraw(); return; } setVoxChord(vcBuild(st, kM), true, q); draw(); };
   if(NEW){
     host={kind:'vox', slot, midHTML:gridNew,
-      pick:n=>{ writeNew(n); const p=vcParse(n); st.deg=p? p.deg : -1; st.suf=p? p.suf : ''; st.bass=p? p.bass : -1; redraw(); },
+      pick:n=>{ writeNew(n); const p=vcParse(n, kM); st.deg=p? p.deg : -1; st.suf=p? p.suf : ''; st.bass=p? p.bass : -1; redraw(); },
       commit:(v, o)=>{ if(String(v==null? '' : v).trim()===chordSlotName(slot)) return true;   /* v68.9 收尾（H2）值没改直接放行 */
-        const r=ckNameGate(v); if(!r.ok){ ckErr(div, r.err); return false; }
+        const r=ckNameGate(v, kM); if(!r.ok){ ckErr(div, r.err); return false; }
         if(r.name!==chordSlotName(slot)) writeNew(r.name, {quiet:!(o && o.enter)});
         return true; },
       reopen:s=>{ CK.committing=true; closePop(); sel.q=s.q|0; showVoxChordMenu(0, 0, s.q); },
@@ -26174,17 +26235,17 @@ function showVoxChordMenu(cx, cy, q){
     const b2=ev.target.closest('[data-vc]');
     if(b2){ setVoxChord(b2.dataset.vc, false, q); closePop(); return; }
     if(ev.target.closest('#vc-play')){
-      auditionShape(chordShape(vcBuild(st) || cV() || '')); return; }
+      auditionShape(chordShape(vcBuild(st, kM) || cV() || '')); return; }
     if(ev.target.closest('#vc-names')){
       song.funcNames=!song.funcNames; persist(); render(); if(NEW){ drawNew(); ckFocusIn(div); } else draw(); return; }
     if(ev.target.closest('#vc-ok')){
       if(NEW){ const i2=div.querySelector('#ck-in'); if(host.commit(i2? i2.value : '', {enter:true})!==false) host.close(); return; }
-      const v=div.querySelector('#vc-custom').value; setVoxChord(degChordName(v)||v, false, q); closePop(); return; }
+      const v=div.querySelector('#vc-custom').value; setVoxChord(degChordName(v, kM)||v, false, q); closePop(); return; }
     if(ev.target.closest('#vc-clr')){ setVoxChord('', false, q); closePop(); return; }
   });
   div.addEventListener('keydown', ev=>{
     ev.stopPropagation();
-    if(ev.target.id==='vc-custom' && ev.key==='Enter'){ setVoxChord(degChordName(ev.target.value)||ev.target.value, false, q); closePop(); }
+    if(ev.target.id==='vc-custom' && ev.key==='Enter'){ setVoxChord(degChordName(ev.target.value, kM)||ev.target.value, false, q); closePop(); }
     if(ev.target.id==='vc-sufin' && ev.key==='Enter'){ st.suf=ev.target.value.trim(); if(st.deg<0) st.deg=0; apply(); }
   });
   div.addEventListener('change', ev=>{
@@ -26286,7 +26347,7 @@ const CK_ALIAS={'M7':'maj7','Δ':'maj7','Δ7':'maj7','-':'m','-7':'m7','ø':'m7b
   'maj':'','M':'','min':'m','mi':'m','min7':'m7','mi7':'m7','m7-5':'m7b5','-7b5':'m7b5','m69':'m6add9','M9':'maj9','Δ9':'maj9','dim(maj7)':'dim7'};
 const CK_SUF_OK=new Set(['alt','7alt']);   /* 爵士记法，按属七发声 / 出图（chordIvOf 认得基础后缀 7），名字原样保留 */
 const CK_NC='N.C.';
-function chordNameCheck(txt){
+function chordNameCheck(txt, k){   /* v70.8b FN1：k＝本小节调（级数直写按它换算；缺省谱首调） */
   const raw=String(txt==null? '' : txt);
   let t=raw.replace(/[♯＃]/g, '#').replace(/♭/g, 'b').replace(/／/g, '/').replace(/　/g, ' ').trim();
   if(!t) return {ok:true, name:''};
@@ -26295,7 +26356,7 @@ function chordNameCheck(txt){
   if(/^n\.?\s*c\.?$/i.test(t)) return {ok:true, name:CK_NC};
   t=t.replace(/^([A-Ga-g][#b]?m?)6\/9/, '$169');   /* C6/9、Cm6/9：斜杠是六九和弦的写法，不是低音 */
   let n=null;
-  try{ n=degChordName(t); }catch(_){ n=null; }
+  try{ n=degChordName(t, k); }catch(_){ n=null; }
   if(!n){
     const m=/^([a-gA-G])([#b]?)([^/]*?)(?:\/([a-gA-G])([#b]?))?$/.exec(t);
     if(m){ let suf=m[3]; if(Object.prototype.hasOwnProperty.call(CK_ALIAS, suf)) suf=CK_ALIAS[suf];
@@ -26308,8 +26369,8 @@ function chordNameCheck(txt){
 }
 /* 认不出的名字：同一个值连按两次提交才照写（自由文本，同 v68.8）；返回 {ok, name} 或 null（本次只提示） */
 let CK_BAD='';
-function ckNameGate(v){
-  const r=chordNameCheck(v);
+function ckNameGate(v, k){
+  const r=chordNameCheck(v, k);
   if(r.ok){ CK_BAD=''; return r; }
   if(r.soft && CK_BAD===r.raw){ CK_BAD=''; return {ok:true, name:r.raw, free:true}; }
   CK_BAD=r.raw||''; return r;
@@ -26366,7 +26427,7 @@ function chordWriteAt(slot, name, o){
   }
   if(isTab && nm && CK.open && CK.kind==='tab') CK.wroteTab=nm;
   if(!o.quiet){
-    if(!isTab) toast(nm? '已标注 '+nm+'（级数 '+chordDegree(nm)+'）' : '已清除和弦标注');   /* 同 setVoxChord 非静默口径 */
+    if(!isTab) toast(nm? '已标注 '+nm+'（级数 '+chordDegree(nm, fnKeyAt(slot.mi))+'）' : '已清除和弦标注');   /* 同 setVoxChord 非静默口径（v70.8b FN1 本小节调） */
     else if(!nm) toast('已清除这一处的和弦');
     else if(r.remapped && oldEff && nm!==oldEff) toast('已按 '+nm+' 指法适配本小节分解/扫弦音');
   }
@@ -26380,13 +26441,14 @@ function ckLab(name, key){ return String(chordDegree(name, key)||name).replace(/
 function ckFl(c, minor){ return !minor? c.fn : (c.id==='V' || c.id==='V7')? 'D' : (c.id==='v' || c.id==='VII')? 'd' : c.fn.toLowerCase(); }
 /* v68.9 收尾（TAB-11）这一处的指法调：六线谱轨有本轨夹位时＝整谱调 + 整谱夹位 − 本轨夹位（同简谱联排行口径）；其余＝song.key */
 function ckKeyOf(slot){
+  const k0=(slot && slot.mi!=null)? fnKeyAt(slot.mi) : song.key;   /* v70.8b FN1：本小节调（keyAt；转调段按新调）。V708.fnKey＝0 为谱首调 */
   try{
     if(slot && slot.row==='tab' && (song.tabVoices||[]).length){
       const off=(song.capo|0)-capoOf(slot.vi|0);
-      if(off) return KEY_LIST[(((KEY_PC[song.key]||0)+off)%12+12)%12];
+      if(off) return KEY_LIST[(((KEY_PC[k0]||0)+off)%12+12)%12];
     }
   }catch(_){}
-  return song.key;
+  return k0;
 }
 function chordKeyChords(mv, key){
   key=key||song.key;
@@ -26601,7 +26663,7 @@ function ckUnsaved(){
   CK.open=false;
   if(!inp || !slot) return;
   const v=inp.value; if(v.trim()===orig) return;
-  const r=chordNameCheck(v);
+  const r=chordNameCheck(v, fnKeyAt(slot.mi));
   if(r.ok && r.name===chordSlotName(slot)) return;
   toastSay('和弦未写入', {t:'和弦未写入', k:'limit', act: r.ok? {t:'写入', k:'ckw', run:()=>chordWriteAt(slot, r.name)} : null});
 }
@@ -26629,7 +26691,7 @@ function ckTopHTML(host){
      UX-12 和弦图三钮前加 ▦、与文字页同叫「不显示」，GP 里的 ⇄ 叫「⇄旋律」（不再与写法切换、级数行三处同名） */
   let h='<div class="ck-top pm-drag">'
     +'<span id="ck-loc" aria-live="polite">'+E(ckLocText(s))+'</span>'
-    +'<span id="ck-key" title="'+(key!==song.key? '本轨夹 '+capoOf(s.vi|0)+' 品' : '调')+'">1='+E(key)+'</span>'
+    +'<span id="ck-key" title="'+(key!==fnKeyAt(s.mi)? '本轨夹 '+capoOf(s.vi|0)+' 品' : '调')+'">1='+E(key)+'</span>'
     +'<button type="button" class="ck-ib" data-ckstep="-1" title="上一拍（⇧空格）" aria-label="上一拍">‹</button>'
     +'<button type="button" class="ck-ib" data-ckstep="1" title="下一拍（空格）" aria-label="下一拍">›</button>'
     +'<button type="button" class="ck-ib" id="ck-hear" aria-pressed="'+hear+'" title="悬停试听" aria-label="悬停试听">♪</button>'
@@ -27422,7 +27484,7 @@ function chordQuickLegacy(){
     if(ev.key!=='Enter') return;
     ev.preventDefault(); ev.stopPropagation();
     /* v68.9 R3：认不出的和弦名就地报错、不写入、不关（此前「Hzz9」也照写）；合法的写规范名（CM7→Cmaj7、级数 6m→Am） */
-    const r=ckNameGate(inp.value);   /* v68.9 收尾（H2）认不出的再按一次回车照写 */
+    const r=ckNameGate(inp.value, fnKeyAt(sel.mi));   /* v68.9 收尾（H2）认不出的再按一次回车照写；v70.8b FN1 级数按本小节调 */
     if(!r.ok){
       inp.setAttribute('aria-invalid', 'true'); inp.classList.add('ck-bad');
       let er=div.querySelector('#ck-err'); if(!er){ er=document.createElement('div'); er.id='ck-err'; er.setAttribute('role', 'alert'); inp.closest('.row').after(er); }
@@ -27470,7 +27532,7 @@ function tabSegEnd(mi, vi, ci){
 }
 function tabChordWrite(mi, vi, ci, name){ let r={remapped:false}; mutate(()=>{ r=tabChordApply(mi, vi, ci, name); }); return r; }
 document.getElementById('i-chord').addEventListener('change', e=>{
-  const degN = degChordName(e.target.value);   /* v60.31 级数写法直入（57sus、37/#5…） */
+  const degN = degChordName(e.target.value, fnKeyAt(sel.mi));   /* v60.31 级数写法直入（57sus、37/#5…）；v70.8b FN1 按本小节调 */
   if(degN) e.target.value = degN;
   if(sel.row==='vox'){ setVoxChord(e.target.value); return; }   /* v60.27 简谱选中：和弦锚定该音符 */
   if(sel.row!=='tab') return;
@@ -34673,7 +34735,7 @@ FLOW.cmd = (function(){
     if(!c) return false;
     const why=valWhy(c); if(why){ toastSay(c.t+'：'+why, {t:why.slice(0, 12), k:'limit'}); return false; }
     if(c.kind==='chord'){
-      const r=ckNameGate(c.v);
+      const r=ckNameGate(c.v, fnKeyAt(sel.mi|0));   /* v70.8b FN1：级数直写按本小节调（同 chordSlot 的小节） */
       if(!r.ok){   /* 第一次认不出：不写、不关面板，行内报错；同一个值再按一次 Enter 照写（ckNameGate 口径） */
         c.err=r.err || ('认不出 '+c.v); const b=document.querySelector('#flw-cmdl .flw-cmdv'); if(b) b.outerHTML=valHTML(c, +String(b.id).replace('flw-cmdo-', '')||0);
         mark(false); return false; }
@@ -51305,11 +51367,14 @@ function vwFollowY(sy0, sy1, st0, st1){
 function shiftChordName(name, delta, k0, k1){
   const m=/^([A-G](?:#|b)?)([^/]*)(?:\/([A-G](?:#|b)?))?$/.exec((name||'').trim());
   if(!m || KEY_PC[m[1]]==null) return name;
-  const sp=n=>{ const pc=((KEY_PC[n]+delta)%12+12)%12;
-    if(k0 && k1 && KEY_PC[k0]!=null && KEY_PC[k1]!=null){ const dn=(('CDEFGAB'.indexOf(n[0])-'CDEFGAB'.indexOf(k0[0]))%7+7)%7+1; return keySpell(k1, pc, dn); }
+  /* v70.8b FN2（规格 §2.14）：源级数＝谱面级数同一规则（chordFnDn / chordFnBassDn；V708.fnDn＝0 即字母距，与此前逐字节同）——
+     1=♭D 的 A（♭6，B𝄫 退回）换到 D 调写 B♭ 不写 A♯，换到 C 调写回 A♭；连换 11 次级数不变、往返名不漂 */
+  const kk=!!(k0 && k1 && KEY_PC[k0]!=null && KEY_PC[k1]!=null), rdn=kk? chordFnDn(m[1], k0, m[2]) : 0;
+  const sp=(n, dn)=>{ const pc=((KEY_PC[n]+delta)%12+12)%12;
+    if(kk) return keySpell(k1, pc, dn);
     return KEY_LIST[pc]; };
-  let out=sp(m[1])+(m[2]||'');
-  if(m[3] && KEY_PC[m[3]]!=null) out+='/'+sp(m[3]);
+  let out=sp(m[1], rdn)+(m[2]||'');
+  if(m[3] && KEY_PC[m[3]]!=null) out+='/'+sp(m[3], kk? chordFnBassDn(m[1], rdn, m[2], m[3], k0) : 0);
   return out;
 }
 /* v63.8 B5 ② 和弦图的低音弦：斜杠低音 > 根音所在的最低发声弦 > 最低发声弦 */

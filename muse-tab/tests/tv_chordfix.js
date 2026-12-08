@@ -322,7 +322,8 @@ const group = async (id, fn) => { if (!want(id)) return; try { await fn(); } cat
   /* ================= H6 / H12 换调 ================= */
   await group('H6', async () => {
     const pg = await open(b, { tag: 'H6' });
-    /* E7/G# 不在逐字对拍里：移到 C♯ / F♯ / B 调时 ♯5 要写重升（G##），拼写器只出单升降、退回等音（级数显示 b6），另断言音高不变 */
+    /* v70.8b FN2 收紧（规格 §2.14、§4.3）：E7/G# 也进逐字对拍——移到 F♯ / B 调时 ♯5 要写重升（C𝄪 / F𝄪），拼写器只出单升降、退回等音（A♯7/D、D♯7/G），
+       chordFnBassDn 按和弦音槽位（三音）认出这个退回写法、级数仍是 3⁷/♯5（v70.8a 及更早显示 b6，不在对拍里，只断言音高） */
     const r = await EV(pg, () => { const CH = ['C', 'Dm', 'Em', 'F', 'G', 'G7', 'Am', 'Bdim', 'C/E', 'G/B', 'D7', 'E7', 'A7', 'Bb', 'Ab', 'Eb', 'Fm', 'Am/G', 'F/A', 'E7/G#'];
       const bad = [];
       for (let d = 1; d < 12; d++) {
@@ -332,14 +333,14 @@ const group = async (id, fn) => { if (!want(id)) return; try { await fn(); } cat
         const deg1 = [], nm = []; song.measures.forEach(m => m.voxes[0].forEach(c => { if (c.chord) { deg1.push(chordDegree(c.chord)); nm.push(c.chord); } }));
         const kp0 = 0, kp1 = __PC[song.key], pcOf = n => { const m = /^([A-G](?:#|b)?)[^/]*(?:\/([A-G](?:#|b)?))?$/.exec(n); return [__PC[m[1]], m[2] ? __PC[m[2]] : null]; };
         nm.forEach((x, i) => { const a = pcOf(CH[i]), c = pcOf(x); if ((a[0] + d) % 12 !== c[0] || (a[1] != null && (a[1] + d) % 12 !== c[1])) bad.push(song.key + ':音高 ' + x); });
-        /* v69.6 迁移（复核 F9 有意变化）：C 升 1 半音落 1=♭D（不再是 7 个升号的 ♯C）——♭VI 和弦（C 调的 A♭）在 ♭D 调里要写 B𝄫（重降），
-           拼写器只出单升降、退回等音 A（级数显示 ♯5），同上面 E7/G# 的口径：这一个只断言音高（下面音高检查照旧逐个查） */
-        const dd = nm.filter((x, i) => i < 19 && deg0[i] !== deg1[i] && !(song.key === 'Db' && CH[i] === 'Ab'));
+        /* v69.6 迁移（复核 F9 有意变化）：C 升 1 半音落 1=♭D——♭VI 和弦（C 调的 A♭）在 ♭D 调里要写 B𝄫（重降），拼写器只出单升降、退回等音 A。
+           v70.8b FN2（规格 §2.14，chordFnDn）撤掉这条豁免（收紧）：A 正是 keySpell 退回的写法，谱面级数按惯例级显示 ♭6、不再 ♯5；20 个和弦逐字对拍 */
+        const dd = nm.filter((x, i) => deg0[i] !== deg1[i]);
         if (dd.length) bad.push(song.key + ':' + dd.join(','));
         if (d === 9) window.__rec = (song.chordRecent || []).join(' ');
       }
       return { bad, rec: window.__rec }; });
-    T('H6', r.bad && !r.bad.length, 'H6 C 调 19 个和弦（含副属 / 借用 / 斜杠）换到 11 个调：谱面级数一个不变（C→E 的 Em→G♯m、G/B→B/D♯）；20 个和弦音高都对', J(r.bad));
+    T('H6', r.bad && !r.bad.length, 'H6 C 调 20 个和弦（含副属 / 借用 / 斜杠 / E7/G♯）换到 11 个调：谱面级数一个不变（C→E 的 Em→G♯m、G/B→B/D♯、♭D 的 A＝♭6、B 调 D♯7/G＝3⁷/♯5）；20 个和弦音高都对', J(r.bad));
     T('H12', r.rec === 'A E F#m D', 'H12 换调（C→A）后常用行的最近使用跟着移调：C G Am F → A E F#m D', J(r.rec));
     await close(pg);
   });
