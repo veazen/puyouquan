@@ -4,7 +4,7 @@
 // 部署：systemd 服务 pyq-api，nginx 各 vhost include snippets/pyq-api.conf 反代 /api/。
 const http = require('node:http');
 const crypto = require('node:crypto');
-const { q, now, tx, audit, SYS_ID, mergeUserInto, deleteScoreCascade, redeemApply, fulfillOrder, retractBroadcast, adminScoreList, genRedeemCodes, redeemPage } = require('./db');
+const { db, q, now, tx, audit, SYS_ID, mergeUserInto, deleteScoreCascade, redeemApply, fulfillOrder, retractBroadcast, adminScoreList, genRedeemCodes, redeemPage } = require('./db');
 const { AsyncLocalStorage } = require('node:async_hooks');
 const pathMod = require('node:path');
 const { sendSms } = require('./sms');
@@ -1188,23 +1188,30 @@ const KIND_BATCH = 200, KIND_SLICE_MS = 50, KIND_LOG = process.env.KIND_BACKFILL
 const KIND_BACKFILL_DELAY_MS = process.env.KIND_BACKFILL_DELAY_MS != null && process.env.KIND_BACKFILL_DELAY_MS !== '' ? Math.max(0, +process.env.KIND_BACKFILL_DELAY_MS || 0) : 3000;
 /* 启动时定：规则版本对不上，且库里已有别的进程算过的行（可能是旧规则）→ 要全表重算；首次上线时整表都还没算（全 NULL），第一阶段算完即是新规则，直接记版本 */
 let kindFull = (() => { try { return settingGet('kind_ver') !== KIND_VER && !!q.kindAny.get(); } catch (_) { return false; } })();
-let kindRunning = false, kindCommitMs = 10;   /* 提交（WAL fsync）耗时的滑动估计：时间片＝50ms 减去它，整批（含提交）不超过 50ms */
+/* 时间片按「整批含提交」算：第一阶段每更新一行，SQLite 要把整行（含 data / pub_data / 缩图的溢出页，约 70KB）重写进 WAL，
+   提交（fsync）的耗时随行数涨——这里滑动估计每行处理耗时与每行提交耗时，预计超过 50ms 就收批（每批至少 1 首）。
+   回填期间关掉自动检查点，每批之后单独一步做被动检查点（把 WAL 抄回库文件）：检查点不叠在某一批的提交上，单次让出前的阻塞都在 50ms 上下 */
+let kindRunning = false, kindRowMs = 1, kindCommitRowMs = 1;
+const KIND_COMMIT_BASE = 8;   /* 每批固定开销（提交本身、取下一批 rowid）的预留 */
 function kindBackfill() {
   if (kindRunning) return;
   kindRunning = true;
   const t0 = Date.now(); let phase = 1, lastRid = 0, n1 = 0, n2 = 0;
+  try { db.exec('PRAGMA wal_autocheckpoint = 0'); } catch (_) { /* 忽略 */ }
   const finish = () => {
+    try { db.exec('PRAGMA wal_autocheckpoint = 1000'); db.exec('PRAGMA wal_checkpoint(PASSIVE)'); } catch (_) { /* 忽略 */ }
     kindRunning = false;
     if (n1 || n2) console.log('谱种缓存回填：第一阶段 ' + n1 + ' 首' + (n2 ? '、规则变更重算 ' + n2 + ' 首' : '') + '，用时 ' + ((Date.now() - t0) / 1000).toFixed(1) + ' 秒');
   };
+  const ckpt = () => { try { db.exec('PRAGMA wal_checkpoint(PASSIVE)'); } catch (_) { /* 别的进程占着读锁时做不全，下一批再做 */ } setImmediate(step); };
   const step = () => {
-    let more = false;
+    let more = false, n = 0;
     try {
-      const b0 = Date.now(), budget = Math.max(10, KIND_SLICE_MS - kindCommitMs); let n = 0, tEnd = 0;
+      const b0 = Date.now(); let tEnd = 0;
       tx(() => {
         const ids = phase === 1 ? q.kindTodo.all(KIND_BATCH) : q.kindFrom.all(lastRid, KIND_BATCH);
         for (const r of ids) {
-          if (n > 0 && Date.now() - b0 >= budget) { more = true; break; }
+          if (n > 0 && Date.now() - b0 + kindRowMs + (n + 1) * kindCommitRowMs + KIND_COMMIT_BASE >= KIND_SLICE_MS) { more = true; break; }
           const row = q.kindRow.get(r.rid);
           if (row) { const k = kindCalc(row.id, row.data, row.kind_ovr); q.kindRowSet.run(k.pz, k.sub, k.src, r.rid); }
           n++; lastRid = r.rid;
@@ -1217,11 +1224,14 @@ function kindBackfill() {
         tEnd = Date.now();
       });
       const ms = Date.now() - b0;
-      if (n) kindCommitMs = Math.min(40, Math.round(kindCommitMs * 0.5 + (Date.now() - tEnd) * 0.5));
+      if (n) {
+        kindRowMs = Math.min(20, kindRowMs * 0.7 + ((tEnd - b0) / n) * 0.3);
+        kindCommitRowMs = Math.min(20, kindCommitRowMs * 0.7 + (Math.max(0, Date.now() - tEnd - KIND_COMMIT_BASE) / n) * 0.3);
+      }
       if (phase === 1) n1 += n; else n2 += n;
-      if (KIND_LOG && n) console.log('[kind-backfill] phase=' + phase + ' n=' + n + ' ms=' + ms);
+      if (KIND_LOG && n) console.log('[kind-backfill] phase=' + phase + ' n=' + n + ' ms=' + ms + ' proc=' + (tEnd - b0));
     } catch (e) { console.error('谱种缓存回填出错（10 分钟后重试）：', e.message); more = false; }
-    if (more) setImmediate(step); else finish();
+    if (more) setImmediate(n ? ckpt : step); else finish();
   };
   setImmediate(step);
 }
@@ -1692,9 +1702,8 @@ const routes = [
     /* 期 1a §2.2：谱种 / 来源缓存在保存时现场算（scoreDataDanger 已通过），与写谱放进同一个 tx；行上有谱种覆盖时谱种仍取覆盖、只更新来源 */
     const kc = kindCalc(id, b.data, null);
     tx(() => {
-      q.scoreUpsert.run(id, u.id, String(b.title || '').slice(0, 120), String(b.singer || '').slice(0, 60), data, t, now());
-      const ov = kindOvrOf((q.scoreKindOvrGet.get(id) || {}).kind_ovr);
-      q.scoreKindSet.run(ov ? ov.pz : kc.pz, ov ? ov.sub : kc.sub, kc.src, id);
+      const ov = exist ? kindOvrOf((q.scoreKindOvrGet.get(id) || {}).kind_ovr) : null;
+      q.scoreUpsertK.run(id, u.id, String(b.title || '').slice(0, 120), String(b.singer || '').slice(0, 60), data, t, now(), ov ? ov.pz : kc.pz, ov ? ov.sub : kc.sub, kc.src);
       /* v62.5 A1b：已发布谱的保存只改草稿（公开端读快照）；管理员改自己的谱免审，直接刷新快照 */
       if (exist && exist.status === 'published' && u.role === 'admin') q.scoreSnap.run(now(), id);
     });

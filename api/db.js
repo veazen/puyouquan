@@ -588,6 +588,12 @@ const q = {
   scoreDraftThumb: db.prepare('SELECT status, thumb, thumb_mime, thumb_at FROM scores WHERE id = ?'),
   /* 谱种 / 来源缓存（§2.2）：保存时现场算；覆盖在时只更新来源；其他改 data 的路径置 NULL 交给回填 */
   scoreKindOvrGet: db.prepare('SELECT kind_ovr FROM scores WHERE id = ?'),
+  /* PUT 保存专用：谱种 / 来源缓存与草稿一起写（一行只重写一次——行里有 data / pub_data / 缩图等大字段，分两条 UPDATE 会把整行连溢出页写两遍） */
+  scoreUpsertK: db.prepare(`INSERT INTO scores(id,user_id,title,singer,data,updated_at,created_at,kind_pz,kind_sub,src_kind)
+                            VALUES(?,?,?,?,?,?,?,?,?,?)
+                            ON CONFLICT(id) DO UPDATE SET title=excluded.title, singer=excluded.singer,
+                              data=excluded.data, updated_at=excluded.updated_at,
+                              kind_pz=excluded.kind_pz, kind_sub=excluded.kind_sub, src_kind=excluded.src_kind`),
   scoreKindSet: db.prepare('UPDATE scores SET kind_pz = ?, kind_sub = ?, src_kind = ? WHERE id = ?'),
   scoreSrcSet:  db.prepare('UPDATE scores SET src_kind = ? WHERE id = ?'),
   scoreKindOvrSet: db.prepare('UPDATE scores SET kind_ovr = ?, kind_pz = ?, kind_sub = ? WHERE id = ?'),
@@ -747,9 +753,11 @@ function adminScoreSql(o) {
     else if (o.official === 0) { W.push('s.user_id <> ?'); A.push(o.officialId || ''); }
     if (o.owner) { W.push('s.user_id = ?'); A.push(o.owner); }
     if (o.q) {
+      /* 关键词：草稿标题 / 演唱 / 作者昵称（全表扫轻字段，2 万首约 77ms）。不搜上架标题 pub_title：它排在 pub_data 等大字段之后，
+         逐行要穿过溢出页，2 万首 483ms（探针）；两者只在作者上架后改了标题、更新审核还没通过时不同（列表两个都显示） */
       const like = '%' + String(o.q).replace(/[\\%_]/g, c => '\\' + c) + '%';
-      W.push("(s.title LIKE ? ESCAPE '\\' OR s.pub_title LIKE ? ESCAPE '\\' OR s.singer LIKE ? ESCAPE '\\' OR u.nickname LIKE ? ESCAPE '\\')");
-      A.push(like, like, like, like);
+      W.push("(s.title LIKE ? ESCAPE '\\' OR s.singer LIKE ? ESCAPE '\\' OR u.nickname LIKE ? ESCAPE '\\')");
+      A.push(like, like, like);
     }
     return { W, A };
   };

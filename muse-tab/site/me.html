@@ -136,6 +136,10 @@
     if(st==='published'||st==='pub') return '<i class="k k-ok">已发布</i>';
     if(st==='pending') return '<i class="k k-wait">审核中</i>';
     if(st==='rejected') return '<i class="k k-no" title="'+esc(s.review_note||'')+'">已驳回</i>';
+    /* 平台方案期 1a（D4）：平台下架的私有谱标出来（版权投诉成立的锁定、平台删除的进回收站）；作者自己下架的照旧不标 */
+    if(st==='private' && s.purge_at) return '<i class="k k-no" title="平台已删除，到期后从服务器彻底清除">已被删除</i>';
+    if(st==='private' && s.takedown_by==='platform') return s.takedown_lock? '<i class="k k-no" title="版权投诉成立，不能重新发布">已锁定</i>'
+      : '<i class="k k-no" title="'+esc(s.takedown_note||'')+'">平台下架</i>';
     return '';
   }
 
@@ -434,9 +438,11 @@
         var pub=all.filter(function(s){ return s.status==='published'||s.status==='pub'; });
         var wait=all.filter(function(s){ return s.status==='pending'; });
         var bad=all.filter(function(s){ return s.status==='rejected'; });
-        var rows=wait.concat(bad, pub);
+        /* 平台方案期 1a（D4）：平台下架的谱也列出来——原因、可修改后重新发布（会重新进入审核）；锁定的写明不能重新发布 */
+        var off=all.filter(function(s){ return s.status==='private' && s.takedown_by==='platform' && !s.purge_at; });
+        var rows=wait.concat(bad, off, pub);
         var c=document.getElementById('cr-count');
-        if(c) c.textContent=[pub.length?('已上架 '+pub.length):'', wait.length?('审核中 '+wait.length):'', bad.length?('待修改 '+bad.length):'']
+        if(c) c.textContent=[pub.length?('已上架 '+pub.length):'', wait.length?('审核中 '+wait.length):'', bad.length?('待修改 '+bad.length):'', off.length?('平台下架 '+off.length):'']
           .filter(Boolean).join(' · ');
         var l=document.getElementById('cr-list');
         l.innerHTML=rows.length? rows.slice(0,6).map(function(s){
@@ -447,6 +453,8 @@
             +'<span class="t">'+esc(s.title||'未命名曲谱')
             +(s.status==='rejected'&&s.review_note? '<small class="cr-note" title="'+esc(s.review_note)+'">驳回原因：'+esc(s.review_note)+'</small>':'')
             +(isPub&&s.rev_status==='rejected'&&s.rev_note? '<small class="cr-note" title="'+esc(s.rev_note)+'">更新驳回原因：'+esc(s.rev_note)+'（谱库仍展示上一版）</small>':'')
+            +(s.status==='private'&&s.takedown_by==='platform'? '<small class="cr-note" title="'+esc(s.takedown_note||'')+'">下架原因：'+esc(s.takedown_note||'—')
+              +(s.takedown_lock?'（版权投诉成立，已锁定，不能重新发布；如有异议请联系 support@puyouquan.com）':'（可修改后重新发布，会重新进入审核）')+'</small>':'')
             +'</span>'+stChip(s)
             +'<span class="pc-see">'+(isPub?'在谱库查看':'去编辑器修改')+'</span></a>'; }).join('')
           : '<p class="pc-empty"><b>还没发布过谱</b><br>在编辑器打开曲谱，点「发布」提交审核，通过后自动上架谱库</p><a class="btn" style="padding:9px 18px;font-size:13px" href="//zhipu.puyouquan.com/?pc=creator">去发布第一份谱 →</a>';
