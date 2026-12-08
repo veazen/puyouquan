@@ -5,7 +5,7 @@
        chordShapeStd('A-')＝chordShapeStd('Am')（吉他、尤克里里；本谱 customChords 原名键仍优先）；music21 读成小三；V708.sufNorm=0 回到 v70.8a（大三）
    F11 别名输入表（C 调）：级数直写 6- / 6-7 / 4Δ / 7°7 / ♯4°7 / 5+ / 6m7-5 存规范名（Am / Am7 / Fmaj7 / Bdim7 / F#dim7 / Gaug / Am7b5），x4 软拒；
        字母写法 C7+9→C7#9、C7-9→C7b9、C-maj7→Cmmaj7；三个入口（新外壳 Ctrl+K #ck-in、旧外壳构建器 #vc-custom、旧外壳 #i-chord）实点；
-       dim(maj7) 名字照写、发 {0,3,6,11}（不发 dim7 的 A）、导出 kind other；「2」按 CK_X2（P-11，0＝C 只显示＝与 v70.7 相同 · 1＝sus2 · 2＝add9）分支
+       dim(maj7) 名字照写、发 {0,3,6,11}（不发 dim7 的 A）、导出 kind other；「2」按 CK_X2（P-11，0＝C 只显示＝与 v70.7 相同 · 1＝sus2 · 2＝add9）分支——2026-12-08 拍板 A，发版取 1（断言 sus2）
    F4  第三方 harmony（fixtures/v708/fn_harmony_kind.musicxml）：kind＋degree 推后缀、kind@text 规范后音程集一致才采用、kind none → N.C.；
        认不出的计数点名（台账扩到 <harmony>：numeral / inversion 按名、和弦类型 3）；再导出 N.C. 写 <kind text="N.C.">none</kind>、过 XSD、music21 读成 NoChord；自家往返名字不变、skip 0
    I1  持续变拍（fixtures/v708/fn_meter_run.musicxml，JP3）：逐小节写生效拍号（与谱首不同才写）、irr 只标真正的不完整小节；再导出 music21 每小节拍长＝源谱
@@ -118,6 +118,8 @@ module.exports = {
         o.sh2 = chordShapeStd('C2') || ''; o.shS = chordShapeStd(x2 === 1 ? 'Csus2' : x2 === 2 ? 'Cadd9' : 'C2') || '';
         s.measures[0].voxes[0] = [__V(1, 4, { chord: 'Cdim(maj7)' }), __V(2, 4, { chord: 'C2' }), __V(3, 4, { chord: 'C7+9' }), __V(5, 4)];
         loadSong(s); o.k = __kinds(exportMusicXML(song));
+        o.offAl = (() => { if (typeof V708 === 'undefined') return null; V708.sufNorm = 0;   /* 回滚口径：别名表两处修正也退回 v70.8a（集成补） */
+          try { return [ck('Cdim(maj7)'), ck('CmΔ7'), ck('CmΔ')]; } finally { V708.sufNorm = 1; } })();
         return o; });
       const x2 = r.x2 | 0;
       const IV2 = [J({ iv: { 1: 0, 3: 4, 5: 7, 8: 12 }, known: false, exact: false }), J({ iv: { 1: 0, 3: 2, 5: 7, 8: 12 }, known: true, exact: true }), J({ iv: { 1: 0, 3: 4, 5: 7, 9: 14, 8: 12 }, known: true, exact: true })][x2];
@@ -125,8 +127,9 @@ module.exports = {
       const ok1 = !r.err && J(r.ck) === J(['Am', 'Am7', 'Fmaj7', 'Bdim7', 'F#dim7', 'Gaug', 'Am7b5', '~soft', 'C7#9', 'C7b9', 'Cmmaj7', 'Cdim(maj7)'])
         && J(r.dg) === J(['Am', 'Am7', 'Fmaj7', 'Bdim7', 'F#dim7', 'Gaug', 'Am7b5', null]);
       const ok2 = !r.err && r.dm === '0,3,6,11' && r.c79 === '0,3,4,7,10' && r.k[0] === 'other[dim(maj7)]' && r.k[2] === 'dominant[7+9]+9/1/add';
-      const ok3 = !r.err && r.iv2 === IV2 && r.k[1] === K2 && r.ck2 === (x2 === 1 ? 'Csus2' : 'Cadd9') && r.pc2 === ['0,4,7', '0,2,7', '0,2,4,7'][x2] && r.sh2 === r.shS;
-      T(ok1 && ok2 && ok3, 'F11 别名输入表：6- / 6-7 / 4Δ / 7°7 / ♯4°7 / 5+ / 6m7-5 → Am / Am7 / Fmaj7 / Bdim7 / F#dim7 / Gaug / Am7b5（chordNameCheck 与 degChordName 同），x4 软拒，C7+9→C7#9、C7-9→C7b9、C-maj7→Cmmaj7；dim(maj7) 名字照写、发 {0,3,6,11}（无 dim7 的 A）、kind other；「2」按 CK_X2=' + x2 + '（' + ['C 只显示，与 v70.7 相同', 'A 按 sus2', 'B 按 add9'][x2] + '）',
+      const ok3 = !r.err && r.iv2 === IV2 && r.k[1] === K2 && r.ck2 === (x2 === 1 ? 'Csus2' : 'Cadd9') && r.pc2 === ['0,4,7', '0,2,7', '0,2,4,7'][x2] && r.sh2 === r.shS
+        && J(r.offAl) === J(['Cdim7', '~soft', '~soft']);
+      T(ok1 && ok2 && ok3, 'F11 别名输入表：6- / 6-7 / 4Δ / 7°7 / ♯4°7 / 5+ / 6m7-5 → Am / Am7 / Fmaj7 / Bdim7 / F#dim7 / Gaug / Am7b5（chordNameCheck 与 degChordName 同），x4 软拒，C7+9→C7#9、C7-9→C7b9、C-maj7→Cmmaj7；dim(maj7) 名字照写、发 {0,3,6,11}（无 dim7 的 A）、kind other；「2」按 CK_X2=' + x2 + '（' + ['C 只显示，与 v70.7 相同', 'A 按 sus2', 'B 按 add9'][x2] + '）；V708.sufNorm=0 时别名表退回 v70.8a（Cdim(maj7)→Cdim7、CmΔ7 / CmΔ 软拒）',
         J(r));
       /* 三个入口实点：新外壳 Ctrl+K（#ck-in）、旧外壳 Ctrl+K、旧外壳构建器自定义框 #vc-custom、旧外壳和弦框 #i-chord */
       const ui = {};
