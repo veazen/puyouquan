@@ -57,7 +57,7 @@
 | ☐ | 多拍休止逐拍写 0（单拍子） | 支持 | F10 v69.4 | `jp_rest_beats` | — |
 | ☐ | 复拍子休止按大拍写 0· | 缺失 | 6/8 印成「0 0 0」（JP16） | `jp_rest_compound` | v70.9 |
 | ☐ | 连音线（跨小节 / 跨行两段式） | 支持 | — | `jp_tie` | — |
-| ☐ | 连音线 / 连音弧避让（和音、演奏法、延长号、震音、倚音、𝄋） | 缺失 | 曲库切简谱：弧跨和音 607 列、连音线挂和音 144 处（JP5、JP13） | `jp_arc_clear` | v70.9 · v71.x |
+| ☐ | 连音线 / 连音弧避让（和音、演奏法、延长号、震音、倚音、𝄋） | 缺失 | 曲库切简谱：弧跨和音 607 列、连音线挂和音 144 处（JP5、JP13；JP13 v70.9b 顺带，待实测） | `jp_arc_clear` | v70.9 · v71.x |
 | ☐ | 圆滑线 / 一字多音 | 部分 | 借 tie＋tieSlur 表达；独立圆滑线 S1-2 | `jp_slur` | v71.0 |
 | ☐ | 三连音 / N 连音（弧＋数字） | 支持 | 弧不让开和音和装饰音（JP5） | `jp_tuplet` | — |
 | ☐ | 双音震音（简谱画法） | 缺失 | 两音各占一半、不印 2:1、两音间画震音斜杠；v70.4 在做 | `jp_trem2` | v70.4 |
@@ -74,12 +74,12 @@
 | ☐ | 速度 ♩= / 速度术语 | 部分 | ♩ 用回落字体；rit.、Fine、D.S. 画在数字下方（JP15） | `jp_tempo` | v70.7 · v71.x |
 | ☐ | 反复 ‖: :‖、房子 1. 2. | 支持 | — | `jp_repeat` | — |
 | ☑ | 第三房 /「1, 2」房 / 反复次数 ×3 | 支持 | v70.8 F3：`mea.voltaNo` / `rptN` / `navTxt`，简谱也印「1, 2.」与「×3」（tv_v708rpt V2 / V2b / V5） | `jp_volta_multi` | v70.8 |
-| ☐ | D.C. / D.S. / Fine / 𝄋 / ⊕ | 支持 | 文字位置偏下（JP15）；𝄋 与行首续弧相撞（JP13） | `jp_nav` | v71.x |
+| ☐ | D.C. / D.S. / Fine / 𝄋 / ⊕ | 支持 | 文字位置偏下（JP15）；𝄋 与行首续弧相撞（JP13，v70.9b 顺带，待实测） | `jp_nav` | v71.x |
 | ☐ | 导航文字（al Fine / al Coda / To Coda） | 缺失 | `mea.navTxt` | `jp_nav_text` | v70.8 |
 | ☐ | 调号 1=X / 中途转调「转1=X」 | 支持 | — | `jp_key_mod` | — |
 | ☐ | 转调「前 x＝后 y」写法 | 缺失 | — | `jp_key_pivot` | v71.x 记号长尾 |
 | ☐ | 小调（按关系大调，6 为主音） | 支持 | — | `jp_minor` | — |
-| ☐ | 拍号 / 中途变拍（分数式） | 部分 | MusicXML 导入后，持续变拍从第 2 小节起退回谱首拍号（JP3） | `jp_meter_change.musicxml` | v70.7 并行 |
+| ☐ | 拍号 / 中途变拍（分数式） | 部分 | MusicXML 导入后，持续变拍从第 2 小节起退回谱首拍号（JP3） | `jp_meter_change.musicxml` | v70.8.1（已落地；夹具入库、断言过后打勾） |
 | ☐ | 弱起 | 支持 | — | `jp_pickup` | — |
 | ☐ | 多段歌词逐字对位 / 段号 | 部分 | 段号写「1」不是「1.」，被西文首字盖住（JP8） | `jp_lyrics_verses` | v70.7 |
 | ☐ | 歌词标点旁挂 | 部分 | 列宽不计标点（JP14） | `jp_lyric_punct` | v71.x |
@@ -89,7 +89,7 @@
 | ☐ | 合唱方括号 | 缺失 | 谱面不画，导出却写 part-group（JP4） | `jp_choir_bracket` | v70.9（要拍板） |
 | ☐ | 声部名 | 部分 | 手机端首行不印（JP21） | `jp_voice_names` | v71.x |
 | ☐ | 小节号 | 部分 | 默认关；新建合唱谱也没开（JP18） | `jp_barnums` | v71.x |
-| ☐ | 按乐句断行 / 末行孤小节 | 部分 | 《送别》5+5+5+1，8 小节示例 5+3（JP7） | `jp_phrase_breaks`（9 首简谱示例） | v70.9 |
+| ☐ | 按乐句断行 / 末行孤小节 | 部分 | 《送别》5+5+5+1，8 小节示例 5+3（JP7） | `jp_phrase_breaks`（9 首简谱示例：EX5、EX6、EX10、EX11、EX13、EX15、EX17、EX18、EX20；名单见 v70.9 规格 §2.10.4，原名单无法还原） | v70.9 |
 | ☐ | 多小节休止 | 缺失 | 简谱器乐分谱的画法写进 v71.3 规格 | `jp_multirest` | v71.3 |
 | ☐ | 移调乐器（记谱调 / 导出 transpose） | 缺失 | voxTransp 在简谱中被忽略（JP11） | `jp_transp_inst` | v71.x（印法要拍板） |
 | ☐ | 民乐弓法 / 内外弦 / 把位 / 打音 | 缺失 | JP19 | `jp_erhu_marks` | 待拍板 |
@@ -128,7 +128,7 @@
 | ☐ | 休止（字形与位置、整小节休止、弱起逐列） | 支持 | E2 v69.4；整小节休止导出 `measure="yes"`（T15） | `st_rests` | — |
 | ☐ | 多小节休止 | 缺失 | 分谱显示时合并 | `st_multirest` | v71.3 |
 | ☐ | 弱起 / 不计数小节 | 支持 | T11 v69.4 | `st_pickup` | — |
-| ☐ | 拍号 / 中途变拍 | 部分 | MusicXML 导入持续变拍丢失（JP3，各记谱法共用） | `st_meter_change.musicxml` | v70.7 并行 |
+| ☐ | 拍号 / 中途变拍 | 部分 | MusicXML 导入持续变拍丢失（JP3，各记谱法共用） | `st_meter_change.musicxml` | v70.8.1（已落地；夹具入库、断言过后打勾） |
 | ☐ | C / ¢ 拍号 | 缺失 | 印成 4/4（T15）；`song.timeSym`＋`mea.timeSym` | `st_timesym` | v71.1 |
 | ☐ | 复拍子速度 ♩.= | 支持 | tempoUnit | `st_tempo_dotted` | — |
 
@@ -219,13 +219,13 @@
 | ☐ | 揉弦 v | 部分 | TAB 画波浪线；导出用 other-technical，第三方的 wavy-line 读不进（TB7） | `tb_vibrato.musicxml` | v70.8 并行 |
 | ☐ | 闷音 P.M. | 部分 | 虚线加收钩，跨行写括号；第三方 words 写法读不进（TB7） | `tb_pm.musicxml` | v70.8 并行 |
 | ☐ | let ring | 支持 | 与 P.M. 同机制 | `tb_letring` | — |
-| ☐ | 自然泛音 N.H. | 部分 | 相邻弦菱形叠压（TB10）；五线谱 / MIDI / MusicXML 音高按按品音（TB3） | `tb_harmonics` | v70.7 并行 · v71.x |
+| ☐ | 自然泛音 N.H. | 部分 | 相邻弦菱形叠压（TB10）；五线谱 / MIDI / MusicXML 音高按按品音（TB3） | `tb_harmonics` | TB3 未排期 · v71.x |
 | ☐ | 人工 / 拨片 / 点弦泛音 | 部分 | A.H. / P.H. / T.H. 字母；不记触弦品（TB19） | `tb_harm_art` | v71.x |
 | ☐ | 点弦 T | 部分 | 导出丢 T 后面的连线（TB6） | `tb_tap` | v71.x |
 | ☐ | 死音 × | 支持 | 五线谱画 × 符头 | `tb_dead` | — |
-| ☐ | 扫弦 d / u | 部分 | TAB 有箭头；导出、导入、联排五线谱都没有（TB2、TB5） | `tb_strum` | v70.7 并行 |
-| ☐ | 琶音 arp / arpd | 部分 | 同上 | `tb_strum` | v70.7 并行 |
-| ☐ | 切音（扫弦带点） | 部分 | 导出丢（TB2）；五线谱照普通符头 | `tb_strum_mute` | v70.7 并行 |
+| ☐ | 扫弦 d / u | 部分 | TAB 有箭头；导出、导入、联排五线谱都没有（TB2、TB5） | `tb_strum` | v70.9 互通线 |
+| ☐ | 琶音 arp / arpd | 部分 | 同上 | `tb_strum` | v70.9 互通线 |
+| ☐ | 切音（扫弦带点） | 部分 | 导出丢（TB2）；五线谱照普通符头 | `tb_strum_mute` | v70.9 互通线 |
 | ☐ | 拍弦 / 打板 / 摇把 / 拨片方向 | 支持 | 拨片方向导出为 down-bow / up-bow | `tb_perc_pick` | — |
 | ☐ | 右手指法 pima | 部分 | 4/4 压符干，3/4 压弦线（TB9） | `tb_pima` | v71.x |
 | ☐ | 左手指法 | 部分 | 圈数字与弦号惯例冲突（TB9） | `tb_lh_fing` | v71.x |
@@ -256,7 +256,7 @@
 
 | 验 | 记号 | 状态 | 说明（缺口 · 编号） | fixture | 目标 |
 |---|---|---|---|---|---|
-| ☐ | MusicXML TAB 导出 | 部分 | music21 读逐小节时值正确；没有五线谱谱表（TB7）；扫弦 / 切音 / 纯连音线 / 两音推弦有错（TB2、TB4、TB6） | `tb_export_m21` | v70.7 并行 · v71.x |
+| ☐ | MusicXML TAB 导出 | 部分 | music21 读逐小节时值正确；没有五线谱谱表（TB7）；扫弦 / 切音 / 纯连音线 / 两音推弦有错（TB2、TB4、TB6） | `tb_export_m21` | v70.9 互通线（TB2）· v71.x |
 | ☐ | 第三方吉他谱导入（五线＋TAB 同一 part） | 部分 | 拆成右手 / 左手两轨；揉弦、P.M.、扫弦丢失（TB7） | `tb_ms_gtr.musicxml` | v70.8 并行 |
 
 ### 尤克里里
@@ -276,12 +276,12 @@
 |---|---|---|---|---|---|
 | ☐ | 数字级数 1–7（大三 / 小三 m） | 支持 | C 调 1 2m 3m 4 5 6m 7dim 全对 | `fn_degrees` | — |
 | ☐ | 七和弦上标（5⁷、2m⁷、1maj⁷） | 支持 | — | `fn_sevenths` | — |
-| ☐ | 扩展 / 变化 / 挂留（9 11 13、♭9 ♯9 ♯11、sus、add、6/9） | 部分 | 编辑器内支持；导入的 6/9 写法不认、不移调（FN4） | `fn_extensions.musicxml` | v70.7 并行 |
+| ☐ | 扩展 / 变化 / 挂留（9 11 13、♭9 ♯9 ♯11、sus、add、6/9） | 部分 | 编辑器内支持；导入的 6/9 写法不认、不移调（FN4） | `fn_extensions.musicxml` | v70.8.1（已落地；夹具入库、断言过后打勾） |
 | ☐ | 斜线和弦 / 转位（1/3、5/7、6m/5、2/♯4） | 支持 | — | `fn_slash` | — |
 | ☐ | 变化级（♭2 ♭3 ♭6 ♭7 ♯4） | 部分 | ♭D、♭G、♭A 调显示成 ♯1 / ♯2 / ♯5（FN2） | `fn_audit_func`（12 调） | v70.8 |
 | ☐ | 借用和弦（♭6 ♭7 ♭3 4m） | 部分 | 构建器有；降号调写成等音（FN2） | `fn_audit_func` | v70.8 |
 | ☐ | 副属和弦（2⁷ 3⁷ 6⁷ 7⁷、♯4°7、♯5°7） | 部分 | 有构建器功能条；没有 V/V 写法；1=B 的 ♯5°7 写成 G°7，显示 ♭6 | `fn_secdom` | v70.8 |
-| ☐ | 重升 / 重降（根音、低音、级数） | 缺失 | 语法只认单变音；MusicXML alter ±2 改错音高（FN8） | `fn_double_acc.musicxml` | v70.7 并行（计数）· 方案一要拍板 |
+| ☐ | 重升 / 重降（根音、低音、级数） | 缺失 | 语法只认单变音；MusicXML alter ±2 改错音高（FN8） | `fn_double_acc.musicxml` | 计数未排期 · 方案一要拍板 |
 | ☐ | 减 / 半减 / 增（° ø +） | 部分 | 只显示文字（FN14）；级数输入 7°7、5+ 不认（FN11） | `fn_dim_aug` | v70.8 · v71.x |
 | ☐ | 罗马数字级数（I ii V⁷ ♭VII） | 缺失 | 显示、输入、MusicXML numeral 都没有（FN11） | `fn_roman.musicxml` | v71.x |
 | ☐ | Nashville 小三「-」 | 部分 | 输入被接受，却按大三发声和导出（FN3） | `fn_nashville_minus` | v70.8 |
@@ -293,12 +293,12 @@
 | ☐ | 纯和弦谱小节格（每拍斜线） | 部分 | 单拍子正确；复拍子按八分画（FN12） | `fn_audit_chord` | v71.x |
 | ☐ | 反复 / 房子 / 𝄋 / 排练号 | 部分 | 都能画，但与和弦框相撞（FN9） | `fn_audit_chord` | v70.9 |
 | ☐ | 小节反复 𝄎 | 支持 | — | `fn_simile` | — |
-| ☐ | N.C. | 部分 | 谱面支持；MusicXML 不导出，导入时 text 写法会乱（FN4、FN15） | `fn_nc.musicxml` | v70.7 并行 |
-| ☐ | 长音中途换和弦（col.chords） | 部分 | 谱面支持；导出丢（FN6），导入时覆盖前一个（FN5） | `fn_beat_chords.musicxml` | v70.7 并行 |
+| ☐ | N.C. | 部分 | 谱面支持；MusicXML 不导出，导入时 text 写法会乱（FN4、FN15） | `fn_nc.musicxml` | v70.8.1（FN4 已落地）· FN15 未排期 |
+| ☐ | 长音中途换和弦（col.chords） | 部分 | 谱面支持；导出丢（FN6），导入时覆盖前一个（FN5） | `fn_beat_chords.musicxml` | v70.8.1（已落地；夹具入库、断言过后打勾） |
 | ☐ | 和弦框避让（五线谱行高音加线） | 缺失 | 固定 staffT−16（FN10，即 S3-1） | `fn_staff_high` | v70.9 |
 | ☐ | 和弦格里的延长号 / 重音 | 缺失 | FN13 | `fn_chordonly_marks` | v71.x 记号长尾 |
 | ☐ | 和弦性质符号风格开关（° ø Δ +） | 缺失 | FN14 | `fn_symbol_style` | v71.x |
-| ☐ | MusicXML harmony 导出（kind / degree / bass / frame） | 部分 | music21 读出的性质正确；拍位和弦与 N.C. 丢（FN6、FN15） | `fn_export_m21` | v70.7 并行 |
+| ☐ | MusicXML harmony 导出（kind / degree / bass / frame） | 部分 | music21 读出的性质正确；拍位和弦与 N.C. 丢（FN6、FN15） | `fn_export_m21` | v70.8.1（FN6 已落地）· FN15 未排期 |
 | ☐ | MusicXML 往返保留谱种（func / chord） | 缺失 | FN7 | `fn_roundtrip_kind` | v71.x（要拍板） |
 | ☐ | MIDI（纯和弦谱） | 缺失 | 导出一个音符都没有（FN15） | `fn_chordonly_midi` | v71.x |
 
