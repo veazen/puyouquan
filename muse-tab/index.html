@@ -14890,7 +14890,7 @@ function renderOffscreen(o){
     /* v70.7 B 组（基石方案 §3.5 ③）paperW 语义：paperW＝容器宽（同编辑器的 #paper.clientWidth，引擎版宽＝paperW−30）；o.pageW＝直接给版宽（A4 版宽，编辑器固定版宽谱恒 870）。
        两个都给时 pageW 优先；只给 paperW 与 v70.6 逐字节相同。返回值 out.pageW＝这次实际的引擎版宽（PAGE_W，A5 / A3 等纸张按比例缩放后的值） */
     const pgW = +o.pageW>0? Math.max(170, +o.pageW) + 30 : 0;
-    RENDER_OFF = {target:o.target, src:o.song, paperW: pgW || Math.max(200, +o.paperW || 660), maxSys: ms>0? Math.floor(ms) : Infinity, crop: o.crop!==false, fixed: !!o.fixed, out:null};
+    RENDER_OFF = {target:o.target, src:o.song, ed:K.song, paperW: pgW || Math.max(200, +o.paperW || 660), maxSys: ms>0? Math.floor(ms) : Infinity, crop: o.crop!==false, fixed: !!o.fixed, out:null};   /* v70.9a ed＝编辑器当前谱（vstat.fix 判单小节钉行用） */
     /* v68.6 E1 分谱（o.part＝{name, run, keepSolo}；只有 partRender 传）：分谱名（trim、≤40 字）印在第 1 页左上角（E2）、续页眉（E3）、联排独奏语境随源谱（E4）。不传＝与 v68.5 逐字节相同 */
     /* v69.0 S2 停留预览（FLOW.nx.pv）：o.yWin＝[y0, y1] 版面单位——只画与这一段纵向窗口相交的谱行（长谱只预览可见行）；不传＝与 v68.9 逐字节相同 */
     if(Array.isArray(o.yWin) && o.yWin.length===2 && isFinite(o.yWin[0]) && isFinite(o.yWin[1])) RENDER_OFF.yWin = [+o.yWin[0], +o.yWin[1]];
@@ -18374,12 +18374,14 @@ function renderCore(){
       sysMea: systems.map(sy=>[sy.measures[0].mi, sy.measures[sy.measures.length-1].mi]),
       /* v70.9 第 0 步（规格 docs/spec-2026-12-v709.md §8.3 0a 第 2 项 / D-46）：只追加 vstat，geo / PV_GEO 不动、谱面零变化——竖向排版验收（geom_census 的 layoutStats）读：
          pgBox 每页 [内容顶＝本页首系统 y0, 内容底＝页顶＋PG_H−padBot]；aw / nat / rig 每行可用宽 / 自然宽和 / 刚杆和（layoutSystems 两端对齐前记的断行 DP 量；
-         不换行长带不走 DP，按本行现值）；fix 每行行首是强制断点（sysBrkBefore：此处换行 / 此处换页）或钉行（sysRowLocked）。撑满合入时再追加 capPg */
+         不换行长带不走 DP，按本行现值）；fix 每行行首是强制断点（sysBrkBefore：此处换行 / 此处换页）或钉行（sysRowLocked）。撑满合入时再追加 capPg。
+         v70.9a 分页断行组（第 0 步验收 F3 / N4）：单小节行的钉行只认本次会话点过「锁定此行」的记录（sysLockMemo 取编辑器当前窗口），离屏排的不是编辑器当前谱时那份记录不属于它——
+         只在离屏谱就是编辑器当前谱（OFF.src＝OFF.ed）时认单小节钉行，其余只认 sysBrkBefore（只影响测试量，谱面不变） */
       vstat: (()=>{ const MS = song.measures || [], aw0 = PAGE_W - 2*MARGIN - STAFF_HEAD_W, pgBox = [];
         for(let pg=0; pg<nPages; pg++){ const si = sysPg.indexOf(pg); pgBox.push([si>=0? sysY[si] : null, pg*(PG_H+PG_GAP) + PG_H - padBot]); }
         const V = systems.map(sy=> sy.vstat || {aw: aw0 - (sy.ind||0), nat: sy.w - (sy.ind||0) + (sy.ksEnd||0), rig: sy.measures.reduce((a, lm)=>a + (lm.L.rigid||lm.L.w) + (lm.ksBefore||0), sy.ksEnd||0)});
         return {pgBox, aw: V.map(v=>v.aw), nat: V.map(v=>v.nat), rig: V.map(v=>v.rig),
-          fix: systems.map(sy=>{ const m1 = sy.measures[0].mi, m2 = sy.measures[sy.measures.length-1].mi; return !!(sysBrkBefore(MS, m1) || sysRowLocked(m1, m2)); })}; })()};
+          fix: systems.map(sy=>{ const m1 = sy.measures[0].mi, m2 = sy.measures[sy.measures.length-1].mi; return !!(sysBrkBefore(MS, m1) || ((m1!==m2 || OFF.src===OFF.ed) && sysRowLocked(m1, m2))); })}; })()};
   }else{
   /* v68.4 B2：值没变就不写——同值重写 viewBox / 宽高也会让整张谱面重新布局（长谱每笔白排一次）；属性值与原来逐字相同 */
   const setA = (k, v)=>{ v=String(v); if(svg.getAttribute(k)!==v) svg.setAttribute(k, v); };

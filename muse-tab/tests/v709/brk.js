@@ -1,10 +1,271 @@
 'use strict';
-/* tv_v709eng · 断行段（a 分页断行组：pgMm / vjust / vjEd / 删 PG_SQZ / orphan / jpPhrase / 登记 C10–C12；规格 §2.8–§2.11、§1.1、§7.2）。第 0 步空壳，断言由分页断行组写在本文件。
-   B1＝A9 末行孤小节 · B2＝A8 单小节系统（经 geom_census layoutStats 读 vstat）· B3＝A19 9 首乐句断行（jp_phrase_breaks）· B4 开门谱多小节行自然宽 ≤1.25 行宽 ·
-   B5 带锁行 / brk / pgbrk 的谱断行与 orphan＝jpPhrase＝0 相同 · B6＝A10 末页孤小节 · B7 改断行的键（keys.js BRK）全部置 0、tier＝0 时 layoutSystems() 的行与 v70.8.1 页逐首相同 ·
-   B8 相邻两房收钩与起钩笔画净距 ≥3.75px · B9 同谱表各段段号右缘差 ≤0.5px、点选热区随之移。
-   不变量 B2 / B7 已预置在 keys.js 的 GATED；断言一律用 gateT(ctx)。编号只在本套件内唯一（与 §1.2 的 B-1–B-11 不同）。 */
+/* tv_v709eng · 断行段（a 分页断行组：pgMm / vjust / vjEd / 删 PG_SQZ / orphan / jpPhrase / 登记 C10–C12；规格 docs/spec-2026-12-v709.md §2.8–§2.11、§1.1、§7.2）。
+   B0 vstat 自检（第 0 步交接第 3 条，工具不变量）：离屏 sys.vstat 的 aw / nat / rig（layoutSystems 两端对齐之前记、与断行 DP 的 aw / w / rg 同式）与按小节重算（measureLayout）相等——
+      改 DP / 两遍断行时那一行不许挪到两端对齐之后
+   B1＝A9 末行孤小节 0（SEED29＋EX21，870；经 geom_census layoutStats 读 vstat：末系统只有 1 小节或自然宽和 < 本行可用宽÷3，单系统谱、行首强制断点 / 钉行除外）
+   B2＝A8 单小节系统逐首 ≤max(1, ⌊0.1×系统数⌋)（豁免＝刚杆和 >0.5×本行可用宽，钉行不计；SEED29，870；整库合计打印）——不变量
+   B3＝A19 9 首乐句断行（夹具 jp_phrase_breaks＝PH9，870）：行首全在 4 小节边界（弱起扣 1、段落起点重新计数）、每行小节数是 4 的倍数、末行孤小节 0
+   B4 开门谱（V5c 门开，读 PHR_GATE：离屏 prep 拿到的本次 song 对象 × 引擎版宽）的多小节行自然宽 ≤1.25 行宽（vstat.nat / aw）
+   B5 用户钉死的断行不被改：SEED29＋EX21 按 orphan＝jpPhrase＝0 的行，① 每行末写「此处换行」② 每行首写「此处换页」③ 每行锁定（两端换行、行内「并入上一行」），
+      orphan＝jpPhrase＝1 时三种钉法的断行与置 0 时逐首相同
+   B6＝A10 末页孤小节（末页只有 1 个系统且它只有 1 小节，行首非此处换页）：870 为 0；844 / 896 只报告（SEED29）
+   B7 改断行的键（keys.js BRK：orphan、jpPhrase、dynColW、jpGb、chW、diagW、jpAccL；页里还没有的键 v709Set 临时加上、比完删掉）全部置 0、tier＝0 时，
+      layoutSystems() 的行（离屏 sysMea，首末小节串）与 v70.8.1 页（e828b57，snap_src.js srcPage 取）逐首相同——全样本（SEED29＋PRE16＋STR11＋LAY6）× 844 / 870 / 896——不变量
+   B8 相邻两房：收钩（data-vhook）与下一房起钩的笔画净距（中心距 − 线宽 1）≥3.75px（0.5 sp；voltaGap）——预设 6、致爱丽丝、parts 记号夹具（tv_parts __marksFx 同构）；从 line 几何直接算，不用普查框
+   B9 同谱表各段段号右缘差 ≤0.5px、点选热区随之移（verseR；两只老虎（双声部）、铁匠、夏威夷骊歌）：段号 text（右对齐，x＝右缘）按「y 相邻 ≤63 且 x 差 <30」成组，
+      组内 x 极差 ≤0.5；每个段号的点选框（同 data-lyrsel、y＝基线−13）中心在段号左侧 2–12px，组内框 x 极差 ≤0.5
+   不变量 B2 / B7 已预置在 keys.js 的 GATED（B0 是新加的工具自检，建议集成人随本组合入一并加进 GATED）；断言一律用 gateT(ctx)（没翻门打 ℹ️ 实测值、记绿；V709_GATE=all 判红绿）。编号只在本套件内唯一（与 §1.2 的 B-1–B-11 不同）。
+   修前红（§7.3）：MUSETAB_URL＝第 0 步页（git show v709-0r:muse-tab/index.html 的副本）、V709_GATE=all——a 必红 B1 B3 B6 B8 B9，守门 B2 B7 须绿。 */
+const fs = require('fs'), path = require('path');
+const K9 = require('./keys.js');
+const GC = require('../geom_census.js');
+const SS = require('../snap_src.js');
+const V7081 = { commit: 'e828b574c9bbd4cc70ae252b4e100d2c6f22bf79', blob: '3190a818eab1a253cf2afba3beb13c7ea7aa2101' };   /* 线上 v70.8.1（e828b57:muse-tab/index.html） */
+const IDS = ['B0', 'B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'B8', 'B9'];
+
+/* 页内：离屏排一首（拷贝），返回断行与 vstat；ms＞0 只画前 ms 行（断行、vstat 仍按全曲）；prep 拿本次 song 对象查 PHR_GATE（门开与否，引擎版宽） */
+function offPage() {
+  window.__brkOff = (s, pw, ms) => {
+    const svg = document.body.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'svg'));
+    let cap = null, r = null;
+    try { r = renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(s))), target: svg, pageW: pw, paperW: pw + 30, crop: true, maxSystems: ms || undefined, prep: x => { cap = x; } }); }
+    finally { svg.remove(); }
+    let gate = null;
+    try { if (typeof PHR_GATE !== 'undefined' && PHR_GATE && cap && PHR_GATE.get(cap)) { const m = PHR_GATE.get(cap); gate = m.has(r.pageW) ? !!m.get(r.pageW) : null; } } catch (_) { gate = null; }
+    const V = r.vstat || null;
+    return { pages: r.pages, sysMea: r.sysMea, sysPg: r.sysPg, pageW: r.pageW, gate, gateFn: typeof phrGate === 'function',
+      v: V ? { aw: V.aw, nat: V.nat, rig: V.rig, fix: V.fix } : null };
+  };
+  window.__brkSvg = (s, pw) => { const svg = document.body.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'svg'));
+    try { renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(s))), target: svg, pageW: pw, paperW: pw + 30, crop: false }); return svg; } catch (e) { svg.remove(); throw e; } };
+  return true;
+}
+/* 段落起点（测试侧照规格 §2.10.2 / layoutSystems secSt 同义：第 0 小节、反复开始、排练号、房子、此处换页、上一小节反复结束 / 段落线 / 终止线） */
+const secStarts = s => (s.measures || []).map((m, k) => { if (k === 0) return true; const pm = s.measures[k - 1];
+  return !!(m.repeatStart || m.label || m.volta || m.pgbrk === 1 || (pm && (pm.repeatEnd || pm.sectionBar || pm.finalBar))); });
+const rowsStr = M => (M || []).map(r => (r[1] - r[0] + 1)).join('+');
+
 module.exports = {
-  seg: 'brk', owner: 'a 分页断行组', ids: ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'B8', 'B9'],
-  run: async ctx => {}
+  seg: 'brk', owner: 'a 分页断行组', ids: IDS,
+  run: async ctx => {
+    if (!IDS.some(ctx.want)) return;
+    const T = K9.gateT(ctx), J = ctx.J, EV = ctx.EV;
+    const SEED = JSON.parse(fs.readFileSync(path.join(ctx.ROOT, 'api', 'seed-library.json'), 'utf8')).filter(x => /^lib-/.test(x.id))
+      .map(x => ({ name: x.title, id: x.id, song: x.data }));
+    const nm = s => String(s.name || s.id || '').replace(/（.*$/, '').slice(0, 12);
+    const { pg } = await ctx.open('x=1', { w: 1440, h: 900 });
+    await EV(pg, offPage);
+    await K9.install(pg);
+    const hasV = await EV(pg, () => typeof V709 === 'object' && !!V709);
+    const EX = await EV(pg, () => EXAMPLES.map((e, i) => ({ name: 'EX' + i + '·' + e.name, id: 'EX' + i, song: JSON.parse(JSON.stringify(e.make())) })));
+    if (EX.err) { T(false, 'B 取 EXAMPLES', EX.err); return; }
+    const off = (s, pw, ms) => EV(pg, a => __brkOff(a.s, a.pw, a.ms), { s, pw, ms: ms || 0 });
+
+    /* ===== B0：vstat 自检（第 0 步交接第 3 条）——layoutSystems 两端对齐之前记的 sys.vstat（aw / nat / rig）与按小节重算相等 =====
+       包住全局 layoutSystems 跑离屏（只画首行），返回后在同一上下文（song / PAGE_W 是离屏的）按小节重算：nat＝Σ measureLayout(m).w＋行内换调号间隙＋行末提示调号，
+       rig＝Σ (rigid‖w)＋同上；aw＝PAGE_W − 2·MARGIN − STAFF_HEAD_W − 行首缩进。重算时照 layoutSystems 设 FN_KT / JP_MEMO（和弦框按调量宽、简谱联排虚拟列） */
+    if (ctx.want('B0')) {
+      const L = SEED.concat(EX, GC.stressSamples().map(x => ({ name: x.name, song: x.song })));
+      const r = await EV(pg, a => {
+        const o = layoutSystems, bad = [], cnt = { sys: 0, songs: 0 };
+        window.layoutSystems = function () {
+          const S = o.apply(this, arguments);
+          if (!RENDER_OFF || !Array.isArray(S) || S.__brk0) return S;
+          S.__brk0 = true;
+          const f0 = FN_KT, j0 = JP_MEMO; FN_KT = fnKeyTab(); if (!JP_MEMO && tabJpAny()) JP_MEMO = new Map();
+          try {
+            const W = {}, Rg = {}, aw0 = PAGE_W - 2 * MARGIN - STAFF_HEAD_W;
+            song.measures.forEach((m, mi) => { const Lm = measureLayout(m); W[mi] = Lm.w; Rg[mi] = Lm.rigid || Lm.w; });
+            S.forEach((sy, i) => { if (!sy.vstat) { bad.push(a.cur + ' 第 ' + (i + 1) + ' 行没有 vstat'); return; } cnt.sys++;
+              const ks = sy.measures.reduce((x, lm) => x + (lm.ksBefore || 0), sy.ksEnd || 0);
+              const nat = sy.measures.reduce((x, lm) => x + W[lm.mi], ks), rig = sy.measures.reduce((x, lm) => x + Rg[lm.mi], ks), aw = aw0 - (sy.ind || 0);
+              if (Math.abs(nat - sy.vstat.nat) > 1e-6 || Math.abs(rig - sy.vstat.rig) > 1e-6 || Math.abs(aw - sy.vstat.aw) > 1e-6)
+                bad.push(a.cur + ' 第 ' + (i + 1) + ' 行 vstat ' + [sy.vstat.aw, sy.vstat.nat, sy.vstat.rig].map(v => +(+v).toFixed(2)).join('/') + ' ≠ 重算 ' + [aw, nat, rig].map(v => +v.toFixed(2)).join('/')); });
+          } finally { FN_KT = f0; JP_MEMO = j0; }
+          return S;
+        };
+        try {
+          for (const s of a.L) { a.cur = s.name; cnt.songs++; const svg = document.body.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'svg'));
+            try { renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(s.song))), target: svg, pageW: 870, paperW: 900, maxSystems: 1 }); } finally { svg.remove(); } }
+        } finally { window.layoutSystems = o; }
+        return { bad, cnt };
+      }, { L: L.map(s => ({ name: nm(s), song: s.song })), cur: '' });
+      T(!r.err && !r.bad.length && r.cnt.sys > 0, 'B0 vstat 自检：离屏 sys.vstat 的 aw / nat / rig 与按小节重算相等（两端对齐之前记、与断行 DP 同式；SEED29＋EX21＋STR11，870）',
+        r.err || (r.bad.slice(0, 6).join('；') || r.cnt.songs + ' 首 ' + r.cnt.sys + ' 行同'));
+    }
+
+    /* ===== B1 / B2 / B6：layoutStats（geom_census 共用量尺，读 vstat） ===== */
+    if (ctx.want('B1') || ctx.want('B2') || ctx.want('B6')) {
+      const LS = await GC.layoutStats(pg, SEED, { pageW: [844, 870, 896] });
+      const LX = (ctx.want('B1')) ? await GC.layoutStats(pg, EX, { pageW: 870 }) : [];
+      const noV = LS.concat(LX).filter(r => Object.values(r.o).some(x => !x.vstat)).map(r => nm(r));
+      if (ctx.want('B1')) {
+        const orph = LS.concat(LX).filter(r => r.o[870].a9.orphan).map(r => nm(r) + '（' + rowsStr(r.o[870].sysMea) + '；' + r.o[870].a9.why + '）');
+        T(!orph.length && !noV.length, 'B1 末行孤小节 0（SEED29＋EX21 共 ' + (LS.length + LX.length) + ' 份，870；A9：末系统 1 小节或自然宽和 < 本行可用宽÷3，单系统谱、行首强制断点 / 钉行除外）',
+          (orph.length ? orph.length + ' 首：' + orph.join('；') : '0') + (noV.length ? '；没有 vstat：' + noV.join('、') : ''));
+      }
+      if (ctx.want('B2')) {
+        const bad = [], tot = { one: 0, ex: 0, fix: 0, bad: 0 };
+        LS.forEach(r => { const a = r.o[870].a8; tot.one += a.one.length; tot.ex += a.one.filter(x => x.exempt).length; tot.fix += a.one.filter(x => !x.exempt && x.fix).length; tot.bad += a.bad;
+          if (a.bad > a.cap) bad.push(nm(r) + ' 非豁免 ' + a.bad + ' > ' + a.cap + '（' + a.one.filter(x => !x.exempt && !x.fix).map(x => '第 ' + (x.mi + 1) + ' 小节 刚杆比 ' + (x.rig / x.aw).toFixed(3)).join('、') + '）'); });
+        ctx.note('B2 整库合计（SEED29，870）：单小节系统 ' + tot.one + ' 个，豁免（刚杆和 >0.5 行宽）' + tot.ex + '、钉行 ' + tot.fix + '、非豁免 ' + tot.bad);
+        T(!bad.length && !noV.length, 'B2 单小节系统逐首 ≤max(1, ⌊0.1×系统数⌋)（A8；豁免＝刚杆和 >0.5×本行可用宽，钉行不计；SEED29，870）', (bad.join('；') || '逐首都在门内') + (noV.length ? '；没有 vstat：' + noV.join('、') : ''));
+      }
+      if (ctx.want('B6')) {
+        const at = w => LS.filter(r => r.o[w].a10).map(r => nm(r) + '（' + rowsStr(r.o[w].sysMea) + '，' + r.o[w].pages + ' 页）');
+        ctx.note('B6 末页孤小节 844：' + (at(844).join('；') || '0') + '｜896：' + (at(896).join('；') || '0') + '（只报告）');
+        T(!at(870).length, 'B6 末页孤小节 870 为 0（A10：末页只有 1 个系统且它只有 1 小节、行首非此处换页；SEED29）', at(870).join('；') || '0');
+      }
+    }
+
+    /* ===== B3：9 首乐句断行（jp_phrase_breaks） ===== */
+    if (ctx.want('B3')) {
+      const FX = JSON.parse(fs.readFileSync(path.join(ctx.FXN, 'jp_phrase_breaks.json'), 'utf8'));
+      const rep = [], bad = [];
+      for (const x of FX.list) {
+        const r = await off(x.song, 870, 0);
+        if (r.err) { bad.push('EX' + x.ex + ' ' + r.err); continue; }
+        const s = x.song, sec = secStarts(s), pick = s.pickup ? 1 : 0, M = r.sysMea, why = [];
+        M.forEach(([a, b], i) => {
+          let k0 = a; while (k0 > 0 && !sec[k0]) k0--;
+          const k = a - k0 - ((k0 === 0 && pick) ? 1 : 0);
+          if (a > 0 && !sec[a] && ((k % 4) + 4) % 4 !== 0) why.push('第 ' + (i + 1) + ' 行首第 ' + (a + 1) + ' 小节不在 4 小节边界');
+          const n = b - a + 1 - ((a === 0 && pick) ? 1 : 0);
+          if (n % 4 !== 0) why.push('第 ' + (i + 1) + ' 行 ' + n + ' 小节');
+        });
+        const V = r.v, l = M.length - 1;
+        if (M.length >= 2 && V && !(V.fix && V.fix[l]) && (M[l][0] === M[l][1] || V.nat[l] < V.aw[l] / 3)) why.push('末行孤小节');
+        rep.push('EX' + x.ex + ' ' + rowsStr(M) + (why.length ? '✗' : '✓'));
+        if (why.length) bad.push('EX' + x.ex + '《' + x.name + '》' + rowsStr(M) + '：' + why.join('、'));
+      }
+      ctx.note('B3 PH9 断行（870）：' + rep.join(' · ') + '；对齐 ' + (FX.list.length - bad.length) + '/' + FX.list.length);
+      T(!bad.length, 'B3 9 首乐句断行（jp_phrase_breaks，870）：行首全在 4 小节边界（弱起扣 1、段落起点重新计数）、每行小节数是 4 的倍数、末行孤小节 0', bad.join('；') || rep.join(' · '));
+    }
+
+    /* ===== B4：开门谱多小节行自然宽 ≤1.25 行宽 ===== */
+    if (ctx.want('B4')) {
+      const L = SEED.concat(EX, GC.stressSamples().map(x => ({ name: x.name, song: x.song })));
+      let open = 0, known = 0, fnOn = false; const bad = [], wide = [];
+      for (const s of L) {
+        const r = await off(s.song, 870, 1);
+        if (r.err || !r.v) { bad.push(nm(s) + ' ' + (r.err || '没有 vstat')); continue; }
+        fnOn = fnOn || r.gateFn;
+        if (r.gate != null) known++;
+        const over = r.sysMea.map((m, i) => ({ i, m, k: r.v.nat[i] / r.v.aw[i] })).filter(o => o.m[1] > o.m[0] && o.k > 1.25 + 1e-6);
+        over.forEach(o => wide.push(nm(s) + ' 第 ' + (o.i + 1) + ' 行 ' + o.k.toFixed(3) + (r.gate ? '（门开）' : '')));
+        if (r.gate) { open++; over.forEach(o => bad.push(nm(s) + ' 第 ' + (o.i + 1) + ' 行（第 ' + (o.m[0] + 1) + '–' + (o.m[1] + 1) + ' 小节）自然宽 ' + o.k.toFixed(3) + '×行宽')); }
+      }
+      ctx.note('B4 门开 ' + open + ' / 门已知 ' + known + ' / 样本 ' + L.length + (fnOn ? '' : '（页面没有 phrGate / PHR_GATE：V5c 未实现，门一律按关）') + '；全样本多小节行自然宽 >1.25 行宽：' + (wide.join('；') || '0'));
+      T(!bad.length && (!fnOn || known === L.length), 'B4 开门谱（V5c 门开）的多小节行自然宽 ≤1.25 行宽（SEED29＋EX21＋STR11，870；门读 PHR_GATE）',
+        (bad.join('；') || '0 行超') + (fnOn && known !== L.length ? '；门未知 ' + (L.length - known) + ' 首（PHR_GATE 没记本次 song × 引擎版宽）' : ''));
+    }
+
+    /* ===== B5：钉死的断行不被 orphan / jpPhrase 改 ===== */
+    if (ctx.want('B5')) {
+      const L = SEED.concat(EX);
+      const k0 = hasV ? await K9.set(pg, { orphan: 0, jpPhrase: 0 }) : null;
+      const base = [];
+      for (const s of L) { const r = await off(s.song, 870, 1); base.push(r.err ? null : r.sysMea); }
+      const pins = [];
+      L.forEach((s, i) => { const M = base[i]; if (!M || M.length < 2) return;
+        const mk = f => { const c = JSON.parse(JSON.stringify(s.song)); f(c.measures); return c; };
+        pins.push({ s, kind: 'brk', song: mk(ms => M.slice(0, -1).forEach(r => { ms[r[1]].brk = 1; if (ms[r[1] + 1]) delete ms[r[1] + 1].pull; })) });
+        pins.push({ s, kind: 'pgbrk', song: mk(ms => M.slice(1).forEach(r => { ms[r[0]].pgbrk = 1; })) });
+        pins.push({ s, kind: '锁行', song: mk(ms => M.forEach((r, k) => { if (k < M.length - 1) ms[r[1]].brk = 1; for (let q = r[0] + 1; q <= r[1]; q++) ms[q].pull = 1; if (ms[r[0]] && r[0] > 0) delete ms[r[0]].pull; })) });
+      });
+      const r0 = []; for (const p of pins) { const r = await off(p.song, 870, 1); r0.push(r.err ? 'ERR' : J(r.sysMea)); }
+      if (hasV) await K9.set(pg, { orphan: 1, jpPhrase: 1 });
+      const r1 = []; for (const p of pins) { const r = await off(p.song, 870, 1); r1.push(r.err ? 'ERR' : J(r.sysMea)); }
+      if (hasV) await K9.set(pg, k0);
+      const bad = pins.map((p, i) => ({ p, a: r0[i], b: r1[i] })).filter(x => x.a !== x.b || x.a === 'ERR').map(x => nm(x.p.s) + '〔' + x.p.kind + '〕' + x.a + ' → ' + x.b);
+      const self = pins.map((p, i) => ({ p, i })).filter(x => r0[x.i] !== J(base[L.indexOf(x.p.s)])).map(x => nm(x.p.s) + '〔' + x.p.kind + '〕');
+      T(!bad.length && pins.length >= 3, 'B5 钉死的断行不被改：SEED29＋EX21 按 orphan＝jpPhrase＝0 的行写满「此处换行」/「此处换页」/ 锁行（' + pins.length + ' 份），两键置 1 时断行与置 0 时逐首相同' + (hasV ? '' : '（页面没有 V709，两遍同口径）'),
+        (bad.slice(0, 6).join('；') || '0 份不同') + (self.length ? '；ℹ️ 钉法本身改了断行（置 0 时就与未钉不同）' + self.length + ' 份：' + self.slice(0, 4).join('、') : ''));
+    }
+
+    /* ===== B7：改断行的键全部置 0、tier＝0 时 layoutSystems() 的行＝v70.8.1 页 ===== */
+    if (ctx.want('B7')) {
+      let ref = null, refErr = null;
+      try { ref = SS.srcPage(V7081); } catch (e) { refErr = String(e && e.message || e); }
+      if (!ref) T(false, 'B7 取 v70.8.1 页（e828b57，snap_src.js srcPage）', refErr);
+      else {
+        const R = await ctx.open('x=1', { w: 1440, h: 900, url: 'file://' + ref });
+        await EV(R.pg, offPage);
+        const PRE = await EV(pg, () => PRESETS.map((p, i) => ({ name: '预设' + i + '·' + p.name, song: JSON.parse(JSON.stringify(p.make())) })));
+        const lay = fs.readFileSync.bind(fs), F = f => lay(path.join(ctx.TESTS, 'fixtures', 'v705', f + '.musicxml'), 'utf8');
+        const LAY = await EV(pg, xs => xs.map((x, i) => ({ name: 'LAY·' + x[0], song: JSON.parse(JSON.stringify(importMusicXML(x[1]).song)) })), ['F07', 'F06', 'F21', 'F14', 'F17', 'F23'].map(f => [f, F(f)]));
+        if (PRE.err || LAY.err) T(false, 'B7 取样（预设 / LAY6）', PRE.err || LAY.err);
+        else {
+          const L = SEED.concat(PRE, GC.stressSamples().map(x => ({ name: x.name, song: x.song })), LAY);
+          const zero = {}; K9.BRK.forEach(k => { zero[k] = 0; }); zero.tier = 0;
+          const k0 = hasV ? await K9.set(pg, zero) : null;
+          const bad = []; let n = 0;
+          try {
+            for (const s of L) for (const w of [844, 870, 896]) {
+              const a = await off(s.song, w, 1), b = await EV(R.pg, q => __brkOff(q.s, q.pw, 1), { s: s.song, pw: w });
+              n++;
+              if (a.err || b.err || J(a.sysMea) !== J(b.sysMea)) bad.push(nm(s) + '@' + w + ' ' + (a.err || rowsStr(a.sysMea)) + ' ≠ v70.8.1 ' + (b.err || rowsStr(b.sysMea)));
+            }
+          } finally { if (hasV) await K9.set(pg, k0); }
+          T(!bad.length, 'B7 改断行的键（' + K9.BRK.join(' / ') + '）全部置 0、tier＝0 时 layoutSystems() 的行与 v70.8.1 页逐首相同（全样本 ' + L.length + ' 份 × 844 / 870 / 896＝' + n + '）', bad.slice(0, 8).join('；') || n + ' 项同');
+        }
+      }
+    }
+
+    /* ===== B8：相邻两房收钩与起钩的笔画净距 ===== */
+    if (ctx.want('B8')) {
+      const S8 = await EV(pg, () => {
+        const P6 = JSON.parse(JSON.stringify(PRESETS[6].make()));
+        /* parts 记号夹具（tv_parts.js __marksFx 同构：两只老虎（双声部）整谱复制 3 份，第 3 小节第一房＋反复结束、第 4 小节第二房，其余段落记号照抄） */
+        const s = PRESETS[3].make(), one = JSON.parse(JSON.stringify(s.measures)); s.measures = [].concat(one, JSON.parse(JSON.stringify(one)), JSON.parse(JSON.stringify(one)));
+        const M = s.measures;
+        M[0].label = 'A'; M[0].repeatStart = true; M[2].volta = 1; M[2].repeatEnd = true; M[3].volta = 2; M[4].label = 'B'; M[4].segno = true; M[5].sectionBar = true;
+        M[6].keyTo = 'D'; M[7].fine = true; M[8].coda = true; M[11].dc = true; M[1].brk = 1; M[6].pull = 1;
+        return [{ name: '预设 6·' + PRESETS[6].name, song: P6 }, { name: 'parts 记号夹具', song: JSON.parse(JSON.stringify(s)) }];
+      });
+      const FE = SEED.find(x => x.id === 'lib-pd-fur-elise');
+      const L = S8.err ? [] : S8.concat(FE ? [{ name: FE.name, song: FE.song }] : []);
+      const rep = [], bad = [];
+      for (const s of L) {
+        const r = await EV(pg, a => { const svg = __brkSvg(a.s, 870);
+          try { const V = [...svg.querySelectorAll('line')].map(e => ({ x1: +e.getAttribute('x1'), x2: +e.getAttribute('x2'), y1: +e.getAttribute('y1'), y2: +e.getAttribute('y2'), w: +(e.getAttribute('stroke-width') || 0), hk: e.getAttribute('data-vhook') === '1' }))
+              .filter(o => o.x1 === o.x2 && Math.abs(o.y2 - o.y1 - 7) < 1e-6 && o.w === 1);
+            const C = V.filter(o => o.hk), O = V.filter(o => !o.hk);
+            return C.map(c => { const nx = O.filter(o => Math.abs(o.y1 - c.y1) < 0.01 && o.x1 > c.x1 && o.x1 - c.x1 <= 12).sort((a2, b2) => a2.x1 - b2.x1)[0];
+              return nx ? +(nx.x1 - c.x1 - 1).toFixed(2) : null; }).filter(v => v != null);
+          } finally { svg.remove(); } }, { s: s.song });
+        if (r.err) { bad.push(s.name + ' ' + r.err); continue; }
+        rep.push(s.name.slice(0, 10) + ' ' + (r.length ? r.join(' / ') + 'px' : '无相邻两房'));
+        if (!r.length) bad.push(s.name + ' 没找到「收钩＋下一房起钩」');
+        r.filter(v => v < 3.75 - 0.01).forEach(v => bad.push(s.name + ' 笔画净距 ' + v + 'px'));
+      }
+      T(!bad.length && L.length === 3, 'B8 相邻两房收钩与下一房起钩的笔画净距（中心距 − 线宽 1）≥3.75px（0.5 sp；预设 6、parts 记号夹具、致爱丽丝，870）', bad.join('；') || rep.join(' · '));
+    }
+
+    /* ===== B9：同谱表各段段号右对齐、点选热区随之移 ===== */
+    if (ctx.want('B9')) {
+      const L = ['lib-ex-liangzhilaohu-jt', 'lib-os-lc5654485', 'lib-os-lc6650166'].map(id => SEED.find(x => x.id === id)).filter(Boolean);
+      const rep = [], bad = [];
+      for (const s of L) {
+        const r = await EV(pg, a => { const svg = __brkSvg(a.s, 870);
+          try { const tx = [...svg.querySelectorAll('text[data-lyrsel]')].filter(e => /^\d+\.$/.test(e.textContent) && e.getAttribute('text-anchor') === 'end')
+              .map(e => ({ t: e.textContent, li: e.getAttribute('data-lyrsel'), x: +e.getAttribute('x'), y: +e.getAttribute('y') }));
+            const rc = [...svg.querySelectorAll('rect[data-lyrsel]')].map(e => ({ li: e.getAttribute('data-lyrsel'), x: +e.getAttribute('x'), y: +e.getAttribute('y'), w: +e.getAttribute('width') }));
+            return tx.map(t => { const q = rc.find(o => o.li === t.li && Math.abs(o.y - (t.y - 13)) < 0.5); return Object.assign(t, { rx: q ? q.x : null, rw: q ? q.w : null }); });
+          } finally { svg.remove(); } }, { s: s.song });
+        if (r.err) { bad.push(nm(s) + ' ' + r.err); continue; }
+        const G = []; r.forEach(o => { const g = G.find(q => Math.abs(q.y0 - o.y) <= 63 && Math.abs(q.x0 - o.x) < 30); if (g) g.v.push(o); else G.push({ y0: o.y, x0: o.x, v: [o] }); });
+        const multi = G.filter(g => g.v.length > 1);
+        if (!multi.length) bad.push(nm(s) + ' 没有多段段号组');
+        multi.forEach(g => { const xs = g.v.map(o => o.x), sp = Math.max(...xs) - Math.min(...xs);
+          const rx = g.v.map(o => o.rx), miss = rx.some(v => v == null), rsp = miss ? NaN : Math.max(...rx) - Math.min(...rx);
+          const far = g.v.filter(o => o.rx != null && !((o.x - (o.rx + o.rw / 2)) >= 2 && (o.x - (o.rx + o.rw / 2)) <= 12));
+          rep.push(nm(s) + ' ' + g.v.map(o => o.t).join('') + ' 右缘差 ' + sp.toFixed(1) + ' 框差 ' + (miss ? '缺框' : rsp.toFixed(1)));
+          if (sp > 0.5) bad.push(nm(s) + ' 段号 ' + g.v.map(o => o.t + '@' + o.x).join(' ') + ' 右缘差 ' + sp.toFixed(1) + 'px');
+          if (miss || rsp > 0.5 || far.length) bad.push(nm(s) + ' 点选框 ' + (miss ? '缺' : g.v.map(o => o.t + '@' + o.rx).join(' ') + (far.length ? '（框中心不在段号左侧 2–12px）' : '')));
+        });
+      }
+      T(!bad.length && L.length === 3, 'B9 同谱表各段段号右缘差 ≤0.5px、点选框随之移（两只老虎（双声部）、铁匠、夏威夷骊歌，870）', bad.join('；') || rep.join(' · '));
+    }
+  }
 };
