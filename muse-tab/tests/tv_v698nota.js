@@ -26,6 +26,7 @@ const withQ = (u, q) => u + (u.includes('?') ? '&' : '?') + q;
 const ONLY = (process.env.ONLY || '').split(',').map(s => s.trim()).filter(Boolean);
 const want = k => !ONLY.length || ONLY.includes(k);
 const V7 = require('./v709_snap.js');   /* v70.7 基线前移②：Z1 谱面快照（v70.8 第 0 步起读 fixtures/v708_off_snap.json、v70.9 第 0 步起读 v709_off_snap.json 的 v698nota 段，--write-snap709；v708 冻结） */
+const K9 = require('./v709/keys.js');   /* v70.9 键表工具：R4 用页内 v709Set 把 V709 整行置 0（规格 docs/spec-2026-12-v709.md §7.4 表 1） */
 const REF_COMMIT = 'cd08ca0';   /* v69.8 第 0 步（v69.7 行为） */
 let pass = 0, total = 0; const fails = [];
 const T = (ok, name, d) => { total++; if (ok) pass++; else fails.push(name.split(' ')[0]); console.log((ok ? '✅' : '❌') + ' ' + name + (d ? '：' + String(d).slice(0, 600) : '')); };
@@ -393,12 +394,18 @@ const E8STRIP = (h, cur) => { let s = String(h);
           /* v70.8 有意迁移（规格 §3.1 回滚常量对拍）：对照四部（含简谱行）的页头速度改 SMuFL 拼字（JP15）等 v70.8 刻版更正——被测页 V708 各项全置 0 再比 cd08ca0，
              那些更正本身由 v708 快照与 tv_v708* 断言管 */
           await EV(N.pg, () => { if (typeof V708 === 'object') { window.__v708bak = Object.assign({}, V708); for (const k in V708) V708[k] = 0; } });
+          /* v70.9 有意迁移（规格 docs/spec-2026-12-v709.md §7.4 表 1，第 0 步）：V709 也整行置 0（全 0＝v70.8.1 谱面），用 keys.js 的页内 v709Set('*', 0)——
+             与各断言切键同一口径（清 AV_HINT / PGS_HINT、partDrop），比完把原值表传回恢复；没有 V709 的旧页（MUSETAB_URL 指旧提交）返回 undefined、照旧只置 V708。
+             不改调 keys.offPage：它要求被测页是文件且恰有一行 const V709，旧页会抛错；还要多开一页。页内置 0 只对运行时读 V709 的读点有效（v709Set 切键同此前提），
+             读点若在载入时就取值，这里会红、不会漏 */
+          const z709 = await K9.set(N.pg, '*', 0);
           const a = await mk(N.pg), r = await mk(R.pg);
+          if (z709) await K9.set(N.pg, z709);
           await EV(N.pg, () => { if (window.__v708bak) { Object.assign(V708, window.__v708bak); delete window.__v708bak; } });
           /* v69.8 集成迁移：新建的纯五线谱（四部合唱 / 旋律＋钢琴 / 二部重奏）页头速度按 E8 挪到首行谱表上方（B 组）——两边剥掉 E8 再比；对照四部（含简谱行）不剥 */
           const eqR = (x, i) => x.j === r[i].j && (x.off === r[i].off || (FEAT698(JSON.parse(x.j)).pure && E8STRIP(x.off, true) === E8STRIP(r[i].off, false)));
           T(a.length === r.length && a.every(eqR), 'R4 新建谱关掉声部名 / 去掉八度谱号后与 ' + REF_COMMIT + ' 逐字节相同（四部合唱 / 旋律＋钢琴 / 对照四部 / 二部重奏；纯五线谱剥掉 E8 后比）',
-            J(a.map((x, i) => [x.off === r[i].off, x.j === r[i].j, eqR(x, i)])));
+            (z709 ? 'V709 页内置 0 共 ' + Object.keys(z709).length + ' 键；' : '页内没有 V709（旧页）；') + J(a.map((x, i) => [x.off === r[i].off, x.j === r[i].j, eqR(x, i)])));
         }
         allErrs.push(...N.errs); await N.close(); await R.close();
       }

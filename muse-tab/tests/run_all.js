@@ -251,8 +251,9 @@ const report = r => {
   // 不强制要求 PASS/NO ERRORS 标记——部分老套件仅逐行打 ✅（如 tv_brace）。
   const bad = code !== 0 || /❌/.test(out) || !out.trim();
   console.log((bad ? '❌ FAIL' : '✅ pass') + '  ' + s + (code ? '  exit=' + code : ''));
-  /* v70.8 第 0 步（规格 §5.3-3a）：通过的套件也回显「ℹ️ … 快照放行 / 现场重生」行（snap_src.js / v708_snap.js 打的），CI 日志里能看到哪些段按同页放行、哪些现场重生了基线 */
-  out.split('\n').filter(l => /^ℹ️ .*(快照放行|现场重生)/.test(l)).slice(0, 12).forEach(l => console.log('    ' + l.slice(0, 600)));
+  /* v70.8 第 0 步（规格 §5.3-3a）：通过的套件也回显「ℹ️ … 快照放行 / 现场重生」行（snap_src.js / v708_snap.js 打的），CI 日志里能看到哪些段按同页放行、哪些现场重生了基线；
+     v70.9 第 0 步验收第 1 轮 F4：同样回显 tv_v697col 的「ℹ️ J_CAP 实测」行（J6 / J7 / T4 的上限取本机实测、无余量，推送后要从 CI 日志读 CI 浏览器下的实测值） */
+  out.split('\n').filter(l => /^ℹ️ .*(快照放行|现场重生)|^ℹ️ J_CAP 实测/.test(l)).slice(0, 12).forEach(l => console.log('    ' + l.slice(0, 600)));
   if (bad) {
     fail++; failed.push(s);
     out.split('\n').filter(l => /❌|Error|error:|throw/.test(l)).slice(0, 6).forEach(l => console.log('    ' + l));

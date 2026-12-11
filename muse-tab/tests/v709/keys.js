@@ -12,6 +12,9 @@
    gateT(ctx)     断言包装（段文件用）：返回 (ok, 名称, 细节) => …——名称以编号开头；翻了门照常判；没翻门打一行 ℹ️（达标与否＋实测值），断言记绿。
    v709Set(k, v)  页内函数（install(pg) 注入为 window.v709Set；set(pg, k, v) 一步到位）：页面没有 V709（旧页、现场重生子进程用的 e828b57 页）直接返回 undefined；
                   否则赋值（返回旧值）、AV_HINT=null、PGS_HINT 若在也置 null、partDrop()（分谱缓存签名不含键，审核① compat-m9）、编辑器有谱时 render()。
+                  批量（清提示、partDrop、重画都只做一次）：k＝'*' 把页内现有各键都设成 v，k＝{键: 值} 逐键设；都返回原值表，原样传回 v709Set(原值表) 即恢复。
+                  值为 undefined＝删掉该键（恢复临时加上的、还没合入的键后 Object.keys(V709) 与原来逐字同，I0 不受影响）。
+                  tv_v698nota R4、tv_pgbrk MX1b 用 set(pg, '*', 0) 在被测页里把 V709 整行置 0（§7.4 表 1；为什么不用 offPage 见两处注释）。
                   FLOW 输出模式的页面快照不在这里清：跨键比较输出 / 分谱的断言（K4、K9）每次切键后新开页，或先退出输出模式再进（触发 dropPages）。
    offPage(file, {v708, v709, v709io})  被测页的全 0 副本：选中的每一行按 ^const 名 = \{[^}]*\};$ 必须恰 1 处，整行替换成各键 0，写进 os.tmpdir() 返回文件路径
                   （缺省 {v709:true}）；不合规就抛错（调用方判红）。tests/v708/int.js 的 allOffPage 改调它（V708、V709 两行同置 0，§7.4）。 */
@@ -70,8 +73,13 @@ const gateT = ctx => (ok, nm, d) => {
 /* 页内函数：按源码注入页面，不引用外层变量 */
 function v709Set(k, v) {
   if (typeof V709 !== 'object' || !V709) return undefined;   /* 旧页 / 现场重生子进程的 e828b57 页：没有 V709，直接返回 */
-  const prev = V709[k];
-  V709[k] = v;
+  const put = (x, y) => { if (y === undefined) delete V709[x]; else V709[x] = y; };   /* undefined＝删键（恢复时去掉临时加的键） */
+  let prev;
+  if (k === '*' || (k !== null && typeof k === 'object')) {    /* 批量：'*'＝页内现有各键都设成 v；{键: 值}＝逐键设；返回原值表 */
+    const o = k === '*' ? Object.fromEntries(Object.keys(V709).map(x => [x, v])) : k;
+    prev = {};
+    for (const x of Object.keys(o)) { prev[x] = V709[x]; put(x, o[x]); }
+  } else { prev = V709[k]; put(k, v); }
   AV_HINT = null;                                            /* 避让补空 / 天际线提示按曲谱对象存，键一变旧提示作废 */
   if (typeof PGS_HINT !== 'undefined') PGS_HINT = null;      /* PG_SQZ 全套删掉后就没有了 */
   if (typeof partDrop === 'function') partDrop();

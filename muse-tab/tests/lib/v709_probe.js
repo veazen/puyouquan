@@ -374,7 +374,8 @@ async function selftest(o) {
 /* ---------- inkNeed 自测（--inkneed；规格 §1.0 自测与容差、审核② geo-m10）：定稿口径探针页上逐对比「引擎 ll − 测试 need」 ----------
    引擎 ll＝探针 __pmLL 的原始返回值（取整前；包住 avPads 与 __pmLL，只取最后一遍——即画出最终谱面那一遍——同系统的行对），
    测试 need＝geom_census.inkNeed（普查墨迹框，规格口径：两框各外扩 0.25 sp）。另按探针的横向口径（只单边 1.875px）再算一次，分开「横向口径」与「框口径」两种差。
-   样本：LIB10＋压力 11＋预设 16（opt.samples 可改）。打印 |差| ≤0.5px 的占比、最大差、分位数与差最大的若干对 */
+   样本：LIB10＋压力 11＋预设 16（opt.samples 可改）。打印 |差| ≤0.5px 的占比、最大差、分位数与差最大的若干对；
+   另打「容差核对」（规格 §1.0 的定值）：实距 < need − 0.75px 的行对、引擎 ll 取整到 0.5px 后比 need 多出的最大值（上限门的余量是 0.25 sp＝1.875px） */
 async function inkSelftest(o) {
   o = o || {};
   const GC = require('../geom_census');
@@ -418,6 +419,10 @@ async function inkSelftest(o) {
     const A = rep(hx);
     console.log((hx === 0.25 ? '【规格口径：两框各外扩 0.25 sp】' : '【探针横向口径：单边 1.875px（两框各外扩 0.125 sp）】') + '行对 ' + A.n + '（引擎有 ll 的 ' + A.m + '，缺 ' + A.miss + '）；|差| ≤0.5px ' + A.ok + '/' + A.m + '＝' + (100 * A.share).toFixed(1) + '%；最大差 ' + f1(A.mx) + '；分位（最小 / 5% / 中位 / 95% / 最大）' + A.q + '；引擎取整到 0.5px 后 ' + A.qu + '，|差| ≤0.5 ' + A.okU + '/' + A.m);
     ['LIB10', 'STR11', 'PRE16'].forEach(g => { const G = rep(hx, g); console.log('   ' + g + '：' + G.ok + '/' + G.m + '＝' + (100 * G.share).toFixed(1) + '%，最大差 ' + f1(G.mx) + '，分位 ' + G.q); });
+    /* 容差核对（规格 §1.0「0b 实测与定值」，第 0 步验收第 1 轮 F3）：下限＝实距 ≥ need − 0.75px（V1 / V2 / V13 增判）；上限门照用 need＋0.25 sp，看引擎 ll 取整后比 need 多出多少 */
+    { const lo = A.L.filter(r => r.cur < r.need - 0.75), up = A.L.map(r => Math.ceil(2 * r.eng) / 2 - r.need), cm = A.L.map(r => r.cur - r.need);
+      console.log('   容差核对：实距 < need − 0.75px 的 ' + lo.length + ' 对' + (lo.length ? '（' + lo.map(r => r.name.slice(0, 8) + ' 系统' + r.si + ' ' + r.vu + '→' + r.vl + ' 实距 ' + r.cur.toFixed(2) + ' need ' + r.need.toFixed(2)).join('；') + '）' : '')
+        + '，实距 − need 最小 ' + f1(Math.min(...cm)) + '；引擎 ll 取整到 0.5px 后 − need 最大 ' + f1(Math.max(...up)) + '，超过 0.25 sp（1.875px）的 ' + up.filter(d => d > 1.875).length + ' 对'); }
     if (hx === 0.25) A.L.slice().sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).slice(0, o.top || 12).forEach(r => console.log('     ' + f1(r.d) + 'px  ' + r.name.slice(0, 12) + ' 系统' + r.si + '（第 ' + (r.m0 + 1) + ' 小节起）' + r.vu + '→' + r.vl + '  引擎 ' + r.eng.toFixed(2) + ' 测试 ' + r.need.toFixed(2) + ' 实距 ' + r.cur.toFixed(2)
       + (r.by ? '  定出 need：' + r.by.a.cls + (r.by.a.txt ? '「' + r.by.a.txt + '」' : '') + (r.by.a.mi != null ? '@' + (r.by.a.mi + 1) : '') + ' × ' + r.by.b.cls + (r.by.b.txt ? '「' + r.by.b.txt + '」' : '') + (r.by.b.mi != null ? '@' + (r.by.b.mi + 1) : '') : '')));
   }

@@ -34,6 +34,7 @@ const URL0 = process.env.MUSETAB_URL ? toUrl(process.env.MUSETAB_URL) : 'file://
    CI 里拿不到基线＝判红（同 tv_shellflow S0 的口径——此前只打 ⚠️，CI 浅克隆 + 新 runner 没有缓存时零差异对拍静默跳过、部署闸拦不住缺省输出回归）。
    本地显式跳过：PGBRK_REF=none */
 const V7 = require('./v709_snap.js');   /* v70.7 基线前移②：谱面类快照（v70.8 第 0 步起读 fixtures/v708_off_snap.json、v70.9 第 0 步起读 v709_off_snap.json 的 pgbrk 段，--write-snap709；v708 冻结） */
+const K9 = require('./v709/keys.js');   /* v70.9 键表工具：MX1b 用页内 v709Set 把 V709 整行置 0（规格 docs/spec-2026-12-v709.md §7.4 表 1） */
 const REFJ = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'pgbrk_ref.json'), 'utf8')); } catch (_) { return {}; } })();
 const REF_COMMIT = process.env.PGBRK_REF_COMMIT || REFJ.commit || '71c9cce8d9d95f44344e1d058cdd72ef3a5871b4';
 const IN_CI = !!process.env.CI && process.env.PGBRK_REF !== 'none';
@@ -229,6 +230,11 @@ const pdfPages = buf => buf ? (buf.toString('latin1').match(/\/Type\s*\/Page[^s]
           /* v70.8 有意迁移（规格 §3.1：V708 回滚常量逐项置 0 对拍）：MX1b 只证 v68.8 ENG-6 这一处——被测页把 V708 各项刻版 / 显示更正（页头 ♩ 拼字等）全置 0 再比 v68.4，
              v70.8 那些更正本身由 v708 快照与 tv_v708* 断言管；没有 V708 的旧页照旧 */
           await EV(A.pg, () => { if (typeof V708 === 'object') { window.__v708bak = Object.assign({}, V708); for (const k in V708) V708[k] = 0; } });
+          /* v70.9 有意迁移（规格 docs/spec-2026-12-v709.md §7.4 表 1，第 0 步）：V709 也整行置 0（全 0＝v70.8.1 谱面），用 keys.js 的页内 v709Set('*', 0)——
+             与各断言切键同一口径（清 AV_HINT / PGS_HINT、partDrop），比完把原值表传回恢复；没有 V709 的页返回 undefined、照旧只置 V708。
+             不改调 keys.offPage：本段也在 CI 现场重生子进程里跑（ONLY=Z，被测页＝快照来源 e828b57，没有 V709 行），offPage 在那里会抛错；
+             页内置 0 只对运行时读 V709 的读点有效（v709Set 切键同此前提），读点若在载入时就取值，这里会红、不会漏 */
+          const z709 = await K9.set(A.pg, '*', 0);
           for (const c of CB) {
             const x = await EV(A.pg, recOf, c);
             const y = await EV(R.pg, recOf, c);
@@ -243,10 +249,11 @@ const pdfPages = buf => buf ? (buf.toString('latin1').match(/\/Type\s*\/Page[^s]
             bS += x.nsN;
             if (ks.length) bd.push(nmB(c) + ':' + ks.join(',')); else bOK++;
           }
+          if (z709) await K9.set(A.pg, z709);
           await EV(A.pg, () => { if (window.__v708bak) { Object.assign(V708, window.__v708bak); delete window.__v708bak; } });
           T(!bd.length && bS > 0, `MX1b [${shell}] v68.8 有意改动（ENG-6）只此一处：${CB.length} 份带「此处换行」的谱（L60 两处 / brk+pull 覆盖 / 钢琴大谱表 / TAB 独奏 / 谱行 SJG / 预设#11）的 #score、几何、成品快照、打印切片、song JSON 与基线 v68.4 逐字节相同；` +
             'MusicXML 剥掉 <print new-system="yes"/> 后与基线逐字节相同，这一句恰为「有效换行数 × part 数」个（pull 覆盖的那份 0 个、与基线整份逐字节相同）',
-            bd.slice(0, 6).join(' | ') || bOK + ' 份全符 · new-system 共 ' + bS);
+            bd.slice(0, 6).join(' | ') || bOK + ' 份全符 · new-system 共 ' + bS + (z709 ? ' · V709 页内置 0 共 ' + Object.keys(z709).length + ' 键' : ' · 页内没有 V709'));
           allErrs.push(...R.errs.map(e => 'REF:' + e)); await R.close();
         } else NOREF('PB1 [' + shell + '] 跨版本对拍');
         /* 本版内：中性字段 ≡ 不带字段（JSON 当然不同，其余逐字节） */

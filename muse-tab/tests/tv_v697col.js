@@ -511,6 +511,9 @@ const refUrl = () => {
         /* v70.9 第 0 步 0b（规格 §3.12、D-31）：新组 J6 / J7 / T4 只降不升（J_CAP，值取第 0 步实测；a 期间不许升，b 清零后改成门）；度量 M14–M20 只报告 */
         ['J6', 'J7', 'T4'].forEach(k => { const g = G[k];
           T(g.n <= J_CAP[k], k + ' [J，只降不升 ≤' + J_CAP[k] + '] ' + g.what, g.n + ' 处' + (g.n ? '｜' + Object.entries(g.cats).sort((p, q) => q[1] - p[1]).slice(0, 8).map(([c, v]) => c + ' ' + v).join(' · ') + '｜例：' + g.ex.slice(0, 2).join(' ／ ') : '')); });
+        /* 第 0 步验收第 1 轮 F4：J_CAP 取的是本机实测、没有余量，CI（Chrome 149）没验过——套件绿时 run_all 也回显这一行（同「快照放行 / 现场重生」），推送后从 CI 日志读 CI 实测值；
+           只差在浏览器时按 CI 实测签字调整 J_CAP（PROJECT.md v70.9 清单记原因），不在本机值上悄悄放宽 */
+        console.log('ℹ️ J_CAP 实测（只降不升）：' + ['J6', 'J7', 'T4'].map(k => k + ' ' + G[k].n + '／上限 ' + J_CAP[k]).join(' · ') + ' · 浏览器 ' + (V7.SS.browser() || '?'));
         ['M14', 'M15', 'M16', 'M17', 'M18', 'M19', 'M20'].forEach(k => { const g = G[k];
           let more = '';
           if (k === 'M15') { const bySub = {}; RJ.per.forEach(p => (p.metrics.chordClr || []).forEach(x => { const sb = String(x.v).split(' ')[0]; bySub[sb] = (bySub[sb] || 0) + 1; })); more = '｜按子类 ' + (Object.entries(bySub).map(([a, v]) => a + ' ' + v).join(' · ') || '—'); }
