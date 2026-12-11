@@ -61,6 +61,22 @@ const LYR3 = o => { o = o || {}; const W = [['A', 'Lovely', 'Wo'], ['la', 'li', 
   return BASE('三段词', o.bass ? ['旋律', '低音'] : ['旋律'], o.bass ? ['staff', 'bass'] : ['staff'], M,
     { lyricLines: 3, layout: { density: o.density || 1, rowGap: { tab: 1, vox: 1, lyric: o.lyric || 1 } } }); };
 
+/* V10 宿主休止夹具（主会话裁定 2026-12-11 ②）：同谱表两个声部（宿主＋层，层行带见证 lay:1）；宿主小节里有音也有休止，休止对着层的高音（A5 / B5 / C6，带上加线），
+   按规则 3 被推到谱表上方，本身就是该处最高的墨迹（上方没有更高的层音；四分 / 八分 / 三十二分休止不带短加线，二分休止坐在短加线上、字形在线上方）——
+   它的墨迹进不进天际线，决定系统框与行距。（整小节都是休止时画成整小节全休止，挂在短加线下、短加线就是它的顶，字形漏记也量不出，所以每小节都留一个音。）
+   RESTX(true)：上面另有一条五线谱（低音 E3 / F3，带下加线），宿主休止对上一行墨迹（V10 的「与上下行墨迹 ≥0.5 sp」；第 0 步页 m0 的三十二分休止（对 C6）与上一行符头只隔 2.27px）；
+   RESTX(false)：宿主是首行，12 小节排成多个系统，宿主休止对系统框顶与上一系统的墨迹。
+   每 4 小节一组：m0 四分休止 ×2＋三十二分 ×8（对 C6）、m1 八分 ×2（对 B5）＋三十二分 ×8（对 C6）、m2 普通小节（层是低音 G3 / A3）、m3 二分休止（对 C6） */
+const RESTX = above => {
+  const R = d => Vn(0, d), H = (d, du) => Vn(d, du, { oct: 1 }), H2 = (d, du) => Vn(d, du, { oct: 2 });
+  const M = []; for (let k = 0; k < (above ? 4 : 12); k++) { const t = k % 4;
+    const host = t === 0 ? [R(4), R(4)].concat(Array(8).fill(32).map(R), [H(1, 4)]) : t === 1 ? [R(8), R(8)].concat(Array(8).fill(32).map(R), [H(2, 2)]) : t === 3 ? [R(2), H(1, 2)] : [H(1, 4), H(2, 4), H(3, 4), H(2, 4)];
+    const lay = t === 0 ? [H(6, 4), H(7, 4), H2(1, 4), H(6, 4)] : t === 1 ? [H(7, 4), H2(1, 4), H(6, 2)] : t === 3 ? [H2(1, 2), H(6, 2)] : [Vn(5, 2, { oct: -1 }), Vn(6, 2, { oct: -1 })];
+    M.push(above ? [[Vn(3, 4, { oct: -1 }), Vn(4, 4, { oct: -1 }), Vn(3, 4, { oct: -1 }), Vn(4, 4, { oct: -1 })], host, lay] : [host, lay]); }
+  const n = above ? 3 : 2, h = above ? 1 : 0, mix = {}; for (let i = 0; i < n; i++) mix['vox:' + i] = Object.assign({ on: true, solo: false, inst: 'piano', vol: 1, pan: null }, i === h + 1 ? { lay: 1 } : {});
+  return BASE(above ? '宿主休止·上方有谱表' : '宿主休止·首行', above ? ['上方', '旋律', '旋律·2'] : ['旋律', '旋律·2'], above ? ['staff', 'staff', 'staff'] : ['staff', 'staff'], M,
+    { lyricLines: 0, voxLayer: above ? [null, null, 1] : [null, 1], mixer: mix }); };
+
 /* ---------- 页内工具（按源码注入；只读引擎的「组 / 层 / 歌词行数」这几个公式输入，量都从 DOM 与离屏返回值取） ---------- */
 function HELPER() {
   if (window.__v9) return true;
@@ -448,22 +464,32 @@ module.exports = {
         'C17 ' + G1.C17.n + '；J6 ' + GJ.J6.n + ' · J7 ' + GJ.J7.n + ' · T4 ' + GJ.T4.n + (bad.length ? '｜' + bad.slice(0, 8).join('；') : ''));
     }
 
-    /* ================= V10＝A17 宿主休止（登记 C1）：FX.rests 第 4 小节（m3，p＝12）的宿主全休止在系统框内；与上下行墨迹 ≥0.5 sp ================= */
+    /* ================= V10＝A17 宿主休止（登记 C1）：宿主休止在系统框内；与上下行墨迹 ≥0.5 sp =================
+       三份：FX.rests 第 4 小节（m3，p＝12，规格 A17 原样本：同小节层的高音比休止高，休止墨迹漏记也量不出）；
+       RESTX(true) / RESTX(false)（裁定 2026-12-11 ②）：宿主休止被层的高音推到谱表上方、本身就是该处最高的墨迹——上方另有谱表 / 宿主是首行，
+       休止墨迹不进天际线时系统框或行距照不到它（第 0 步页 V709_GATE=all 红、变异 M5「休止字形不进墨迹」红） */
     if (want('V10')) {
       const RS = require(path.join(ctx.TESTS, 'fixtures', 'v706', 'eng_fx.js')).FX.rests;
-      const m = await EV(pg, s0 => __v9.R(s0, { geom: true, keep: true }), RS);
-      const it = await EV(pg, () => __v9.compact(__v9.census().items)); await EV(pg, () => __v9.drop());
-      const rest = (Array.isArray(it) ? it : []).filter(x => x[0] === 'rest' && x[1] === 0 && x[2] === 3), bad = [];
-      if (!rest.length) bad.push('没找到 m3 宿主休止');
-      rest.forEach(x => { const si = m.sysMea.findIndex(q => 3 >= q[0] && 3 <= q[1]), g = m.sysGeo[si], b = x.slice(7, 11);
-        if (!g) { bad.push('系统号取不到'); return; }
-        if (b[1] < g.y0 - TOL * SP || b[3] > g.y1 + TOL * SP) bad.push('休止框 [' + f2(b[1]) + ', ' + f2(b[3]) + '] 越出系统框 [' + f2(g.y0) + ', ' + f2(g.y1) + ']（上 ' + f2(g.y0 - b[1]) + 'px）');
-        /* 与上下行墨迹：本系统别的物理谱表行（不是宿主 0 / 层 1）、同页相邻系统的各行；横向重叠（两框各外扩 0.25 sp）时纵向净空 ≥0.5 sp */
-        const sOf = y => m.sysMea.findIndex(q => y[2] >= q[0] && y[2] <= q[1]);
-        it.filter(y => { if (y[4]) return false; const s2 = sOf(y); if (s2 < 0 || m.sysPg[s2] !== m.sysPg[si]) return false; return s2 === si ? (y[1] !== 0 && y[1] !== 1) : Math.abs(s2 - si) === 1; }).forEach(y => { const c = y.slice(7, 11); if (c[0] - P.hx * SP > b[2] + P.hx * SP || b[0] - P.hx * SP > c[2] + P.hx * SP) return;
-          const gap = c[1] >= b[3] ? c[1] - b[3] : b[1] >= c[3] ? b[1] - c[3] : -1; if (gap < P.clr * SP - TOL * SP) bad.push('与 ' + y[0] + '@v' + y[1] + 'm' + (y[2] + 1) + ' 净空 ' + f2(gap) + 'px'); }); });
-      ctx.note('V10 实测：' + rest.map(x => { const si = m.sysMea.findIndex(q => 3 >= q[0] && 3 <= q[1]); return '休止框 y [' + f2(x[8]) + ', ' + f2(x[10]) + ']、系统' + si + ' 框 [' + f2((m.sysGeo[si] || {}).y0) + ', ' + f2((m.sysGeo[si] || {}).y1) + ']'; }).join('；'));
-      G(!bad.length, 'V10 宿主休止（登记 C1）：FX.rests 第 4 小节（m3，p＝12）宿主全休止在系统框内、与上下行墨迹 ≥0.5 sp', bad.slice(0, 6).join('；') || '框内');
+      const CASES = [{ nm: 'FX.rests m3', song: RS, h: 0, l: 1, mis: [3] }, { nm: RESTX(true).title, song: RESTX(true), h: 1, l: 2, mis: [0, 1, 3] },
+        { nm: RESTX(false).title, song: RESTX(false), h: 0, l: 1, mis: [0, 1, 3, 4, 5, 7, 8, 9, 11] }];
+      const bad = [], seen = [];
+      for (const C of CASES) {
+        const m = await EV(pg, s0 => __v9.R(s0, { geom: true, keep: true }), C.song);
+        const it = await EV(pg, () => __v9.compact(__v9.census().items)); await EV(pg, () => __v9.drop());
+        const L = Array.isArray(it) ? it : [], rest = L.filter(x => x[0] === 'rest' && x[1] === C.h && C.mis.includes(x[2])), sOf = y => m.sysMea.findIndex(q => y[2] >= q[0] && y[2] <= q[1]);
+        if (!rest.length) { bad.push(C.nm + '：没找到宿主休止'); continue; }
+        let top = Infinity, nf = 0, ng = 0;
+        rest.forEach(x => { const si = sOf(x), g = m.sysGeo[si], b = x.slice(7, 11), at = C.nm + ' m' + x[2] + '#' + x[3];
+          if (!g) { bad.push(at + '：系统号取不到'); return; }
+          top = Math.min(top, b[1] - g.y0);
+          if (b[1] < g.y0 - TOL * SP || b[3] > g.y1 + TOL * SP) { nf++; bad.push(at + ' 休止框 [' + f2(b[1]) + ', ' + f2(b[3]) + '] 越出系统' + si + ' 框 [' + f2(g.y0) + ', ' + f2(g.y1) + ']（上 ' + f2(g.y0 - b[1]) + 'px）'); }
+          /* 与上下行墨迹：本系统别的物理谱表行（不是宿主 / 层）、同页相邻系统的各行；横向重叠（两框各外扩 0.25 sp）时纵向净空 ≥0.5 sp */
+          L.filter(y => { if (y[4]) return false; const s2 = sOf(y); if (s2 < 0 || m.sysPg[s2] !== m.sysPg[si]) return false; return s2 === si ? (y[1] !== C.h && y[1] !== C.l) : Math.abs(s2 - si) === 1; }).forEach(y => { const c = y.slice(7, 11); if (c[0] - P.hx * SP > b[2] + P.hx * SP || b[0] - P.hx * SP > c[2] + P.hx * SP) return;
+            const gap = c[1] >= b[3] ? c[1] - b[3] : b[1] >= c[3] ? b[1] - c[3] : -1; if (gap < P.clr * SP - TOL * SP) { ng++; bad.push(at + ' 与 ' + y[0] + '@v' + y[1] + 'm' + y[2] + ' 净空 ' + f2(gap) + 'px'); } }); });
+        seen.push(C.nm + '：休止 ' + rest.length + ' 个、系统 ' + m.systems + '，休止顶到系统框顶最近 ' + f2(top) + 'px；越框 ' + nf + '、净空不足 ' + ng);
+      }
+      ctx.note('V10 实测：' + seen.join('；'));
+      G(!bad.length, 'V10 宿主休止（登记 C1）：FX.rests m3 与宿主休止夹具 RESTX（上方有谱表 / 首行）的宿主休止在系统框内、与上下行墨迹 ≥0.5 sp', bad.slice(0, 8).join('；') || '框内');
     }
 
     /* ================= V11 歌词段距：density {0.76, 1, 1.28} × 歌词行距 {0.6, 1, 1.6}：各段基线差＝lyrStep；末段墨迹在系统框内；普查 C16 / C06 0 处 ================= */
