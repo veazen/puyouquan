@@ -56,6 +56,14 @@ const SHOTS = process.env.SHOTS || '';
 const REF = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'shellflow_ref.json'), 'utf8')); } catch (_) { return {}; } })();
 const REF_COMMIT = process.env.MUSETAB_REF_COMMIT || REF.commit || '2675b9c';
 const IN_CI = !!process.env.CI && process.env.MUSETAB_REF !== 'none';   /* CI 里拿不到基线＝判红（此前只打 ⚠️，默认外壳泄漏在部署闸门里漏过）；MUSETAB_REF=none 是本地显式跳过 */
+/* v70.9 §6.5（规格 docs/spec-2026-12-v709.md）：S0 / S0b 在「只把 V709 行置 0」的副本（tests/v709/keys.js offPage）上对拍基线——副本只撤谱面改动（V709 各键的读点），
+   外壳 DOM、文案、共享函数的改动照样被 S0 抓到；V708、V709IO 照常为 1；不加例外 ⑪。V709＝1 时两外壳一致另由 tv_trktree T23a、tv_v709int Z′ / Z′b 管。
+   页面没有 V709 行（旧页）＝没有可撤的，用原页；有 V709 行而不合 offPage 的格式（应恰 1 处、独占一行）时 S0 判红 */
+const K709 = require('./v709/keys.js');
+const S0SRC = (() => { let src = ''; try { src = fs.readFileSync(K709.fileOf(URL0), 'utf8'); } catch (_) {}
+  if (!/^const V709 = /m.test(src)) return { url: URL0, why: '页面没有 V709 行，用原页' };
+  const q = (String(URL0).match(/[?#].*$/) || [''])[0];
+  try { return { url: 'file://' + K709.offPage(URL0, { v709: true }) + q, why: 'V709 全 0 副本' }; } catch (e) { return { url: null, why: e.message }; } })();
 const NEWKEYS = ['musetab-flow', 'musetab-rdock'];
 const J = x => JSON.stringify(x);
 
@@ -311,17 +319,19 @@ const M = {
       if (A.r.song !== B.r.song) diffs.push('song JSON 不同');
       return { tag, diffs, n: Object.keys(B.r.all).length };
     };
+    if (!S0SRC.url) { T('S0', false, 'S0 / S0b 被测页的 V709 全 0 副本生成失败（§6.5）', S0SRC.why); return; }
+    const S0C = withQ(S0SRC.url, 'shell=classic');
     const res = [];
-    for (let i = 0; i < CASES.length; i += 2) { const part = await Promise.all(CASES.slice(i, i + 2).map(c => cmp(c, CLASSICU, '?shell=classic ' + c.join(' ')))); res.push(...part); }
-    res.push(await cmp(['multidoc', 1440, 900, 'light'], URL0, '本机键 0（不带参数）multidoc 1440 light', KEY0));
+    for (let i = 0; i < CASES.length; i += 2) { const part = await Promise.all(CASES.slice(i, i + 2).map(c => cmp(c, S0C, '?shell=classic ' + c.join(' ')))); res.push(...part); }
+    res.push(await cmp(['multidoc', 1440, 900, 'light'], S0SRC.url, '本机键 0（不带参数）multidoc 1440 light', KEY0));
     T('S0', inv.length === 0, 'S0b 旧外壳（?shell=classic，及不带参数但本机键 musetab-flow=\'0\'）：FLOW 未挂载、无任何 flow 节点 / 类 / 属性（[id^=flw-] .flw-x [data-flw-slot] [data-pri] [data-fa] .flw-off）、body 无 flow 类与 --flw 令牌、#doc-tabs 在 body · #beat-box 在 #beat-host · #eb-zoom 在 #editbar、musetab-flow 为 \'0\'、不写 musetab-rdock、无报错',
-      inv.length ? inv.join('；') : (CASES.length + 1) + ' 组');
+      (inv.length ? inv.join('；') : (CASES.length + 1) + ' 组') + ' · 被测＝' + S0SRC.why);
     if (!refURL && IN_CI) T('S0', false, 'S0 CI 里拿不到对拍基线（git show ' + REF_COMMIT.slice(0, 12) + ' 失败）：默认外壳零差异无法验证，判红',
       'deploy.yml 的 test job 要先 git fetch --depth=1 origin <shellflow_ref.json 的 commit>');
     else if (!refURL) NOTE('S0', '⚠️  S0 与 ' + (REF.version || 'v67.8') + ' 对拍跳过：拿不到参考（git show ' + REF_COMMIT.slice(0, 12) + ' 失败；本地可设 MUSETAB_REF=参考 index.html，MUSETAB_REF=none 为显式跳过）');
     else { const bad = res.filter(x => x && x.diffs.length);
       T('S0', bad.length === 0, 'S0 旧外壳（?shell=classic / 本机键 0）与基线 ' + (REF.version || '') + '（' + REF_COMMIT.slice(0, 7) + '）不带开关的默认外壳零差异（' + res.length + ' 组：6 个容器 outerHTML / 几何 / 父节点 / 计算样式 · 全部带 id 元素 rect 与 display · body / html 类与内联样式 · body.innerHTML · musetab-* 键（除 musetab-flow）· song JSON；有意改动见上方注释 ①–⑦（⑦ v68.7 无例外））',
-        bad.length ? bad.map(x => x.tag + '：' + x.diffs.join(' | ')).join('\n      ') : res.map(x => x.tag + '（' + x.n + ' 个 id）').join('；')); }
+        (bad.length ? bad.map(x => x.tag + '：' + x.diffs.join(' | ')).join('\n      ') : res.map(x => x.tag + '（' + x.n + ' 个 id）').join('；')) + ' · 被测＝' + S0SRC.why); }
   });
 
   /* ================= S1 开关与本机键 =================

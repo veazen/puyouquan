@@ -8,6 +8,8 @@
    LIB10   曲库 lib-os 10 首的 id（§1.0「按 id 冻结」：A6 自然排满率、A11 / W3 版宽 ±3% 与 W3_CAP、K11 曲库页数、plan:41「10 首」口径；第二批另起名单）。
    GATED   已翻门的断言编号：gate(id) 为真才判红绿。0a 预置不变量（eng-m8）B2 Z′ Z′b F5 V7 V8a V12 V14 B7 JL1；V8b 不预置（新功能，随竖向组合入的同一提交加）；
            其余编号由各组合入的同一提交加进来；写入某个不变量断言的提交若在第 0 步页上实跑是红的（如 V7），按 G-15 转修前红并从这里移出（§8.3 0a 第 5 项）。
+           竖向组合入（集成第 1 次，v709a-int1）加 V3 V6 V8b V9 V10 V11（V709＝1 下绿；V6 只报告、断言＝报告已出）；V1 / V2 / V13 也绿，但下限容差
+           「实距 ≥ need − 0.75px」待审核② 复签（§6.7 第 22 行）后由集成人翻；V4 / V5 归分页断行组（vjust / pgMm），随其合入翻。
    gate(id)       id 在 GATED 里，或 env V709_GATE=all（修前红：第 0 步页上 V709_GATE=all 跑出红单，§7.3）。
    gateT(ctx)     断言包装（段文件用）：返回 (ok, 名称, 细节) => …——名称以编号开头；翻了门照常判；没翻门打一行 ℹ️（达标与否＋实测值），断言记绿。
    v709Set(k, v)  页内函数（install(pg) 注入为 window.v709Set；set(pg, k, v) 一步到位）：页面没有 V709（旧页、现场重生子进程用的 e828b57 页）直接返回 undefined；
@@ -61,7 +63,7 @@ const LIB10 = ['lib-os-lc6389103', 'lib-os-lc5701612', 'lib-os-lc6650166', 'lib-
   'lib-os-lc6838113', 'lib-os-lc5654485', 'lib-os-lc5705406', 'lib-os-lc6491461', 'lib-os-lc5100543'];
 
 /* 翻门（§8.3 0a 第 5 项；Z′ 的撇号是 U+2032） */
-const GATED = ['B2', 'Z′', 'Z′b', 'F5', 'V7', 'V8a', 'V12', 'V14', 'B7', 'JL1'];
+const GATED = ['B2', 'Z′', 'Z′b', 'F5', 'V7', 'V8a', 'V12', 'V14', 'B7', 'JL1', 'V3', 'V6', 'V8b', 'V9', 'V10', 'V11'];
 const gate = id => process.env.V709_GATE === 'all' || GATED.includes(String(id));
 const gateT = ctx => (ok, nm, d) => {
   const id = String(nm).split(' ')[0];

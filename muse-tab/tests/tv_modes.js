@@ -68,6 +68,14 @@ const SHOTS = process.env.SHOTS || '';
 const REF = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'shellflow_ref.json'), 'utf8')); } catch (_) { return {}; } })();
 const REF_COMMIT = process.env.MUSETAB_REF_COMMIT || REF.commit || '2675b9c';
 const IN_CI = !!process.env.CI && process.env.MUSETAB_REF !== 'none';
+/* v70.9 §6.5（规格 docs/spec-2026-12-v709.md）：M23c 的被测页改用「只把 V709 行置 0」的副本（tests/v709/keys.js offPage）对拍基线——副本只撤谱面改动，
+   行尾按钮序列等谱面派生量不再随 V709 变；外壳 DOM、文案、共享函数照样被抓；V708、V709IO 照常为 1；不加例外。M23a / M23b 仍在被测页（V709＝1）上跑。
+   页面没有 V709 行（旧页）＝没有可撤的，用原页那一遍；有 V709 行而不合 offPage 的格式时 M23c 判红 */
+const K709 = require('./v709/keys.js');
+const M23SRC = (() => { let src = ''; try { src = fs.readFileSync(K709.fileOf(URL0), 'utf8'); } catch (_) {}
+  if (!/^const V709 = /m.test(src)) return { url: URL0, why: '页面没有 V709 行，用原页' };
+  const q = (String(URL0).match(/[?#].*$/) || [''])[0];
+  try { return { url: 'file://' + K709.offPage(URL0, { v709: true }) + q, why: 'V709 全 0 副本' }; } catch (e) { return { url: null, why: e.message }; } })();
 /* 本版之前 flow 预览已有的本机键（v67.9 / v68.0）；本版只许新增 musetab-cmd-recent（计划 §1.2 / §4.7） */
 const PREV_FLOW_KEYS = ['musetab-flow', 'musetab-rdock', 'musetab-pal', 'musetab-signdensity'];
 const NEW_KEYS = ['musetab-cmd-recent', 'musetab-sbar', 'musetab-chordhear', 'musetab-preview', 'musetab-libtip'];   /* v69.9 分类 P1：新外壳谱友圈一次性提示（「钢琴独奏 → 钢琴谱 › 独奏」，看过写 '1'；旧外壳不写） */   /* v69.0 有意迁移 + musetab-preview（停留预览开关，'0'＝关，规格 f90 §2.9 / 方案 P11） */   /* v68.3 musetab-sbar：谱面上方悬浮条收起（'0'），展开＝删键；v68.9 有意迁移 + musetab-chordhear（和弦面板悬停试听开关，规格 f89 §0.5） */
@@ -1127,14 +1135,16 @@ async function M23SCN() {
       B.r ? J({ print: B.r.B_print, png: B.r['B_ex-png'], altn: [B.r.C_altn, B.r.D_altn], click: (B.r.E_click || '').slice(0, 60), drag: (B.r.E_drag || '').slice(0, 60) }) : '');
     if (!refURL && IN_CI) { T('M23', false, 'M23c CI 里拿不到对拍基线（git show ' + REF_COMMIT.slice(0, 12) + ' 失败）：判红', 'deploy.yml 先 git fetch --depth=1 origin <shellflow_ref.json 的 commit>'); return; }
     if (!refURL) { NOTE('M23', '⚠️  M23c 与 ' + (REF.version || '基线') + ' 对拍跳过：拿不到参考（本地可设 MUSETAB_REF=参考 index.html；MUSETAB_REF=none 为显式跳过）'); return; }
+    if (!M23SRC.url) { T('M23', false, 'M23c 被测页的 V709 全 0 副本生成失败（§6.5）', M23SRC.why); return; }
     const A = await runDefault(refURL, M23SCN);
+    const B0 = M23SRC.url === URL0 ? B : await runDefault(withQ(M23SRC.url, 'shell=classic'), M23SCN);
     const norm = r => { if (!r) return r; const o = Object.assign({}, r); o.G_keys = noFlowKey(o.G_keys); delete o.G_flow; return o; };
-    const RA = norm(A.r), RB = norm(B.r);
+    const RA = norm(A.r), RB = norm(B0.r);
     const ks = [...new Set([...Object.keys(RA || {}), ...Object.keys(RB || {})])].filter(k => k !== 'G_inv');
     const bad = ks.filter(k => (RA || {})[k] !== (RB || {})[k]).map(k => { const x = String((RA || {})[k]), y = String((RB || {})[k]); let i = 0; while (i < x.length && x[i] === y[i]) i++;
       return k + ' @' + i + ' ref=' + J(x.slice(Math.max(0, i - 20), i + 60)) + ' new=' + J(y.slice(Math.max(0, i - 20), i + 60)); });
-    T('M23', !bad.length && !A.pe.length && !(A.r && A.r.ERR), 'M23c 旧外壳（?shell=classic）与基线 ' + (REF.version || '') + '（' + REF_COMMIT.slice(0, 7) + '）不带开关的默认外壳逐项相同（例外仅 musetab-flow 键）：行尾 ○＋− 写入 / 提示 / 撤销 · 打印 / 导出弹窗 HTML 与 7 键的调用 / 事件 / 关窗顺序 · 预览开关与 Esc · Alt+N 拦 / 放 · 拖放提示层 HTML 与拦截提示 · 小节格单击 / 再点 / 拖动 / Shift 单击（循环 · 光标 · 选区 · 格子 HTML）· Esc · musetab-* 键 · 全部提示文案',
-      bad.length ? bad.join('\n      ') : ks.length + ' 项');
+    T('M23', !bad.length && !A.pe.length && !(A.r && A.r.ERR) && !B0.pe.length && !(B0.r && B0.r.ERR), 'M23c 旧外壳（?shell=classic；V709 全 0 副本，§6.5）与基线 ' + (REF.version || '') + '（' + REF_COMMIT.slice(0, 7) + '）不带开关的默认外壳逐项相同（例外仅 musetab-flow 键）：行尾 ○＋− 写入 / 提示 / 撤销 · 打印 / 导出弹窗 HTML 与 7 键的调用 / 事件 / 关窗顺序 · 预览开关与 Esc · Alt+N 拦 / 放 · 拖放提示层 HTML 与拦截提示 · 小节格单击 / 再点 / 拖动 / Shift 单击（循环 · 光标 · 选区 · 格子 HTML）· Esc · musetab-* 键 · 全部提示文案',
+      (bad.length ? bad.join('\n      ') : ks.length + ' 项') + ' · 被测＝' + M23SRC.why + (B0.pe.length || (B0.r && B0.r.ERR) ? ' · 副本报错 ' + J({ pe: B0.pe, err: B0.r && B0.r.ERR }) : ''));
   }));
 
   /* ================= M24 v68.1 收尾 · 三步模式与排版 / 输出（验收 MODES-1…10）================= */
