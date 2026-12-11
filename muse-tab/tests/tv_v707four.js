@@ -7,12 +7,18 @@
    F2 随屏宽重排的老谱（没有 layout.fixed）：同一外壳同一视口内，编辑器＝打印＝离屏（pageW 取编辑器版宽）。
    F3 随屏宽重排的老谱在 1920×1080（两种外壳 #paper 都到 900 上限）：两种外壳的断行、页数相同，版宽都是 870。
    F4 打印切出的页数（#print-pages 里每页一张）＝编辑器页数（两种外壳、固定与否都算）。
+   F5 每页系统 y0 序列四处相同（v70.9a 竖向撑满，规格 docs/spec-2026-12-v709.md §7.2 F5 豁免）：编辑器（书写态）、打印、离屏、观看页（同一窗口里置 viewerMode＋body.viewer
+      再 render 一次）的「页号:页内 y0」逐系统相同（取 0.01px）。观看页只在版宽与断行都和打印相同时参比（随屏宽重排的老谱在观看页可能换版宽，那时只比其余三处，计数打印）。
+      豁免：vjEd＝0 时编辑器书写态不撑——编辑器 render 后的 VJ_ED（分页断行组留的钩子 {ed 书写态, on 撑满条件}，只在非离屏渲染时写）为 ed＝1、on＝0，
+      而打印或观看页那次 on＝1，就只比打印、离屏、观看页三处；键为 1 时四处全比（豁免计数应为 0）。页面没有 VJ_ED（第 0 步页及更早）＝不豁免、四处全比。
+      翻门读 tests/v709/keys.js 的 gate('F5')（第 0 步 0a 已预置进 GATED）。
    ℹ️ 只报告：1440×900 旧外壳左栏停靠时 #paper 变窄，随屏宽重排的老谱版宽 729（新外壳 870）——两种外壳页数不同是「老谱随屏宽重排」的既有设计（D-09 存量自愿），
       新建 / 新导入的谱（固定版宽）不受影响（F1）。
-   env：MUSETAB_URL 被测页（缺省 ../index.html）· ONLY=F1,F2,F3,F4（缺省全跑）· N＝只取前 N 首（调试用）。单跑约 2–3 分钟。 */
+   env：MUSETAB_URL 被测页（缺省 ../index.html）· ONLY=F1,F2,F3,F4,F5（缺省全跑）· N＝只取前 N 首（调试用）· V709_GATE=all。单跑约 3–4 分钟。 */
 const { chromium } = require('playwright');
 const path = require('path');
 const GC = require('./geom_census');
+const K9 = require('./v709/keys.js');   /* v70.9a F5 翻门（gate('F5')，§7.2） */
 const URL0 = process.env.MUSETAB_URL ? (/^file:/.test(process.env.MUSETAB_URL) ? process.env.MUSETAB_URL : 'file://' + path.resolve(process.env.MUSETAB_URL)) : 'file://' + path.resolve(__dirname, '../index.html');
 const withQ = (u, q) => u + (u.includes('?') ? '&' : '?') + q;
 let pass = 0, total = 0; const fails = [];
@@ -30,15 +36,21 @@ const HELP = () => {
     sel = { mi: 0, row: (song.voxVoices || []).length ? 'vox' : 'tab', vi: 0, ci: 0, si: 1 }; clampSel(); selRange = null; noteSel = []; measureSel = null; blurSel = true; render();
     const brk = () => { const ys = {}; Object.keys(meaBands).forEach(mi => { const y = Math.round(meaBands[mi].y); (ys[y] = ys[y] || []).push(+mi); });
       return Object.keys(ys).map(Number).sort((a, b) => a - b).map(y => { const L = ys[y].sort((a, b) => a - b); return L[0] + '-' + L[L.length - 1]; }).join(' '); };
-    const ed = { pw: PAGE_W, n: PV_GEO.n, b: brk() };
+    /* v70.9a F5：每个系统「页号:页内 y0」（SYS_GEO 谱面坐标，页距＝pgH＋gap）；vj＝本次 render 后的 VJ_ED「ed on」（页面没有这个钩子＝''） */
+    const ys = (G, geo) => { const st = geo.pgH + geo.gap; return (G || []).map(g => { const p = Math.floor((g.y0 + 0.5) / st); return p + ':' + (g.y0 - p * st).toFixed(2); }).join(' '); };
+    const vj = () => (typeof VJ_ED === 'object' && VJ_ED) ? '' + VJ_ED.ed + VJ_ED.on : '';
+    const ed = { pw: PAGE_W, n: PV_GEO.n, b: brk(), y: ys(SYS_GEO, PV_GEO), vj: vj() };
+    let vw = null;   /* 观看页：同一窗口置 viewerMode＋body.viewer 再 render（不撑满豁免的那一处），之后复原重画 */
+    try { viewerMode = true; document.body.classList.add('viewer'); render(); vw = { pw: PAGE_W, n: PV_GEO.n, b: brk(), y: ys(SYS_GEO, PV_GEO), vj: vj() }; }
+    finally { viewerMode = false; document.body.classList.remove('viewer'); render(); }
     let pr = null;
-    try { window.dispatchEvent(new Event('beforeprint')); pr = { pw: PAGE_W, n: PV_GEO.n, b: brk(), pp: document.querySelectorAll('#print-pages .pp').length }; }
+    try { window.dispatchEvent(new Event('beforeprint')); pr = { pw: PAGE_W, n: PV_GEO.n, b: brk(), pp: document.querySelectorAll('#print-pages .pp').length, y: ys(SYS_GEO, PV_GEO), vj: vj() }; }
     finally { window.dispatchEvent(new Event('afterprint')); }
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); document.body.appendChild(svg);
     let of = null;
     try { const r = renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(s))), target: svg, pageW: ed.pw, fixed: !!fixed, crop: false });
-      of = { pw: r.pageW, n: r.pages, b: (r.sysMea || []).map(m => m[0] + '-' + m[1]).join(' ') }; } finally { svg.remove(); }
-    return { ed, pr, of };
+      of = { pw: r.pageW, n: r.pages, b: (r.sysMea || []).map(m => m[0] + '-' + m[1]).join(' '), y: ys(r.sysGeo, r.geo || PV_GEO) }; } finally { svg.remove(); }
+    return { ed, pr, of, vw };
   };
 };
 const ONLY = (process.env.ONLY || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -102,6 +114,27 @@ const want = k => !ONLY.length || ONLY.includes(k);
       for (const shell of ['flow', 'classic']) for (const vp of Object.keys(R[shell])) for (const m of Object.keys(R[shell][vp])) R[shell][vp][m].forEach((r, i) => {
         if (!(r && r.pr && r.ed && r.pr.pp === r.ed.n)) bad.push(shell + ' ' + vp + ' ' + m + ' ' + nm(LIB[i]) + ' 打印 ' + (r && r.pr && r.pr.pp) + ' 张 · 编辑器 ' + (r && r.ed && r.ed.n) + ' 页'); });
       T(!bad.length, 'F4 打印切出的页数（#print-pages 每页一张）＝编辑器页数（两种外壳、各视口、固定与否）', bad.slice(0, 6).join('；'));
+    }
+    if (want('F5')) {
+      /* v70.9a（§7.2）：每页系统 y0 序列四处相同；vjEd＝0 时编辑器书写态豁免（VJ_ED：编辑器 ed1·on0，打印或观看页 on1） */
+      const bad = [], n = { all: 0, ex: 0, vw: 0, vwSkip: 0, nest: 0 };
+      for (const shell of ['flow', 'classic']) for (const vp of Object.keys(R[shell])) for (const m of Object.keys(R[shell][vp])) R[shell][vp][m].forEach((r, i) => {
+        const at = shell + ' ' + vp + ' ' + m + ' ' + nm(LIB[i]);
+        if (!(r && r.ed && r.pr && r.of && r.ed.y != null && r.pr.y != null && r.of.y != null)) { bad.push(at + ' 无结果' + (r && r.err ? '（' + r.err + '）' : '')); return; }
+        n.all++;
+        const pl = [['打印', r.pr], ['离屏', r.of]];
+        if (r.vw && r.vw.pw === r.pr.pw && r.vw.b === r.pr.b && r.vw.n === r.pr.n) { pl.push(['观看页', r.vw]); n.vw++; } else n.vwSkip++;
+        const onElse = [r.pr, r.vw].some(x => x && x.vj && x.vj[1] === '1');
+        if (r.ed.vj === '10' && onElse) n.ex++; else pl.unshift(['编辑器', r.ed]);
+        if (r.ed.vj && r.ed.vj[1] === '1') n.nest++;
+        const ref = pl[0][1].y, diff = pl.filter(x => x[1].y !== ref).map(x => x[0]);
+        if (diff.length) { const a = ref.split(' '), d0 = pl.find(x => x[1].y !== ref)[1].y.split(' '), j = a.findIndex((v, k) => v !== d0[k]);
+          bad.push(at + ' ' + pl[0][0] + '≠' + diff.join('/') + '（第 ' + (j + 1) + ' 个系统 ' + a[j] + ' 对 ' + d0[j] + '）'); }
+      });
+      const info = '比 ' + n.all + ' 份（外壳 × 视口 × 固定与否 × 曲库）；观看页参比 ' + n.vw + '、版宽或断行不同未参比 ' + n.vwSkip + '；编辑器书写态豁免 ' + n.ex + '（vjEd＝0 才应非 0）；编辑器撑满条件成立 ' + n.nest;
+      const ok = !bad.length;
+      if (K9.gate('F5')) T(ok, 'F5 每页系统 y0 序列四处相同（编辑器书写态 / 打印 / 离屏 / 观看页；vjEd＝0 时编辑器书写态豁免，§7.2）', ok ? info : bad.slice(0, 6).join('；') + ' ‖ ' + info);
+      else { console.log('ℹ️ F5 未翻门（只报告，不判；V709_GATE=all 时判红绿）：' + (ok ? '达标' : '未达标') + ' · ' + (ok ? info : bad.slice(0, 6).join('；') + ' ‖ ' + info)); T(true, 'F5 〔未翻门〕'); }
     }
   } catch (e) { T(false, 'ZZ 运行异常', String(e && e.stack || e).slice(0, 600)); }
   T(!allErrs.length, 'ZZ 无页面错误', J(allErrs.slice(0, 5)));
