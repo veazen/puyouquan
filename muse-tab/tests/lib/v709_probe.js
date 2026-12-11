@@ -1,0 +1,381 @@
+'use strict';
+/* v70.9 第 0 步 0b 第 0 项：探针页生成（只测不发、不进 run_all；规格 docs/spec-2026-12-v709.md §8.3 0b 第 0 项、§1.0、§2.4.5、§2.5）。
+   输入：线上 v70.8.1 部署提交 e828b57 的 muse-tab/index.html（git show；或 --src 指定文件）。
+   输出：打了「开关补丁」的临时页（--out，缺省 os.tmpdir()/pyq_v709probe_<sha8>.html），只写临时目录、不动仓库。
+   补丁全部由 window 上的开关控制，开关全关＝输入页（--selftest 照规格探针 dbg4.js 自证，另加全样本离屏 innerHTML 逐字节比）。
+   来历（规格探针在会话 scratchpad，不进仓库，这里合成一份）：
+     第 1 步  probe/A/mkpage.js          __PM* 一族（下表），原样照搬
+     第 2 步  probe/revgeo/mk_pages.py   pm_txbx4 段：§2.4.5 系统框按首 / 末行墨迹外扩 tx / bx（__TXBX），a[0] 由 tx 取代（__TXA0）
+     第 3 步  P16 折算（probe/final/pm_p16.html 对 pm_txbx4.html 的一行差异）：系统内最大谱表间距先扣 stFloor−6.5（__P16L，§2.1 P16、geo-m5）
+     第 4 步  删 sl（verify/geo2/pm_nosl.html 对 pm_p16.html 的一行差异）：系统间不再取跨系统天际线 sl（__NOSL，§2.5、D-11）
+   输入是 e828b57 时输出与规格探针页 pm_nosl.html 逐字节相同（OUT_SHA256 记它的 sha256，--selftest 核）。
+   开关（window.*，全关＝HEAD）：
+     __PM      五线谱行不加简谱口径 botExtra、topExtra 按本声部自有记号定档；加线区 relU / relD、力度带 dynBand 只看本系统小节（≈stEx＋sysRes）
+     __PMZ     五线谱行首行之上的 topExtra / ledUp、末行之下的 dynBand / ledDn 归零（同 §2.4.5「由 tx / bx 取代」）
+     __PMPAD   页框按毫米：上 round(10.6mm)、下 ceil(10mm)（870 下 44 / 42；≈pgMm）
+     __PMF     下限 stFloor（花括号组内 6.5 / 有词 8＋2.8(n−1) / 其余 6.5 sp）＋系统间 P16（≈sysOff）
+     __PMA     天际线近似：画完按墨迹求谱线到谱线所需净距 ll（墨迹 3.75 / 歌词 11.25 / 横向 1.875），跨系统 sl；记进 AV_HINT
+     __PMONLY  ll 只记超出下限的部分（§2.4.4 O2）；sl 只记 >63.75
+     __PMO2    末行孤小节两遍断行（§2.10.1）　__PMP  乐句断行 V5c（§2.10.2）　__PMO / __PMOL / __PMOP  一遍罚分的旧写法（不用）
+     __SKYP    性能原型：每遍把五线谱行墨迹解析成 2px 列天际线、逐对求距，计时累加到 __skyMs（不改谱面）
+     __PMLY / __PMV  调试用（只看歌词 / 改有词下限），定稿不用
+     __TXBX / __TXA0 / __P16L / __NOSL  见上第 2–4 步
+     AV_LCLR   页面已有的全局 var（HEAD 2）：FAB 置 7.5＝P12 歌词对本行墨迹 1 sp
+   读数（window.*）：__pmNC 不收敛系统数 · __pmPassMax 最大遍号（0 起）· __pmDrop 量 ll 时丢弃的框数 · __skyMs / __skyN / __skyPairs / __skyRows（__SKYP）
+   口径：FAB＝{__PM, __PMF, __PMA, __PMZ, AV_LCLR:7.5, __PMONLY, __PMPAD, __PMO2, __PMP}（≈L0：竖向＋页框＋断行，探针 A / revgeo）；
+         FINAL＝FAB＋{__TXBX, __TXA0, __P16L, __NOSL}（定稿口径；§1.0 inkNeed 自测、§2.12 性能检查①、§3.12 / A15 C17 先量、撑满原型都在它上面做）。
+   用法：node tests/lib/v709_probe.js [--src 文件] [--out 文件] [--selftest]
+         const VP = require('./lib/v709_probe'); const f = VP.build().file; await page.goto('file://' + f); await VP.setSwitches(page, VP.FINAL);
+   env：CHROMIUM_PATH（--selftest）。 */
+const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
+const { execFileSync } = require('child_process');
+const BASE_COMMIT = 'e828b574c9bbd4cc70ae252b4e100d2c6f22bf79';   /* v70.8.1 部署提交（muse-tab/index.html 与 HEAD 421ef56 相同） */
+const BASE_SHA256 = 'dfbbeabfde2056c2d59aacdcf1d677b55a12c794ef135e8c13e50f9192c14d28';   /* e828b57:muse-tab/index.html */
+const OUT_SHA256 = 'cc96241da469a8df89d69c1b57ff22357b771c4c822b6f2e467973e1f389a44b';    /* 规格探针页 verify/geo2/pm_nosl.html（输入 e828b57 时本脚本输出应与它逐字节相同） */
+const ROOT = path.resolve(__dirname, '..', '..', '..');
+const sha = t => crypto.createHash('sha256').update(t).digest('hex');
+const FAB = { __PM: 1, __PMF: 1, __PMA: 1, __PMZ: 1, AV_LCLR: 7.5, __PMONLY: 1, __PMPAD: 1, __PMO2: 1, __PMP: 1 };
+const FINAL = Object.assign({}, FAB, { __TXBX: 1, __TXA0: 1, __P16L: 1, __NOSL: 1 });
+/* 全部开关名（setSwitches 先逐个删掉再赋值；AV_LCLR 另外复位到 HEAD 值 2） */
+const SW_KEYS = ['__PM', '__PMZ', '__PMPAD', '__PMF', '__PMA', '__PMONLY', '__PMO', '__PMOL', '__PMOP', '__PMO2', '__PMP', '__SKYP', '__PMLY', '__PMV',
+  '__TXBX', '__TXA0', '__P16L', '__NOSL'];
+const AV_LCLR_HEAD = 2;
+
+/* 补丁：第 1–4 步（锚点必须恰 1 处，否则抛错；替换按字面插入） */
+function patch(src) {
+  let s = src;
+  const rep = (a, b) => { const n = s.split(a).length - 1; if (n !== 1) throw new Error('锚点出现 ' + n + ' 次：' + a.slice(0, 80)); s = s.replace(a, () => b); };
+  /* ===== 第 1 步：probe/A/mkpage.js（原样） ===== */
+  /* 1 加线区按本系统 */
+  rep('relU=S.relU; relD=S.relD;', 'relU=S.relU; relD=S.relD; if(window.__PM && sysMis && !(LX && LX.hasL(i))){ const T9=__pmLed(i, nt2, sysMis); relU=T9.u; relD=T9.d; } if(window.__PMZ && !(LX && LX.hasL(i))){ relD=0; }');
+  /* 2 力度带按本系统 + 五线谱行不加 botExtra */
+  rep('const lyrDrop = botExtra + LYR_CLEAR + LYR_ASC + dynBand + ((vp && vp.b[i]) || 0);',
+    'const dynBand2 = (window.__PM && sysMis)? ((!AV_VOC[i] && [...sysMis].some(mi=>{ const m=song.measures[mi]; return (((m.voxes||[])[i])||[]).some(c=>c && c.dyn) || (lyP && (((m.voxes||[])[i+1])||[]).some(c=>c && c.dyn)); }))? 12 : 0) : dynBand;\n' +
+    '    const lyrDrop = ((window.__PM && st)? 0 : botExtra) + LYR_CLEAR + LYR_ASC + ((window.__PMZ && st)? 0 : dynBand2) + ((vp && vp.b[i]) || 0);');
+  /* 3 五线谱行 topExtra 改按本声部五线谱自有记号 */
+  rep('y += (st? 48*vv + topExtra*1.8 + ledUp', 'y += (st? 48*vv + (window.__PMZ? 0 : ((window.__PM && sysMis)? __pmTop(i, sysMis) : topExtra)*1.8) + (window.__PMZ? 0 : ledUp)');
+  /* 4 页框毫米 */
+  rep('const PG_GAP = 26, PG_PAD_TOP = 44, PG_PAD_BOT = 22;', 'const PG_GAP = 26, PG_PAD_TOP = window.__PMPAD? Math.round(10.6*MM) : 44, PG_PAD_BOT = window.__PMPAD? Math.ceil(10*MM) : 22;');
+  /* 5 性能原型 */
+  rep('  if(AV.jobs.length || AV_VOC.some(Boolean)){\n    avPlace(AV, p);',
+    '  if(window.__SKYP){ const t0=performance.now(); const W2=Math.ceil(CONTENT_W/2)+2; let pairs=0; const prof={};\n' +
+    '    for(const k in AV.rows){ const R=avRowGet(AV.rows[k], p); const T=new Float32Array(W2).fill(1e9), B=new Float32Array(W2).fill(-1e9);\n' +
+    '      const put=b=>{ const a=Math.max(0,Math.floor((b[0]-1.875)/2)), e=Math.min(W2-1,Math.floor((b[2]+1.875)/2)); for(let c=a;c<=e;c++){ if(b[1]<T[c]) T[c]=b[1]; if(b[3]>B[c]) B[c]=b[3]; } };\n' +
+    '      R.ink.forEach(put); R.lyr.forEach(put); prof[k]={T,B}; }\n' +
+    '    systems.forEach((sys,si)=>{ for(let vi=0; vi+1<song.voxVoices.length; vi++){ const U=prof[si+\':\'+vi], D=prof[si+\':\'+(vi+1)]; if(!U||!D) continue; let m=1e9; for(let c=0;c<W2;c++){ const d=D.T[c]-U.B[c]; if(d<m) m=d; } pairs++; } });\n' +
+    '    window.__skyMs=(window.__skyMs||0)+performance.now()-t0; window.__skyN=(window.__skyN||0)+1; window.__skyPairs=pairs; window.__skyRows=Object.keys(AV.rows).length; }\n' +
+    '  if(AV.jobs.length || AV_VOC.some(Boolean)){\n    avPlace(AV, p);');
+  /* 辅助函数：插在 sysMetrics 之前 */
+  rep('function sysMetrics(topExtra, botExtra,',
+    'function __pmLed(i, nt2, sysMis){ let clefC=nt2, u=0, d=0;\n' +
+    '  song.measures.forEach((m,mi3)=>{ const K3m=staffKeyInfoV(mi3, i); (m.voxes[i]||[]).forEach(c=>{\n' +
+    '    if(c.clef && CLEF_BOT[c.clef]) clefC=c.clef;\n' +
+    '    if(!c.deg || !sysMis.has(mi3)) return;\n' +
+    '    const SBOT=(CLEF_BOT[clefC]||37)+(clefC!==nt2? (K3m.c8||0) : 0);\n' +
+    '    const chk=s2=>{ if(s2>SBOT+11) u=Math.max(u, s2-(SBOT+11)); if(s2<SBOT-5) d=Math.max(d, (SBOT-5)-s2); };\n' +
+    '    chk(K3m.step0+(c.deg-1)+(c.oct||0)*7);\n' +
+    '    (c.adds||[]).forEach(a=>{ if(a&&a.deg) chk(K3m.step0+(a.deg-1)+(a.oct||0)*7); }); }); });\n' +
+    '  return {u, d}; }\n' +
+    'function __pmTop(i, sysMis){ let up=0; const NT=song.voxNotations||[]; let f0=-1; for(let k=0;k<NT.length;k++) if(isStaffNota(NT[k])){ f0=k; break; }\n' +
+    '  const first = f0===i && !(song.tabVoices||[]).length;\n' +
+    '  sysMis.forEach(mi=>{ const m=song.measures[mi]; (((m.voxes||[])[i])||[]).forEach(c=>{ if(!c) return;\n' +
+    '    if(c.tup) up=Math.max(up,2); if(c.ferm) up=Math.max(up, c.chord?3:2); if(c.breath) up=Math.max(up,1);\n' +
+    '    if(c.chord || (c.chords||[]).some(x=>x&&x.chord)) up=Math.max(up,3);\n' +
+    '    if(!c.deg) return; if(c.artic) up=Math.max(up, artOrder(c).length>1?2:1); if(c.fing||(c.adds||[]).some(a=>a&&a.fing)) up=Math.max(up,1);\n' +
+    '    if(c.orn||c.graceA||c.grace) up=Math.max(up,1); });\n' +
+    '    if(first && (m.label||m.keyTo||(m.tempos||[]).some(pt=>pt&&!pt.hide&&+pt.bpm>0))) up=Math.max(up,2); });\n' +
+    '  return up>=3?16: up>=2?11: up>=1?7:0; }\n' +
+    'function sysMetrics(topExtra, botExtra,');
+
+  /* ===== 第二批开关 =====
+     __PMF  下限：同系统相邻两条五线谱（非对照行）谱线净距 ≥ 花括号组内 6.5 / 上一行有词 8+2.8×(段数−1) / 其余 6.5 线距；系统间（同页口径）≥ max(8.5, 两系统各自最大谱表间距+1) 线距
+     __PMA  天际线近似：画完按全部墨迹（含歌词、两边谱表框）求「谱线到谱线」所需净距 ll（相对口径，与本遍行距无关；上一行歌词按本遍 b 补空的变化量预先平移），
+            净空 墨迹 3.75 / 歌词 11.25、横向容差 1.875；系统间同法求 sl。记进 AV_HINT（同 avPads 的 a/b/z），下一遍 sysMetrics / 分页按它取 max。不再加 a 补空 */
+  rep('    if(vp && vp.a[i]) y += vp.a[i];   /* v69.7 避让补空：谱表上方 */',
+    '    const __pmHasPv = st && !dual && __pmPv!=null;\n' +
+    '    if((window.__PMF || window.__PMA) && __pmHasPv){ const gLL=(y-36)-(__pmPvY-6); let fl=window.__PMF? __pmFloor(__pmPv, i)*7.5 : 0; if(window.__PMA && vp && vp.ll && vp.ll[i]!=null) fl=Math.max(fl, vp.ll[i]); if(gLL<fl) y+=fl-gLL; }\n' +
+    '    if(vp && vp.a[i] && !(window.__PMA && __pmHasPv)) y += vp.a[i];   /* v69.7 避让补空：谱表上方 */');
+  rep('    voxYs.push(y); lyricY0.push(y + lyrDrop + ledL);',
+    '    voxYs.push(y); lyricY0.push(y + lyrDrop + ledL); if(st && !dual){ __pmPv=i; __pmPvY=y; } else { __pmPv=null; }');
+  rep('  const DG = [], VT = [];', '  let __pmPv=null, __pmPvY=0;\n  const DG = [], VT = [];');
+  rep('      nat += h + M.gap;', '      nat += (window.__PMF || window.__PMA)? __pmOff(si) : h + M.gap;');
+  rep('  const PF = pgFlow(SQH);',
+    '  const __pmStRows = M2=>{ const r=[]; (M2.voxYs||[]).forEach((y,vi)=>{ const nt=(song.voxNotations||[])[vi]; if(isStaffNota(nt) && !(song.voxDual||[])[vi] && !(vlCtx() && vlCtx().lay(vi))) r.push({vi, t:y-36-((M2.dg||[])[vi]||0), b:y-6-((M2.dg||[])[vi]||0)}); }); return r; };\n' +
+    '  const __pmMaxInt = M2=>{ const r=__pmStRows(M2); let m=0; for(let k=1;k<r.length;k++) m=Math.max(m, (r[k].t-r[k-1].b)/7.5); return m; };\n' +
+    '  const __pmOff = si=>{ const h=sysM[si].h; let o=h+M.gap;\n' +
+    '    if(si+1<systems.length){ const A=__pmStRows(sysM[si]), B=__pmStRows(sysM[si+1]); if(A.length && B.length){ let LL=window.__PMF? Math.max(8.5, __pmMaxInt(sysM[si])+1, __pmMaxInt(sysM[si+1])+1)*7.5 : 0;\n' +
+    '      const vS = window.__PMA && AVH? AVH.get(avKey(systems[si])) : null; if(vS && vS.sl!=null) LL=Math.max(LL, vS.sl);\n' +
+    '      o=Math.max(o, A[A.length-1].b+LL-B[0].t); } }\n' +
+    '    return o; };\n' +
+    '  const PF = pgFlow(SQH);');
+  rep('    const need = window.__pyqAvOff? new Map() : avPads(AV, p, systems, sysY, sysM, AVH);',
+    '    const need = window.__pyqAvOff? new Map() : avPads(AV, p, systems, sysY, sysM, AVH);\n' +
+    '    window.__pmPassMax=Math.max(window.__pmPassMax||0, AV_PASS); if(AV_PASS>=2 && !avPadSame(AVH, need)) window.__pmNC=(window.__pmNC||0)+1;');
+  rep('  if(AV.jobs.length || AV_VOC.some(Boolean)){\n    avPlace(AV, p);', '  if(AV.jobs.length || AV_VOC.some(Boolean) || window.__PMA){\n    avPlace(AV, p);')
+  rep("    if(z(a, 'z')!==z(b, 'z')) return false;", "    if(z(a, 'z')!==z(b, 'z')) return false;\n    if(JSON.stringify((a&&a.ll)||[])!==JSON.stringify((b&&b.ll)||[]) || ((a&&a.sl)||null)!==((b&&b.sl)||null)) return false;")
+  rep('      P.b[vi] = dB>-Infinity? Math.max(0, up5(ub+dB)) : 0;',
+    '      P.b[vi] = dB>-Infinity? Math.max(0, up5(ub+dB)) : 0;\n' +
+    '      if(window.__PMA && Pv && AV.rows[si+\':\'+(vi-1)]===Pv && isStaffNota((song.voxNotations||[])[vi]) && !(song.voxDual||[])[vi] && !(song.voxDual||[])[vi-1] && isStaffNota((song.voxNotations||[])[vi-1])){\n' +
+    '        const dbp=(P.b[vi-1]||0)-(U? (U.b[vi-1]||0) : 0); const ll=__pmLL(Pv, Rw, p, sysY[si], sysM[si], vi-1, sysY[si], sysM[si], vi, dbp); if(ll>-Infinity){ if(!P.ll) P.ll=[]; const fl9=(window.__PMONLY? __pmFloor(vi-1, vi)*7.5 : -1); P.ll[vi]=(ll>fl9)? up5(ll) : null; P.a[vi]=0; any=true; } }');
+  rep('    if(P.z) any = true;\n    if(any) need.set(key, P);',
+    '    if(P.z) any = true;\n' +
+    '    if(window.__PMA && si+1<systems.length){ const st2=__pmStIdx(); if(st2.length && !(song.tabVoices||[]).length){ const l=st2[st2.length-1], f=st2[0]; const Ru=AV.rows[si+\':\'+l], Rl=AV.rows[(si+1)+\':\'+f];\n' +
+    '      if(Ru && Rl){ const dbp=(P.b[l]||0)-(U? (U.b[l]||0) : 0); const sl=__pmLL(Ru, Rl, p, sysY[si], sysM[si], l, sysY[si+1], sysM[si+1], f, dbp); if(sl>-Infinity){ P.sl=(!window.__PMONLY || sl>63.75)? up5(sl) : null; any=true; } } } }\n' +
+    '    if(any) need.set(key, P);');
+  rep('function avPads(AV, p, systems, sysY, sysM, used){',
+    'function __pmFloor(a,b){ const G=voxGroupsOf(song)||[]; if(G.some(g=>g.type===\'brace\'&&g.from<=a&&g.to>=b)) return 6.5; const n=lyrRowsOf(a); return n>0? (window.__PMV||8)+2.8*(n-1) : 6.5; }\n' +
+    'function __pmStIdx(){ const nV=song.voxVoices.length, NT=song.voxNotations||[], DU=song.voxDual||[], LX=vlCtx(); const st=[]; for(let vi=0;vi<nV;vi++) if(isStaffNota(NT[vi]) && !DU[vi] && !(LX && LX.lay(vi))) st.push(vi); return st; }\n' +
+    '/* 谱线到谱线所需净距：上一行（墨迹 3.75、歌词 11.25〔按 dbp 预平移〕、谱表框）对下一行（墨迹、谱表框），各自相对本行谱线（上一行底线 / 下一行顶线） */\n' +
+    'function __pmLL(Ru, Rl, p, yU, MU, vu, yL, ML, vl, dbp){ avRowGet(Ru, p); avRowGet(Rl, p);\n' +
+    '  const bU = yU + MU.voxYs[vu] - 6 - ((MU.dg||[])[vu]||0), tL = yL + ML.voxYs[vl] - 36 - ((ML.dg||[])[vl]||0);\n' +
+    '  const xU=(Ru.x0||0)+1, xL=(Rl.x0||0)+1, ok=(b,x)=> b[2]>x && (b[3]-b[1])<=100; window.__pmDrop=(window.__pmDrop||0)+Ru.ink.filter(e=>!ok(e,xU)).length;\n' +
+    '  const U = (window.__PMLY? [] : Ru.ink.filter(e=>ok(e,xU)).map(e=>[e[0], e[3]-bU, e[2], 3.75])).concat(Ru.lyr.map(e=>[e[0], e[3]-bU+dbp, e[2], 11.25])); if(!window.__PMLY) U.push([xU, 0, PAGE_W-MARGIN, 3.75]);\n' +
+    '  const Lb = Rl.ink.filter(b=>ok(b,xL)).map(b=>[b[0], b[1]-tL, b[2]]); Lb.push([xL, 0, PAGE_W-MARGIN]);\n' +
+    '  const B=new Map(); Lb.forEach(b=>{ for(let k=Math.floor(b[0]/16), e=Math.floor(b[2]/16); k<=e; k++){ let L=B.get(k); if(!L) B.set(k,L=[]); L.push(b); } });\n' +
+    '  let d=-Infinity; const T=1.875; for(const e of U){ for(let k=Math.floor((e[0]-T)/16), z=Math.floor((e[2]+T)/16); k<=z; k++){ const L=B.get(k); if(!L) continue; for(const b of L){ if(b[0]<e[2]+T && b[2]>e[0]-T){ const v=e[1]+e[3]-b[1]; if(v>d) d=v; } } } }\n' +
+    '  return d; }\n' +
+    'function avPads(AV, p, systems, sysY, sysM, used){');
+
+  rep("(AV.rows[sIdx+':'+vi] = {ink:[], lyr:[], mk:[], pend:[], sB:staffB, sT:staffT})", "(AV.rows[sIdx+':'+vi] = {ink:[], lyr:[], mk:[], pend:[], sB:staffB, sT:staffT, x0:oxH})");
+
+  /* ===== 第三批开关：断行 =====
+     __PMO  末行孤小节罚分 150（末行 1 小节或自然宽 <1/3 行宽；行首是强制断点的不罚）
+     __PMP  V5c 乐句：「4 小节能自然排进一行」的谱（每个完整 4 小节窗口自然宽和 ≤1.15 行宽且刚杆和 ≤ 行宽，占 ≥75%）开乐句罚分，并给这类谱加压缩上限 1.25 */
+  rep('      if(!song.chordOnly || j>=n || secSt[j]) return 0;', '      if(!(song.chordOnly || __pmPhrOn) || j>=n || secSt[j]) return 0;');
+  rep('    const clsOf = (w, aw)=> w>aw? 0 : (w>=aw*0.87? 1 : (w>=aw*0.70? 2 : 3));',
+    '    let __pmPhrOn=false; if(window.__PMP){ let ok=0, tot=0; for(let a=0; a+3<n; a+=4){ let W4=0, R4=0; for(let k=a;k<a+4;k++){ W4+=W[k]; R4+=R[k]; } tot++; if(W4<=1.15*availW && R4<=availW) ok++; } __pmPhrOn = tot>0 && ok/tot>=0.75; }\n' +
+    '    const clsOf = (w, aw)=> w>aw? 0 : (w>=aw*0.87? 1 : (w>=aw*0.70? 2 : 3));');
+  rep('        if(i < j-1 && rg > aw && (rg > aw*SQZ || rg2 > aw)) break;', '        if(i < j-1 && rg > aw && (rg > aw*SQZ || rg2 > aw)) break;\n        if(window.__PMP && __pmPhrOn && i < j-1 && w > aw*1.25) break;');
+  rep('        if(i > 0 && song.measures[i].pull === 1 && song.measures[i].pgbrk !== 1) pen += PULL_PEN;', '        if(window.__PMO && j===n && n>1 && ((j-i===1 || w < aw/3) || (window.__PMOL && w > aw)) && !(i>0 && fb[i])) pen += (window.__PMOP||150);\n        if(i > 0 && song.measures[i].pull === 1 && song.measures[i].pgbrk !== 1) pen += PULL_PEN;');
+  rep('        pen += pPen + (song.chordOnly && innerSec? 120 : 0);', '        pen += pPen + ((song.chordOnly || __pmPhrOn) && innerSec? 120 : 0);');
+
+
+  /* __PMO2：两遍断行——先按原代价排；末行是孤小节（1 小节或 <1/3 行宽、行首不是强制断点）时再排一遍：孤小节罚 100，且任何多小节行压缩比 f>0.5（吃掉一半以上弹簧）不可行；第二遍系统数不多于第一遍才采用 */
+  rep('    cuts.push(n);', '    cuts.push(n);\n    if(window.__PMO2 && !window.__pmSecond && cuts.length>2){ const a0=cuts[cuts.length-2]; let w0=0; for(let k=a0;k<n;k++) w0+=W[k]; if((n-a0===1 || w0 < (availW-indOf(a0))/3) && !(a0>0 && fb[a0])){ let S2=null; window.__pmSecond=true; try{ S2=layoutSystems(); } finally{ window.__pmSecond=false; } if(S2 && S2.length <= cuts.length-1) return S2; } }');
+  rep('        if(window.__PMP && __pmPhrOn && i < j-1 && w > aw*1.25) break;', '        if(window.__PMP && __pmPhrOn && i < j-1 && w > aw*1.25) break;\n        if(window.__pmSecond && i < j-1 && w > aw && (w-aw)/Math.max(1, w-rg) > 0.5) continue;');
+  rep("if(window.__PMO && j===n && n>1 && ((j-i===1 || w < aw/3) || (window.__PMOL && w > aw)) && !(i>0 && fb[i])) pen += (window.__PMOP||150);", "if((window.__PMO || window.__pmSecond) && j===n && n>1 && ((j-i===1 || w < aw/3) || (window.__PMOL && w > aw)) && !(i>0 && fb[i])) pen += (window.__pmSecond? 100 : (window.__PMOP||150));");
+
+  /* ===== 第 2 步：probe/revgeo/mk_pages.py 的 pm_txbx4 段（§2.4.5；审核② geo-M2） ===== */
+  rep('  let y = diagH + 6*vs;\n', '  let y = diagH + 6*vs; if(window.__TXBX && vp && vp.tx) y += vp.tx;\n');
+  rep('  if(vp && vp.z) y += vp.z;   /* v69.7 避让补空：系统底 */', '  if(window.__TXBX){ if(vp && vp.bx) y += vp.bx; } else if(vp && vp.z) y += vp.z;   /* v69.7 避让补空：系统底 */');
+  rep('    if(vp && vp.a[i] && !(window.__PMA && __pmHasPv)) y += vp.a[i];', '    if(vp && vp.a[i] && !(window.__PMA && __pmHasPv) && !(window.__TXBX && window.__TXA0 && i===0)) y += vp.a[i];');
+  rep('      P.a[vi] = dA>-Infinity? Math.max(0, up5(ua+dA)) : 0;', '      P.a[vi] = dA>-Infinity? Math.max(0, up5(ua+dA)) : 0;\n      if(window.__TXBX && window.__TXA0 && vi===0) P.a[vi] = 0;');
+  rep('    P.z = dZ>-Infinity? Math.max(0, up5((U? U.z||0 : 0)+dZ)) : 0;', '    P.z = dZ>-Infinity? Math.max(0, up5((U? U.z||0 : 0)+dZ)) : 0; if(window.__TXBX) P.z = 0;');
+  rep('    if(any) need.set(key, P);\n  });\n  return need;\n}\n/* v70.7 B 组（§3.5 ④）各行上下留白', [
+    '    if(window.__TXBX){ const st3=__pmStIdx(); if(st3.length && !(song.tabVoices||[]).length){',
+    "      const f=st3[0], l=st3[st3.length-1], Rf=AV.rows[si+':'+f], Rl=AV.rows[si+':'+l];",
+    '      const okb=(R,b)=> b[2]>(R.x0||0)+1 && (b[3]-b[1])<=100;',
+    '      if(Rf){ avRowGet(Rf,p); let t=Infinity; Rf.ink.concat(Rf.lyr).forEach(b=>{ if(okb(Rf,b) && b[1]<t) t=b[1]; });',
+    '        if(t<Infinity){ const txU=U? (U.tx||0) : 0; const v=up5(Math.max(0, top-(t-txU)+3.75)); P.tx=v; if(v) any=true; } }',
+    '      if(Rl){ avRowGet(Rl,p); let bb=-Infinity; Rl.ink.concat(Rl.lyr).forEach(b=>{ if(okb(Rl,b) && b[3]>bb) bb=b[3]; });',
+    '        if(bb>-Infinity){ const bxU=U? (U.bx||0) : 0; const v=up5(Math.max(0, bb-(top+h-bxU)+3.75)); P.bx=v; if(v) any=true; } }',
+    '    } }',
+    '    if(any) need.set(key, P);',
+    '  });',
+    '  return need;',
+    '}',
+    '/* v70.7 B 组（§3.5 ④）各行上下留白'].join('\n'));
+  rep('if(JSON.stringify((a&&a.ll)||[])!==JSON.stringify((b&&b.ll)||[]) || ((a&&a.sl)||null)!==((b&&b.sl)||null)) return false;',
+    'if(JSON.stringify((a&&a.ll)||[])!==JSON.stringify((b&&b.ll)||[]) || ((a&&a.sl)||null)!==((b&&b.sl)||null) || ((a&&a.tx)||0)!==((b&&b.tx)||0) || ((a&&a.bx)||0)!==((b&&b.bx)||0)) return false;');
+
+  /* ===== 第 3 步：P16 折算（pm_p16.html 对 pm_txbx4.html）：有词行→下一行先扣 stFloor−6.5（1.5＋2.8(n−1)），其余不扣 ===== */
+  rep('m=Math.max(m, (r[k].t-r[k-1].b)/7.5); return m; };', 'm=Math.max(m, (r[k].t-r[k-1].b)/7.5 - (window.__P16L? (__pmFloor(r[k-1].vi, r[k].vi)-6.5) : 0)); return m; };');
+
+  /* ===== 第 4 步：删 sl（pm_nosl.html 对 pm_p16.html）：系统框已含墨迹外扩，跨系统天际线不再进系统间 ===== */
+  rep('if(vS && vS.sl!=null) LL=Math.max(LL, vS.sl);', 'if(vS && vS.sl!=null && !window.__NOSL) LL=Math.max(LL, vS.sl);');
+  return s;
+}
+
+/* e828b57 的 index.html（git show；取不到就抛错——本脚本只在本机跑，不进 CI） */
+function baseSource() {
+  return execFileSync('git', ['-C', ROOT, 'show', BASE_COMMIT + ':muse-tab/index.html'], { encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] });
+}
+/* 基线页写到临时目录（自证与对拍用），返回文件路径 */
+function baseFile(o) {
+  o = o || {};
+  const src = baseSource(), f = o.out || path.join(os.tmpdir(), 'pyq_v709base_' + BASE_COMMIT.slice(0, 8) + '.html');
+  if (!fs.existsSync(f) || sha(fs.readFileSync(f, 'utf8')) !== sha(src)) fs.writeFileSync(f, src);
+  return f;
+}
+/* 生成探针页：{src 文件, out 文件} → {file, sha256, srcSha256, fromBase} */
+function build(o) {
+  o = o || {};
+  const src = o.src ? fs.readFileSync(o.src, 'utf8') : baseSource();
+  const out = patch(src), h = sha(out);
+  const f = o.out || path.join(os.tmpdir(), 'pyq_v709probe_' + h.slice(0, 8) + '.html');
+  if (!fs.existsSync(f) || sha(fs.readFileSync(f, 'utf8')) !== h) fs.writeFileSync(f, out);
+  return { file: f, sha256: h, srcSha256: sha(src), fromBase: !o.src };
+}
+/* 页内设开关：先删全部开关、AV_LCLR 复位 HEAD 值、清提示与计数，再按 fl 赋值（fl 为空＝全关＝HEAD） */
+async function setSwitches(page, fl) {
+  return page.evaluate(([fl, keys, lclr]) => {
+    for (const k of keys) delete window[k];
+    AV_LCLR = lclr; AV_HINT = null; window.__pmNC = 0; window.__pmPassMax = 0; window.__pmDrop = 0;
+    window.__skyMs = 0; window.__skyN = 0;
+    for (const k in (fl || {})) { if (k === 'AV_LCLR') AV_LCLR = fl[k]; else window[k] = fl[k]; }
+    return true;
+  }, [fl || {}, SW_KEYS, AV_LCLR_HEAD]);
+}
+/* LIB10：曲库种子 lib-os 10 首（tests/v709/keys.js 有 LIB10 时按它的 id，否则按前缀 ^lib-os-；§1.0） */
+function lib10() {
+  const S = JSON.parse(fs.readFileSync(path.join(ROOT, 'api', 'seed-library.json'), 'utf8'));
+  let ids = null;
+  try { const K = require('../v709/keys.js'); if (Array.isArray(K.LIB10) && K.LIB10.length) ids = K.LIB10; } catch (_) {}
+  const L = ids ? ids.map(id => S.find(x => x.id === id)).filter(Boolean) : S.filter(x => /^lib-os-/.test(x.id));
+  if (L.length !== 10) throw new Error('LIB10 应为 10 首，实为 ' + L.length);
+  return L;
+}
+module.exports = { BASE_COMMIT, BASE_SHA256, OUT_SHA256, FAB, FINAL, SW_KEYS, patch, build, baseFile, setSwitches, lib10 };
+
+/* ---------- 量曲库（规格探针 verify/geo2/cap_p16.js 的 run 同口径）：每首 {id, t, pages, geo, sysPg, S:[{y0,y1,st:[{vi,mi,b,t}]}], G 组, lyr 段数} ---------- */
+async function measureLib(page, L, fl, o) {
+  o = o || {};
+  await setSwitches(page, fl);
+  const out = await page.evaluate(([L, pw]) => {
+    const R = [];
+    for (const x of L) {
+      AV_HINT = null;
+      const svg = document.body.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'svg'));
+      const m = migrate(JSON.parse(JSON.stringify(x.data)));
+      const o = renderOffscreen({ song: m, target: svg, pageW: pw, paperW: pw + 30, crop: false });
+      const ks = song; song = m; lyrScan(); const lyr = m.voxVoices.map((_, vi) => lyrRowsOf(vi)); const G = voxGroupsOf(m) || []; song = ks; lyrScan();
+      const st = [], seen = new Set();
+      svg.querySelectorAll('rect[data-row="vox"][data-staffb]').forEach(r => { const vi = +r.getAttribute('data-vi'), mi = +r.getAttribute('data-mi'), sb = +r.getAttribute('data-staffb'); const k = vi + ':' + sb; if (seen.has(k)) return; seen.add(k); st.push({ vi, mi, b: sb, t: sb - 30 }); });
+      const S = o.sysGeo.map(g => ({ y0: g.y0, y1: g.y1, st: [] }));
+      st.forEach(q => { const si = o.sysMea.findIndex(r => q.mi >= r[0] && q.mi <= r[1]); if (si >= 0 && !S[si].st.some(z => z.vi === q.vi)) S[si].st.push(q); });
+      S.forEach(s => s.st.sort((a, c) => a.vi - c.vi));
+      svg.remove();
+      R.push({ id: x.id, t: x.title, pages: o.pages, geo: o.geo, sysPg: o.sysPg, sysMea: o.sysMea, S, G: G.map(g => ({ type: g.type, from: g.from, to: g.to })), lyr });
+    }
+    return { out: R, nc: window.__pmNC || 0, passMax: window.__pmPassMax || 0 };
+  }, [L, o.pageW || 870]);
+  return out;
+}
+/* 同页系统间（上系统末谱线底→下系统首谱线顶，sp）、页数（cap_p16.js stats 同口径） */
+function gapStats(R) {
+  const sy = [];
+  for (const r of R.out) for (let i = 0; i + 1 < r.S.length; i++) { if (r.sysPg[i] !== r.sysPg[i + 1]) continue; const A = r.S[i], C = r.S[i + 1]; if (!A.st.length || !C.st.length) continue; sy.push((C.st[0].t - A.st[A.st.length - 1].b) / 7.5); }
+  const s = sy.slice().sort((a, b) => a - b), f = v => v.toFixed(2);
+  return { pages: R.out.reduce((a, r) => a + r.pages, 0), per: R.out.map(r => r.t.slice(0, 3) + r.pages).join(' '), nc: R.nc,
+    sy: s.length ? f(s[0]) + ' / ' + f(s[Math.floor(s.length / 2)]) + ' / ' + f(s[s.length - 1]) : '—', gt10: s.filter(v => v > 10).length + '/' + s.length };
+}
+/* V3 新口径（§1.1 A4：系统间 ≥max(8.5, 两系统折算后最大谱表间距＋1)）不达标的对（p16.js 同口径） */
+function v3Bad(R) {
+  const bad = [];
+  for (const r of R.out) {
+    const br = (a, c) => r.G.some(g => g.type === 'brace' && g.from <= a && g.to >= c);
+    const fl0 = (a, c) => br(a, c) ? 6.5 : (r.lyr[a] > 0 ? 8 + 2.8 * (r.lyr[a] - 1) : 6.5);
+    const mx = Q => { let m = 0; for (let k = 1; k < Q.length; k++) m = Math.max(m, (Q[k].t - Q[k - 1].b) / 7.5 - (fl0(Q[k - 1].vi, Q[k].vi) - 6.5)); return m; };
+    for (let i = 0; i + 1 < r.S.length; i++) {
+      if (r.sysPg[i] !== r.sysPg[i + 1] || !r.S[i].st.length || !r.S[i + 1].st.length) continue;
+      const A = r.S[i].st, C = r.S[i + 1].st, g = (C[0].t - A[A.length - 1].b) / 7.5, need = Math.max(8.5, mx(A) + 1, mx(C) + 1);
+      if (g < need - 0.05) bad.push(r.t.slice(0, 4) + ' s' + i + ' ' + g.toFixed(2) + '<' + need.toFixed(2));
+    }
+  }
+  return bad;
+}
+/* 自然排满率（非末页；fill_p16.js 同口径：内容顶＝本页首系统 y0，内容底＝页顶＋pgH−padB）与撑满容量（cap_p16.js cap，歌词段数按样本谱） */
+function fillStats(R, padB) {
+  const fs1 = [], fs2 = [];
+  for (const r of R.out) { const step = r.geo.pgH + r.geo.gap;
+    for (let p = 0; p < r.pages - 1; p++) { const idx = r.S.map((s, i) => r.sysPg[i] === p ? i : -1).filter(i => i >= 0); if (!idx.length) continue;
+      const cTop = r.S[idx[0]].y0, cBot = p * step + r.geo.pgH - padB, last = r.S[idx[idx.length - 1]].y1, f = (last - cTop) / (cBot - cTop); fs1.push(f); if (idx.length >= 2) fs2.push(f); } }
+  const avg = a => a.length ? (a.reduce((x, y) => x + y, 0) / a.length).toFixed(3) : '—';
+  return { n: fs1.length, avg: avg(fs1), ge85: fs1.filter(f => f >= 0.85).length, ge65: fs1.filter(f => f >= 0.65).length, n2: fs2.length, avg2: avg(fs2) };
+}
+function capStats(R, padB, clamp) {
+  const SG = 7.5; let n = 0, bad = 0; const L = [];
+  for (const r of R.out) {
+    const step = r.geo.pgH + r.geo.gap, br = (a, c) => r.G.some(g => g.type === 'brace' && g.from <= a && g.to >= c);
+    const fl0 = (a, c) => br(a, c) ? 6.5 : (r.lyr[a] > 0 ? 8 + 2.8 * (r.lyr[a] - 1) : 6.5);
+    for (let p = 0; p < r.pages - 1; p++) {
+      const idx = r.S.map((s, i) => r.sysPg[i] === p ? i : -1).filter(i => i >= 0); if (idx.length < 2) continue;
+      const cTop = r.S[idx[0]].y0, cBot = p * step + r.geo.pgH - padB, last = r.S[idx[idx.length - 1]].y1, f = (last - cTop) / (cBot - cTop);
+      if (f < 0.65) continue;
+      const slack = (cBot - last) / SG; let c = 0; const sysCap = [];
+      for (let k = 0; k + 1 < idx.length; k++) { const A = r.S[idx[k]], C = r.S[idx[k + 1]]; const nat = (C.st[0].t - A.st[A.st.length - 1].b) / SG; const cp = Math.max(Math.min(2 * nat, 20), nat); sysCap.push(cp); c += cp - nat; }
+      idx.forEach((i, k) => { const Q = r.S[i].st; for (let j = 1; j < Q.length; j++) { const a = Q[j - 1].vi, d = Q[j].vi; if (br(a, d)) continue; const nat = (Q[j].t - Q[j - 1].b) / SG, nl = r.lyr[a] || 0;
+        let cp = nl > 0 ? Math.max(11 + 2.8 * (nl - 1), nat) : nat + 3;
+        const adj = []; if (k > 0) adj.push(sysCap[k - 1]); if (k + 1 < idx.length) adj.push(sysCap[k]);
+        if (clamp && adj.length) cp = Math.min(cp, Math.min(...adj) - 1 + (fl0(a, d) - 6.5));
+        cp = Math.max(cp, nat); c += cp - nat; } });
+      n++;
+      if (c + 1 / SG < slack) { bad++; L.push(r.t.slice(0, 4) + ' p' + (p + 1) + ' f=' + f.toFixed(2) + ' 余量 ' + slack.toFixed(1) + ' 可撑 ' + c.toFixed(1)); }
+    }
+  }
+  return { n, bad, L };
+}
+
+/* ---------- 自证（--selftest）：S0/S1 生成逐字节、S2/S3 全关＝HEAD、S4–S6 定稿口径关键数（规格 §2.1 / §2.5 / §1.1 A4 / A5 / A6 引用的探针数） ---------- */
+const EXPECT = {
+  FINAL: { pages: 52, per: '圣母颂5 摇篮曲2 夏威夷4 阿特拉7 城市（5 侏儒（15 铁匠（2 去会情4 土拨鼠2 天鹅之6', nc: 0, sy: '8.49 / 9.21 / 12.81', gt10: '33/116',
+    fill: { n: 42, avg: '0.892', ge85: 31 }, cap: ['阿特拉斯 p3', '阿特拉斯 p4', '阿特拉斯 p5', '阿特拉斯 p6', '土拨鼠（ p1'], v3: 0 },
+  FAB: { pages: 51, sy: '9.00 / 9.15 / 18.07', gt10: '36/117' },
+  HEAD: { pages: 81, per: '圣母颂7 摇篮曲3 夏威夷8 阿特拉10 城市（8 侏儒（27 铁匠（3 去会情5 土拨鼠3 天鹅之7', sy: '11.07 / 16.63 / 18.33', gt10: '88/88', v3: 7 }
+};
+async function selftest(o) {
+  const { chromium } = require('playwright');
+  let pass = 0, total = 0;
+  const T = (ok, name, d) => { total++; if (ok) pass++; console.log((ok ? '✅' : '❌') + ' ' + name + (d ? '：' + d : '')); };
+  const B = build(o);
+  console.log('探针页 ' + B.file + '（sha256 ' + B.sha256.slice(0, 16) + '…）');
+  if (B.fromBase) {
+    T(B.srcSha256 === BASE_SHA256, 'S0 输入＝e828b57:muse-tab/index.html', B.srcSha256.slice(0, 16));
+    T(B.sha256 === OUT_SHA256, 'S1 输出与规格探针页 verify/geo2/pm_nosl.html 逐字节相同', B.sha256.slice(0, 16) + ' vs ' + OUT_SHA256.slice(0, 16));
+  }
+  const headF = o.src || baseFile();
+  const br = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/opt/pw-browsers/chromium' });
+  const open = async f => { const ctx = await br.newContext({ viewport: { width: 1440, height: 900 } }); const pg = await ctx.newPage(); const errs = [];
+    pg.on('pageerror', e => errs.push(e.message)); pg.on('dialog', d => d.dismiss().catch(() => {}));
+    await pg.goto('file://' + f); await pg.waitForTimeout(2500); await pg.evaluate(() => document.fonts.ready); return { ctx, pg, errs }; };
+  const H = await open(headF), P = await open(B.file);
+  /* S2：dbg4.js 原样口径（EX10 / EX12，870） */
+  const dbg4 = pg => pg.evaluate(() => { const out = []; for (const i of [10, 12]) { const s = document.body.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'svg'));
+    const o = renderOffscreen({ song: migrate(EXAMPLES[i].make()), target: s, pageW: 870, paperW: 900 }); out.push('EX' + i + '@870 ' + o.sysMea.map(r => r[1] - r[0] + 1).join('+') + ' w=' + o.w); s.remove(); } return out.join(' | '); });
+  await setSwitches(P.pg, {});
+  const d0 = await dbg4(H.pg), d1 = await dbg4(P.pg);
+  T(d0 === d1, 'S2 开关全关＝HEAD（dbg4.js 口径：EX10 / EX12 @870 断行与版宽）', d1);
+  /* S3：全关时 EXAMPLES 全部＋LIB10 离屏 innerHTML 与编辑器 #score 逐字节（sha256） */
+  const L = lib10();
+  const dump = pg => pg.evaluate(async L => {
+    const h = async t => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))).map(b => b.toString(16).padStart(2, '0')).join('');
+    const r = [];
+    const one = async (tag, m) => { AV_HINT = null; const s = document.body.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'svg'));
+      const o = renderOffscreen({ song: m, target: s, pageW: 870, paperW: 900, crop: false }); r.push(tag + ' ' + o.pages + 'p ' + (await h(s.innerHTML)).slice(0, 16)); s.remove(); };
+    for (let i = 0; i < EXAMPLES.length; i++) await one('EX' + i, migrate(EXAMPLES[i].make()));
+    for (const x of L) await one(x.id, migrate(JSON.parse(JSON.stringify(x.data))));
+    r.push('#score ' + (await h(document.getElementById('score').innerHTML)).slice(0, 16));
+    return r; }, L);
+  const h0 = await dump(H.pg), h1 = await dump(P.pg), dif = h0.filter((x, i) => x !== h1[i]);
+  T(h0.length === h1.length && !dif.length, 'S3 开关全关时离屏 innerHTML 与 #score 逐字节＝HEAD（EXAMPLES ' + (h0.length - L.length - 1) + ' 份＋LIB10＋编辑器缺省谱）', dif.length ? '不同 ' + dif.length + '：' + dif.slice(0, 4).join('；') : h0.length + ' 项同');
+  /* S4–S6：定稿口径 / FAB / HEAD 关键数 */
+  const padB = 42;   /* __PMPAD 时 870 下 PG_PAD_BOT＝ceil(10mm)＝42 */
+  const RF = await measureLib(P.pg, L, FINAL), gF = gapStats(RF), fF = fillStats(RF, padB), cF = capStats(RF, padB, false), vF = v3Bad(RF), E = EXPECT.FINAL;
+  console.log('   定稿口径 FINAL：总页 ' + gF.pages + '（' + gF.per + '）不收敛 ' + gF.nc + ' 最大遍 ' + RF.passMax + ' | 同页系统间 ' + gF.sy + ' sp，>10 ' + gF.gt10 +
+    ' | 自然排满率（非末页 ' + fF.n + '）均值 ' + fF.avg + '，≥0.85 ' + fF.ge85 + '，≥0.65 ' + fF.ge65 + ' | 撑到上限仍不满 ' + cF.bad + '/' + cF.n + ' 页 | V3 不达标 ' + vF.length);
+  cF.L.forEach(s => console.log('     ' + s));
+  T(gF.pages === E.pages && gF.per === E.per && gF.nc === E.nc, 'S4 定稿口径 LIB10@870 页数＝52（规格 §2.5 / §2.13 L0）、不收敛 0', gF.pages + '（' + gF.per + '）NC ' + gF.nc);
+  T(gF.sy === E.sy && gF.gt10 === E.gt10 && vF.length === E.v3, 'S4b 同页系统间 8.49 / 9.21 / 12.81 sp、>10 sp 33/116、V3 折算口径 0 不达标（§2.1 P16、§2.5）', gF.sy + '，' + gF.gt10 + '，V3 ' + vF.length);
+  T(fF.n === E.fill.n && fF.avg === E.fill.avg && fF.ge85 === E.fill.ge85 && cF.bad === E.cap.length && E.cap.every((c, i) => (cF.L[i] || '').startsWith(c)),
+    'S5 自然排满率均值 0.892、≥0.85 31/42；撑到上限仍不满 5 页（阿特拉斯 p3–p6、土拨鼠 p1；§1.1 A5 / §2.13 L2）', fF.avg + '，' + fF.ge85 + '/' + fF.n + '，' + cF.bad + ' 页');
+  const RA = await measureLib(P.pg, L, FAB), gA = gapStats(RA);
+  T(gA.pages === EXPECT.FAB.pages && gA.sy === EXPECT.FAB.sy && gA.gt10 === EXPECT.FAB.gt10, 'S6a FAB（无 tx/bx）51 页、系统间 9.00 / 9.15 / 18.07（probe/final/txbx4.log）', gA.pages + '，' + gA.sy + '，' + gA.gt10);
+  const RH = await measureLib(H.pg, L, {}), gH = gapStats(RH), vH = v3Bad(RH);
+  T(gH.pages === EXPECT.HEAD.pages && gH.per === EXPECT.HEAD.per && gH.sy === EXPECT.HEAD.sy && gH.gt10 === EXPECT.HEAD.gt10 && vH.length === EXPECT.HEAD.v3,
+    'S6b HEAD 81 页、系统间 11.07 / 16.63 / 18.33、V3 折算口径不达标 7 对（铁匠、土拨鼠；§1.1 A4 修前红）', gH.pages + '，' + gH.sy + '，V3 ' + vH.length + '：' + vH.join('；'));
+  const errs = H.errs.concat(P.errs);
+  T(!errs.length, 'S7 页面无 pageerror', errs.slice(0, 3).join(' | '));
+  await br.close();
+  console.log((pass === total ? '✅' : '❌') + ' v709_probe 自证 ' + pass + '/' + total);
+  return pass === total;
+}
+
+module.exports.measureLib = measureLib; module.exports.gapStats = gapStats; module.exports.v3Bad = v3Bad; module.exports.fillStats = fillStats; module.exports.capStats = capStats;
+module.exports.selftest = selftest; module.exports.EXPECT = EXPECT;
+
+if (require.main === module) {
+  const A = process.argv.slice(2), arg = k => { const i = A.indexOf(k); return i >= 0 ? A[i + 1] : undefined; };
+  const o = { src: arg('--src'), out: arg('--out') };
+  if (A.includes('--selftest')) selftest(o).then(ok => process.exit(ok ? 0 : 1)).catch(e => { console.error(e); process.exit(2); });
+  else { const B = build(o); console.log(B.file + '\nsha256 ' + B.sha256 + (B.fromBase ? (B.sha256 === OUT_SHA256 ? '（＝规格探针页 pm_nosl.html）' : '（≠规格探针页 pm_nosl.html！）') : '')); }
+}
