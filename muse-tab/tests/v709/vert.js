@@ -413,12 +413,18 @@ module.exports = {
       if (has !== true) G(false, 'V8b 不收敛计数 SKY_NC＝0、人为不收敛（__v709NC）：遍数＝3、SKY_NC>0 且热排＝冷排', '页面没有 SKY_NC（新功能，天际线合入前不存在；不算修前红，规格 §7.3）');
       else {
         const nc = HC.filter(x => x.r && ((x.r.ncA || 0) > 0 || (x.r.ncB || 0) > 0 || (x.r.ncH || 0) > 0)).map(x => nm(x.s));
+        /* 方括号组样本（审核② geo-M3：起草稿写法一的方括号钩会在这些谱上不收敛）：必须在样本里（夏威夷骊歌、合成 SATB 方括号例；送别三部合唱是纯简谱，jpBracket / jpSky 之后才走天际线） */
+        const brk = HC.filter(x => (x.s.song.voxGroups || []).some(g => g && g.type === 'bracket'));
+        const brkMiss = ['夏威夷骊歌', '合成 SATB'].filter(k => !brk.some(x => String(x.s.name).includes(k)));
         const ave = SEED.find(x => x.id === 'lib-os-lc6389103');
         await EV(pg, () => { window.__v709NC = true; AV_HINT = null; });
         let r = null; try { r = await EV(pg, s0 => __v9.hotCold(s0), ave.song); } finally { await EV(pg, () => { delete window.__v709NC; AV_HINT = null; }); }
-        const okNC = r && !r.err && r.pA === 3 && r.ncA > 0 && r.hot;
-        G(!nc.length && okNC, 'V8b 不收敛：' + HC.length + ' 份样本（含夏威夷骊歌、送别三部合唱、合成 SATB 方括号例）冷 / 热排 SKY_NC 增量 0；__v709NC 排圣母颂遍数＝3、SKY_NC>0、同对象连排第二次＝新拷贝冷排',
-          'SKY_NC>0：' + (nc.join('、') || '无') + '｜人为不收敛 ' + J(r && { p: r.pA, nc: r.ncA, hot: r.hot }));
+        /* 人为不收敛：冷排 3 遍、SKY_NC 增；同对象连排第二次（删了不收敛系统的提示，从底起）同样 3 遍、innerHTML＝新拷贝冷排；两次冷排相同 */
+        const okNC = r && !r.err && r.pA === 3 && r.ncA > 0 && r.pH === 3 && r.hot && r.cold;
+        ctx.note('V8b 方括号组样本 ' + brk.length + ' 份（冷排遍数 / SKY_NC 增量）：' + brk.map(x => nm(x.s) + ' ' + (x.r ? x.r.pA + '/' + x.r.ncA : '—')).join('、') +
+          '｜__v709NC 圣母颂 ' + J(r && { 冷排遍: r.pA, 冷排NC: r.ncA, 热排遍: r.pH, 热排NC: r.ncH, 热等冷: r.hot, 冷等冷: r.cold }));
+        G(!nc.length && okNC && !brkMiss.length, 'V8b 不收敛：' + HC.length + ' 份样本（含方括号组：夏威夷骊歌、送别三部合唱、合成 SATB 方括号例）冷 / 热排 SKY_NC 增量 0；__v709NC 排圣母颂冷排遍数＝3、SKY_NC>0，同对象连排第二次同为 3 遍且＝新拷贝冷排',
+          'SKY_NC>0：' + (nc.join('、') || '无') + (brkMiss.length ? '｜缺方括号组样本：' + brkMiss.join('、') : '') + '｜人为不收敛 ' + J(r && { p: r.pA, nc: r.ncA, pH: r.pH, ncH: r.ncH, hot: r.hot, cold: r.cold }));
       }
     }
 
