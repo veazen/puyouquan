@@ -1,0 +1,94 @@
+{
+  "v": 3,
+  "title": "fn_staff_high（五线谱和弦框 × 高音加线）",
+  "singer": "",
+  "lyricist": "",
+  "composer": "",
+  "maker": "",
+  "key": "C",
+  "beats": 4,
+  "unit": 4,
+  "tempo": 90,
+  "capo": 0,
+  "customChords": {},
+  "inst": "guitar",
+  "tabVoices": [],
+  "voxVoices": ["旋律1"],
+  "voxNotations": ["staff"],
+  "lyricLines": 0,
+  "measures": [
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":4,"dotted":false,"deg":6,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"F"},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":2,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":2,"lyrics":[],"tie":false,"chord":"Am"},
+          {"dur":4,"dotted":false,"deg":5,"acc":"","oct":2,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":8,"dotted":false,"deg":7,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"G7"},
+          {"dur":8,"dotted":false,"deg":2,"acc":"","oct":2,"lyrics":[],"tie":false},
+          {"dur":8,"dotted":false,"deg":4,"acc":"","oct":2,"lyrics":[],"tie":false},
+          {"dur":8,"dotted":false,"deg":6,"acc":"","oct":2,"lyrics":[],"tie":false},
+          {"dur":2,"dotted":false,"deg":1,"acc":"","oct":3,"lyrics":[],"tie":false,"chord":"C"}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"Em"},
+          {
+            "dur": 4,
+            "dotted": false,
+            "deg": 6,
+            "acc": "",
+            "oct": 1,
+            "lyrics": [],
+            "tie": false,
+            "chord": "Am",
+            "adds": [{"deg":1,"acc":"","oct":2},{"deg":3,"acc":"","oct":2}]
+          },
+          {"dur":4,"dotted":false,"deg":2,"acc":"","oct":2,"lyrics":[],"tie":false,"chord":"Dm"},
+          {"dur":4,"dotted":false,"deg":7,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"G"}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false,
+      "volta": 1,
+      "label": "A"
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {
+            "dur": 1,
+            "dotted": false,
+            "deg": 1,
+            "acc": "",
+            "oct": 2,
+            "lyrics": [],
+            "tie": false,
+            "chord": "C",
+            "adds": [{"deg":3,"acc":"","oct":2},{"deg":5,"acc":"","oct":2}]
+          }
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false,
+      "finalBar": true
+    }
+  ]
+}

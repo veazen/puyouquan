@@ -1,0 +1,189 @@
+{
+  "v": 3,
+  "title": "tb_strum（扫弦 / 琶音）",
+  "singer": "",
+  "lyricist": "",
+  "composer": "",
+  "maker": "",
+  "key": "C",
+  "beats": 4,
+  "unit": 4,
+  "tempo": 90,
+  "capo": 0,
+  "customChords": {},
+  "inst": "guitar",
+  "tabVoices": ["吉他1"],
+  "voxVoices": [],
+  "lyricLines": 0,
+  "measures": [
+    {
+      "tabs": [
+        [
+          {
+            "dur": 4,
+            "dotted": false,
+            "chord": "C",
+            "notes": [{"s":5,"f":3},{"s":4,"f":2},{"s":3,"f":0},{"s":2,"f":1},{"s":1,"f":0}],
+            "strum": "d",
+            "tech": ""
+          },
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":5,"f":3},{"s":4,"f":2},{"s":3,"f":0},{"s":2,"f":1},{"s":1,"f":0}],
+            "strum": "d",
+            "tech": ""
+          },
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":5,"f":3},{"s":4,"f":2},{"s":3,"f":0},{"s":2,"f":1},{"s":1,"f":0}],
+            "strum": "u",
+            "tech": ""
+          },
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":5,"f":3},{"s":4,"f":2},{"s":3,"f":0},{"s":2,"f":1},{"s":1,"f":0}],
+            "strum": "u",
+            "tech": ""
+          },
+          {
+            "dur": 8,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":5,"f":3},{"s":4,"f":2},{"s":3,"f":0},{"s":2,"f":1},{"s":1,"f":0}],
+            "strum": "d",
+            "tech": ""
+          },
+          {
+            "dur": 4,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":5,"f":3},{"s":4,"f":2},{"s":3,"f":0},{"s":2,"f":1},{"s":1,"f":0}],
+            "strum": "u",
+            "tech": ""
+          }
+        ]
+      ],
+      "voxes": [],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [
+        [
+          {
+            "dur": 2,
+            "dotted": false,
+            "chord": "Am",
+            "notes": [{"s":5,"f":0},{"s":4,"f":2},{"s":3,"f":2},{"s":2,"f":1},{"s":1,"f":0}],
+            "strum": "arp",
+            "tech": ""
+          },
+          {
+            "dur": 2,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":5,"f":0},{"s":4,"f":2},{"s":3,"f":2},{"s":2,"f":1},{"s":1,"f":0}],
+            "strum": "arpd",
+            "tech": ""
+          }
+        ]
+      ],
+      "voxes": [],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [
+        [
+          {
+            "dur": 4,
+            "dotted": false,
+            "chord": "G",
+            "notes": [{"s":6,"f":3},{"s":5,"f":2},{"s":4,"f":0},{"s":3,"f":0},{"s":2,"f":0},{"s":1,"f":3}],
+            "strum": "d",
+            "tech": "",
+            "strumTop": 1,
+            "strumBot": 3
+          },
+          {
+            "dur": 4,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":6,"f":3},{"s":5,"f":2},{"s":4,"f":0},{"s":3,"f":0},{"s":2,"f":0},{"s":1,"f":3}],
+            "strum": "u",
+            "tech": "",
+            "strumTop": 1,
+            "strumBot": 3
+          },
+          {
+            "dur": 4,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":6,"f":3},{"s":5,"f":2},{"s":4,"f":0},{"s":3,"f":0},{"s":2,"f":0},{"s":1,"f":3}],
+            "strum": "d",
+            "tech": "",
+            "strumTop": 4,
+            "strumBot": 6
+          },
+          {
+            "dur": 4,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":6,"f":3},{"s":5,"f":2},{"s":4,"f":0},{"s":3,"f":0},{"s":2,"f":0},{"s":1,"f":3}],
+            "strum": "u",
+            "tech": "",
+            "strumN": 4,
+            "strumAnchor": "t"
+          }
+        ]
+      ],
+      "voxes": [],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [
+        [
+          {
+            "dur": 2,
+            "dotted": false,
+            "chord": "Am",
+            "notes": [{"s":5,"f":0},{"s":4,"f":2},{"s":3,"f":2},{"s":2,"f":1},{"s":1,"f":0}],
+            "strum": "arp",
+            "tech": "",
+            "strumTop": 2,
+            "strumBot": 5
+          },
+          {
+            "dur": 4,
+            "dotted": false,
+            "chord": "C",
+            "notes": [{"s":5,"f":3},{"s":4,"f":2},{"s":3,"f":0},{"s":2,"f":1},{"s":1,"f":0}],
+            "strum": "arpd",
+            "tech": "",
+            "strumTop": 1,
+            "strumBot": 4
+          },
+          {
+            "dur": 4,
+            "dotted": false,
+            "chord": "",
+            "notes": [{"s":5,"f":3},{"s":4,"f":2},{"s":3,"f":0},{"s":2,"f":1},{"s":1,"f":0}],
+            "strum": "d",
+            "tech": ""
+          }
+        ]
+      ],
+      "voxes": [],
+      "repeatStart": false,
+      "repeatEnd": false,
+      "finalBar": true
+    }
+  ]
+}

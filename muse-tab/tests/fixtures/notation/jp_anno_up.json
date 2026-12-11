@@ -1,0 +1,46 @@
+{
+  "v": 3,
+  "title": "jp_anno_up（简谱上移表情与标注）",
+  "singer": "",
+  "lyricist": "",
+  "composer": "",
+  "maker": "",
+  "key": "C",
+  "beats": 4,
+  "unit": 4,
+  "tempo": 90,
+  "capo": 0,
+  "customChords": {},
+  "inst": "guitar",
+  "tabVoices": [],
+  "voxVoices": ["旋律1"],
+  "lyricLines": 0,
+  "measures": [
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false,"dyn":"mp","dyn2":"espress."},
+          {"dur":4,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false,"anno":"solo","dyn":"p"},
+          {"dur":4,"dotted":false,"deg":6,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false,"dyn":"mf","dyn2":"dolce"},
+          {"dur":4,"dotted":false,"deg":7,"acc":"","oct":0,"lyrics":[],"tie":false,"anno":"tutti","dyn":"f"},
+          {"dur":2,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false,
+      "finalBar": true
+    }
+  ]
+}

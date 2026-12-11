@@ -736,6 +736,158 @@ putJson(NOTA, 'fn_audit_chord.json', makeChordAudit());
   ], xml));
 }
 
+/* =====================================================================================================
+   v70.9 第 0 步 0b 第 4 项（docs/spec-2026-12-v709.md §8.3 0b ④）：a 分页断行组的 jp_phrase_breaks（§2.10.4、B3）、
+   b 的 12 份（§3.12 普查样本：jp_arc_clear jp_hairpin jp_dots jp_double_dot jp_rest_compound jp_choir_bracket jp_anno_up jp_plain_rows
+   fn_upper_band fn_staff_high tab_chord_marks jp_dense_diag）、互通线 tb_strum / tb_strum_mute（§5.5 IO1 / IO8）。
+   只建夹具（v70.8.1 谱面上复现规格写的现象），断言由各组第一个提交写；docs/notation-coverage.md 暂不打勾（断言还没写）。
+   ===================================================================================================== */
+{
+  const C = 'C', G = 'G';
+  /* ---- jp_phrase_breaks：「9 首简谱示例」EX5、6、10、11、13、15、17、18、20 的数据拷贝（§2.10.4 / D-17；断言 B3 行首在 4 小节边界、末行孤小节 0）----
+     有 seedId 的 7 份取 api/seed-library.json 的 data（deploy/build-library.js 由同名 EXAMPLES 条目经质量门生成，title / 署名按曲库）；
+     没有 seedId 的 EX5（presetFunc）、EX6（presetRepeat）是纯数据函数：从 index.html 取函数原文，在空沙箱里求值（不依赖页面其余代码）。
+     EXAMPLES 改了：按 seedId / 名字对上后重跑本脚本（--check 会报不同）。另核 index.html 的 PRESETS 行：名字与 seedId / make 同在一行，对不上就抛错 */
+  {
+    const ROOTD = path.join(__dirname, '..', '..', '..', '..'), IDX = fs.readFileSync(path.join(ROOTD, 'muse-tab', 'index.html'), 'utf8');
+    const SEEDS = JSON.parse(fs.readFileSync(path.join(ROOTD, 'api', 'seed-library.json'), 'utf8'));
+    const vm = require('vm');
+    const fnSrc = nm => { const a = IDX.indexOf('\nfunction ' + nm + '(){'); if (a < 0) throw new Error('index.html 里找不到 ' + nm); return IDX.slice(a + 1, IDX.indexOf('\nfunction ', a + 10)); };
+    const PH9 = [
+      { ex: 5, name: '流行进行（功能谱）', make: 'presetFunc' }, { ex: 6, name: '反复与段落示例', make: 'presetRepeat' },
+      { ex: 10, name: '送别（歌谱）', seedId: 'lib-ex-songbie' }, { ex: 11, name: '欢乐颂（四部合唱）', seedId: 'lib-ex-huanlesong-satb' },
+      { ex: 13, name: '欢乐颂（教学对照谱）', seedId: 'lib-ex-huanlesong-dz' }, { ex: 15, name: '流行副歌（功能谱·进阶）', seedId: 'lib-ex-liuxing-fuge' },
+      { ex: 17, name: '二胡练习曲（二胡简谱）', seedId: 'lib-ex-erhu-lianxi' }, { ex: 18, name: '送别（简谱三部合唱）', seedId: 'lib-ex-songbie-hechang' },
+      { ex: 20, name: '视唱谱例 · G 大调（简谱）', seedId: 'lib-ex-shichang-g' }];
+    const list = PH9.map(x => {
+      const line = IDX.split('\n').find(l => l.indexOf("{name:'" + x.name + "'") >= 0);
+      if (!line || (x.seedId ? line.indexOf("seedId:'" + x.seedId + "'") < 0 : line.indexOf('make:' + x.make) < 0)) throw new Error('EXAMPLES 条目对不上：' + x.name);
+      const sd = x.seedId ? SEEDS.find(q => q.id === x.seedId) : null;
+      if (x.seedId && !sd) throw new Error('曲库种子里没有 ' + x.seedId);
+      return { ex: x.ex, name: x.name, seedId: x.seedId || null, src: x.seedId ? 'seed' : 'make:' + x.make, song: x.seedId ? sd.data : vm.runInNewContext(fnSrc(x.make) + '\n' + x.make + '()', {}) };
+    });
+    putJson(NOTA, 'jp_phrase_breaks.json', { fixture: 'jp_phrase_breaks', spec: 'docs/spec-2026-12-v709.md §2.10.4（D-17）、§1.1 A19 / §7.2 B3',
+      note: '9 首简谱示例的数据拷贝；断言 B3：行首全在 4 小节边界（弱起扣 1、段落起点重新计数）、每行小节数是 4 的倍数、末行孤小节 0；v70.8.1 现状：送别 5+5+5+1，5 份 5+3（§1.1 A19）',
+      list });
+  }
+
+  /* ---- jp_arc_clear：连音线 / 连音弧避让（JP5、JP13；notation-coverage :60；M14 / J6）：弧跨和音、演奏法、延长号、震音、倚音、高八度点、行首续弧 × 𝄋 ---- */
+  putJson(NOTA, 'jp_arc_clear.json', jpSong('jp_arc_clear（简谱弧线避让）', C, [
+    { voxes: [[V(8, 'E4', C, { tup: 3 }), V(8, 'G4', C, { tup: 3, adds: [A('C5', C), A('E5', C)] }), V(8, 'A4', C, { tup: 3 }),
+      V(4, 'C5', C, { tie: true, adds: [A('E5', C, { tie: true })] }), V(4, 'C5', C, { adds: [A('E5', C)] }), V(4, 'G4', C)]] },
+    { voxes: [[V(8, 'C5', C, { tup: 3 }), V(8, 'D5', C, { tup: 3, artic: 'accent' }), V(8, 'E5', C, { tup: 3 }),
+      V(4, 'G4', C, { tie: true, artic: 'tenuto' }), V(4, 'G4', C, { artic: 'marcato' }), V(4, 'E4', C)]] },
+    { voxes: [[V(4, 'E5', C, { tie: true }), V(4, 'E5', C, { ferm: true }), V(8, 'D5', C, { tup: 3 }), V(8, 'C5', C, { tup: 3, ferm: true }), V(8, 'B4', C, { tup: 3 }), V(4, 'C5', C)]] },
+    { voxes: [[V(4, 'G4', C, { tie: true, trem: 2 }), V(4, 'G4', C, { trem: 2 }), V(8, 'F4', C, { tup: 3 }), V(8, 'E4', C, { tup: 3, trem: 1 }), V(8, 'D4', C, { tup: 3 }), V(4, 'C4', C)]] },
+    { voxes: [[V(8, 'C5', C, { tup: 3 }), V(8, 'D5', C, { tup: 3, grace: { deg: 3, oct: 1 } }), V(8, 'C5', C, { tup: 3 }),
+      V(4, 'C6', C, { tie: true }), V(4, 'C6', C), V(4, 'E6', C, { tie: true })]], x: { brk: 1 } },
+    { voxes: [[V(4, 'E6', C), V(8, 'D6', C, { tup: 3 }), V(8, 'E6', C, { tup: 3, orn: 'tr' }), V(8, 'D6', C, { tup: 3 }), V(2, 'C6', C)]], x: { segno: true } },
+    { voxes: [[V(2, 'E4', C, { tie: true, adds: [A('G4', C, { tie: true }), A('C5', C, { tie: true })] }), V(2, 'E4', C, { adds: [A('G4', C), A('C5', C)] })]], x: { finalBar: true } },
+  ]));
+
+  /* ---- jp_hairpin：发夹穿过中间列低音点、跨行续段压下一行力度字（JP6；notation-coverage :73） ---- */
+  putJson(NOTA, 'jp_hairpin.json', jpSong('jp_hairpin（简谱发夹）', C, [
+    { voxes: [[V(4, 'G3', C, { dyn: '<', dynTo: { mi: 0, ci: 3 } }), V(4, 'A3', C), V(4, 'B3', C), V(4, 'C4', C)]] },
+    { voxes: [[V(4, 'C4', C, { dyn: '>', dynTo: { mi: 1, ci: 3 } }), V(4, 'G2', C), V(4, 'A2', C), V(4, 'C4', C)]] },
+    { voxes: [[V(4, 'E4', C, { dyn: 'mp' }), V(4, 'F4', C), V(4, 'G3', C, { dyn: '<', dynTo: { mi: 3, ci: 2 } }), V(4, 'A3', C)]], x: { brk: 1 } },
+    { voxes: [[V(4, 'C5', C, { dyn: 'mf' }), V(4, 'B3', C), V(4, 'C4', C), V(4, 'D4', C)]] },
+    { voxes: [[V(4, 'E4', C, { dyn: 'cresc.', dynTo: { mi: 5, ci: 1 } }), V(4, 'G3', C), V(4, 'A3', C), V(4, 'B3', C)]] },
+    { voxes: [[V(4, 'C4', C), V(4, 'E4', C, { dyn: 'f' }), V(2, 'C4', C)]], x: { finalBar: true } },
+  ]));
+
+  /* ---- jp_dots：附点（四分及更短、双附点四分；JP17：附点 cy −4 偏下，GB 在数字字墨中部 −6.2；M17） ---- */
+  putJson(NOTA, 'jp_dots.json', jpSong('jp_dots（简谱附点）', C, [
+    { voxes: [[V(4, 'C4', C, { dotted: true }), V(8, 'D4', C), V(4, 'E4', C, { dotted: true }), V(8, 'F4', C)]] },
+    { voxes: [[V(8, 'G4', C, { dotted: true }), V(16, 'A4', C), V(8, 'B4', C, { dotted: true }), V(16, 'C5', C), V(4, 'D5', C, { dotted: true }), V(8, 'E5', C)]] },
+    { voxes: [[V(4, 'G5', C, { dotted: 2 }), V(16, 'A5', C), V(4, 'C6', C, { dotted: true }), V(8, 'B3', C)]] },
+    { voxes: [[V(4, 'G3', C, { dotted: true }), V(8, 'A3', C), V(4, null, C, { dotted: true }), V(8, 'C4', C)]], x: { finalBar: true } },
+  ]));
+
+  /* ---- jp_double_dot：双附点二分 / 全音符（JP9：「增时线＋附点」混写；GB 写「只显示的八分数字＋连音线」、休止 0 0 0 0̲；M18） ---- */
+  putJson(NOTA, 'jp_double_dot.json', jpSong('jp_double_dot（简谱双附点二分）', C, [
+    { voxes: [[V(2, 'C4', C, { dotted: 2 }), V(8, 'D4', C)]] },
+    { voxes: [[V(2, 'E4', C, { dotted: true }), V(4, 'F4', C)]] },
+    { voxes: [[V(1, 'G4', C)]] },
+    { voxes: [[V(2, null, C, { dotted: 2 }), V(8, 'C5', C)]] },
+    { voxes: [[V(2, 'A4', C, { dotted: 2 }), V(8, 'G4', C)]], x: { finalBar: true } },
+  ]));
+
+  /* ---- jp_rest_compound：x/8 复拍子休止按大拍写 0·（JP16：6/8 现印「0 0 0」；M19）；9/8、12/8 用小节拍号 ---- */
+  putJson(NOTA, 'jp_rest_compound.json', song({ title: 'jp_rest_compound（复拍子休止）', key: C, beats: 6, unit: 8, voxVoices: ['旋律1'], measures: [
+    { voxes: [[V(2, null, C, { dotted: true })]] },
+    { voxes: [[V(4, 'C5', C, { dotted: true }), V(4, null, C, { dotted: true })]] },
+    { voxes: [[V(2, null, C, { dotted: true }), V(4, 'E4', C, { dotted: true })]], x: { beats: 9, unit: 8 } },
+    { voxes: [[V(4, 'G4', C, { dotted: true }), V(2, null, C, { dotted: true })]], x: { beats: 9, unit: 8 } },
+    { voxes: [[V(1, null, C, { dotted: true })]], x: { beats: 12, unit: 8 } },
+    { voxes: [[V(4, 'C5', C, { dotted: true }), V(2, null, C, { dotted: true }), V(4, 'C5', C, { dotted: true })]], x: { beats: 12, unit: 8, finalBar: true } },
+  ] }));
+
+  /* ---- jp_choir_bracket：简谱四部合唱、显式方括号组（JP4：谱面不画、导出写 part-group；§3.11） ---- */
+  { const ly = ['让', '我', '们', '来', '齐', '声', '歌', '唱'];
+    const S = [['E4', 'E4', 'F4', 'G4'], ['G4', 'F4', 'E4', 'D4']], Al = [['C4', 'C4', 'D4', 'E4'], ['E4', 'D4', 'C4', 'B3']], T = [['G3', 'G3', 'A3', 'C4'], ['C4', 'A3', 'G3', 'G3']], B = [['C3', 'C3', 'D3', 'C3'], ['C3', 'D3', 'E3', 'G2']];
+    const mm = k => ({ voxes: [S[k].map((p, i) => V(4, p, C, { lyrics: [ly[k * 4 + i]] })), Al[k].map(p => V(4, p, C)), T[k].map(p => V(4, p, C)), B[k].map(p => V(4, p, C))] });
+    putJson(NOTA, 'jp_choir_bracket.json', song({ title: 'jp_choir_bracket（简谱合唱方括号）', key: C, voxVoices: ['女高', '女低', '男高', '男低'], lyricLines: 1,
+      top: { voxGroups: [{ type: 'bracket', from: 0, to: 3 }] }, measures: [mm(0), mm(1), mm(0), Object.assign(mm(1), { x: { finalBar: true } })] })); }
+
+  /* ---- jp_anno_up：登记 C14（上移的第二表情与标注相叠：第 1 列 mp＋espress.、第 2 列 solo＋p；870 宽叠 7.5×5.2px、600 宽叠 9.3×6.0px；JC1） ---- */
+  putJson(NOTA, 'jp_anno_up.json', jpSong('jp_anno_up（简谱上移表情与标注）', C, [
+    { voxes: [[V(4, 'E4', C, { dyn: 'mp', dyn2: 'espress.' }), V(4, 'G4', C, { anno: 'solo', dyn: 'p' }), V(4, 'A4', C), V(4, 'G4', C)]] },
+    { voxes: [[V(4, 'C5', C, { dyn: 'mf', dyn2: 'dolce' }), V(4, 'B4', C, { anno: 'tutti', dyn: 'f' }), V(2, 'G4', C)]], x: { finalBar: true } },
+  ]));
+
+  /* ---- jp_plain_rows：无记号的多行简谱（三声部、无词无记号；JS2：b 键全开后各行 voxY 与全 0 逐 px 同） ---- */
+  { const r1 = ['C5', 'D5', 'E5', 'C5'], r2 = ['E4', 'F4', 'G4', 'E4'], r3 = ['C4', 'B3', 'C4', 'G3'];
+    putJson(NOTA, 'jp_plain_rows.json', song({ title: 'jp_plain_rows（无记号多行简谱）', key: C, voxVoices: ['声部一', '声部二', '声部三'], measures:
+      Array.from({ length: 8 }, (_, k) => ({ voxes: [r1, r2, r3].map(rw => rw.map((p, i) => V(4, k % 2 && i === 3 ? (rw === r3 ? 'C3' : rw === r1 ? 'C5' : 'C4') : p, C))), x: k === 7 ? { finalBar: true } : undefined })) })); }
+
+  /* ---- fn_upper_band：功能谱上方记号带（和弦框 × 房子 × 排练号 × 转调 × 𝄋 × 速度同小节；FN3 层序、M15 子类；G-21 小节号全显示变体） ---- */
+  { const fm = (k, x) => ({ voxes: [[V(4, k ? 'E5' : 'C5', C, { chord: k ? 'Am' : 'C' }), V(4, 'D5', C), V(4, 'E5', C, { chord: k ? 'F' : 'G7' }), V(4, 'C5', C)]], x });
+    const base = { title: 'fn_upper_band（功能谱上方记号带）', key: C, func: true, voxVoices: ['旋律1'], measures: [
+      fm(0, { repeatStart: true, label: 'A', segno: true, tempos: [{ q: 0, bpm: 96, text: 'Moderato' }] }), fm(1, { volta: 1, repeatEnd: true }), fm(0, { volta: 2, label: 'B', keyTo: 'D' }),
+      fm(1, { coda: true, tempos: [{ q: 2, bpm: 72, text: 'rit.' }] }), fm(0, { label: 'C', keyTo: 'C', segno: true }), Object.assign(fm(1), { x: { finalBar: true, ds: true } })] };
+    putJson(NOTA, 'fn_upper_band.json', { fixture: 'fn_upper_band', spec: 'docs/spec-2026-12-v709.md §3.9（FN3 / M15 / M16）、G-21', cases: [
+      { id: 'default', desc: '缺省：和弦框、房子、排练号、转 1=X、𝄋 / ⊕、速度同小节', song: song(base) },
+      { id: 'barNumsAll', desc: 'G-21：小节号全显示（barNums＝all，基线 −23）时与段落队列是否相叠', song: song(Object.assign({}, base, { top: { barNums: 'all' } })) }] }); }
+
+  /* ---- fn_staff_high：五线谱行和弦框避让高音加线（FN10 / S3-1：和弦框固定 staffT−16） ---- */
+  putJson(NOTA, 'fn_staff_high.json', song({ title: 'fn_staff_high（五线谱和弦框 × 高音加线）', key: C, voxVoices: ['旋律1'], voxNotations: ['staff'], measures: [
+    { voxes: [[V(4, 'A5', C, { chord: 'F' }), V(4, 'C6', C), V(4, 'E6', C, { chord: 'Am' }), V(4, 'G6', C)]] },
+    { voxes: [[V(8, 'B5', C, { chord: 'G7' }), V(8, 'D6', C), V(8, 'F6', C), V(8, 'A6', C), V(2, 'C7', C, { chord: 'C' })]] },
+    { voxes: [[V(4, 'E5', C, { chord: 'Em' }), V(4, 'A5', C, { chord: 'Am', adds: [A('C6', C), A('E6', C)] }), V(4, 'D6', C, { chord: 'Dm' }), V(4, 'B5', C, { chord: 'G' })]], x: { volta: 1, label: 'A' } },
+    { voxes: [[V(1, 'C6', C, { chord: 'C', adds: [A('E6', C), A('G6', C)] })]], x: { finalBar: true } },
+  ] }));
+
+  /* ---- tab_chord_marks：六线谱文字和弦名 × 记号带（TB2 / T4：「Am × 2.」叠 8.5px、「G × 排练号框」叠 12.5px、C / Am 贴房子线；diagPos top 才印文字和弦） ---- */
+  { const sh = { C: [[5, 3], [4, 2], [3, 0], [2, 1], [1, 0]], Am: [[5, 0], [4, 2], [3, 2], [2, 1], [1, 0]], G: [[6, 3], [5, 2], [4, 0], [3, 0], [2, 0], [1, 3]], F: [[6, 1], [5, 3], [4, 3], [3, 2], [2, 1], [1, 1]] };
+    const tm = (ch, ly, x) => ({ tabs: [[TC(4, sh[ch].map(([s, f]) => N6(s, f)), { chord: ch, strum: 'd' }), TC(4, sh[ch].map(([s, f]) => N6(s, f)), { strum: 'd' }),
+      TC(4, sh[ch].map(([s, f]) => N6(s, f)), { strum: 'u' }), TC(4, sh[ch].map(([s, f]) => N6(s, f)), { strum: 'd' })]], voxes: [ly.map(p => V(4, p, C))], x });
+    putJson(NOTA, 'tab_chord_marks.json', song({ title: 'tab_chord_marks（六线谱文字和弦 × 记号带）', key: C, tabVoices: ['吉他1'], voxVoices: ['旋律1'], top: { diagPos: 'top' }, measures: [
+      tm('C', ['E4', 'E4', 'F4', 'G4'], { repeatStart: true, segno: true }), tm('Am', ['G4', 'F4', 'E4', 'D4'], { volta: 1, repeatEnd: true }),
+      tm('Am', ['C4', 'C4', 'D4', 'E4'], { volta: 2 }), tm('G', ['E4', 'D4', 'D4', 'C4'], { label: 'A', tempos: [{ q: 0, bpm: 80, text: '' }] }),
+      tm('F', ['F4', 'A4', 'C5', 'A4'], { keyTo: 'G', label: 'B' }), Object.assign(tm('C', ['G4', 'E4', 'C4', 'C4']), { x: { coda: true, finalBar: true } })] })); }
+
+  /* ---- jp_dense_diag：每拍换和弦（登记 C18，inline 和弦图 × 和弦图；TB1：0 处，属预防） ---- */
+  { const sh = { C: [[5, 3], [4, 2], [3, 0], [2, 1], [1, 0]], Am: [[5, 0], [4, 2], [3, 2], [2, 1], [1, 0]], F: [[6, 1], [5, 3], [4, 3], [3, 2], [2, 1], [1, 1]], G: [[6, 3], [5, 2], [4, 0], [3, 0], [2, 0], [1, 3]],
+      Em: [[6, 0], [5, 2], [4, 2], [3, 0], [2, 0], [1, 0]], Dm: [[4, 0], [3, 2], [2, 3], [1, 1]], G7: [[6, 3], [5, 2], [4, 0], [3, 0], [2, 0], [1, 1]], E7: [[6, 0], [5, 2], [4, 0], [3, 1], [2, 0], [1, 0]] };
+    const PR = [['C', 'Am', 'F', 'G'], ['Em', 'Am', 'Dm', 'G7'], ['C', 'E7', 'Am', 'G'], ['F', 'G', 'C', 'C']], MEL = [['E4', 'E4', 'F4', 'G4'], ['G4', 'F4', 'E4', 'D4'], ['C4', 'C4', 'D4', 'E4'], ['E4', 'D4', 'D4', 'C4']];
+    putJson(NOTA, 'jp_dense_diag.json', song({ title: 'jp_dense_diag（每拍换和弦·和弦图）', key: C, tabVoices: ['吉他1'], voxVoices: ['旋律1'], measures: PR.map((cs, k) => ({
+      tabs: [cs.map(ch => TC(4, sh[ch].map(([s, f]) => N6(s, f)), { chord: ch, strum: 'd' }))], voxes: [MEL[k].map((p, i) => V(4, p, C, { chord: cs[i] }))], x: k === 3 ? { finalBar: true } : undefined })) })); }
+
+  /* ---- tb_strum / tb_strum_mute：扫弦 d / u、琶音 arp / arpd（带弦范围 strumTop / strumBot、strumN / strumAnchor）、切音（扫弦带点 mute）；§5.5 IO1 / IO2 / IO3 / IO8 ---- */
+  { const AM = () => [N6(5, 0), N6(4, 2), N6(3, 2), N6(2, 1), N6(1, 0)], CC = () => [N6(5, 3), N6(4, 2), N6(3, 0), N6(2, 1), N6(1, 0)], GG = () => [N6(6, 3), N6(5, 2), N6(4, 0), N6(3, 0), N6(2, 0), N6(1, 3)];
+    putJson(NOTA, 'tb_strum.json', song({ title: 'tb_strum（扫弦 / 琶音）', key: C, tabVoices: ['吉他1'], measures: [
+      { tabs: [[TC(4, CC(), { chord: 'C', strum: 'd' }), TC(8, CC(), { strum: 'd' }), TC(8, CC(), { strum: 'u' }), TC(8, CC(), { strum: 'u' }), TC(8, CC(), { strum: 'd' }), TC(4, CC(), { strum: 'u' })]] },
+      { tabs: [[TC(2, AM(), { chord: 'Am', strum: 'arp' }), TC(2, AM(), { strum: 'arpd' })]] },
+      { tabs: [[TC(4, GG(), { chord: 'G', strum: 'd', strumTop: 1, strumBot: 3 }), TC(4, GG(), { strum: 'u', strumTop: 1, strumBot: 3 }), TC(4, GG(), { strum: 'd', strumTop: 4, strumBot: 6 }), TC(4, GG(), { strum: 'u', strumN: 4, strumAnchor: 't' })]] },
+      { tabs: [[TC(2, AM(), { chord: 'Am', strum: 'arp', strumTop: 2, strumBot: 5 }), TC(4, CC(), { chord: 'C', strum: 'arpd', strumTop: 1, strumBot: 4 }), TC(4, CC(), { strum: 'd' })]], x: { finalBar: true } },
+    ] }));
+    putJson(NOTA, 'tb_strum_mute.json', song({ title: 'tb_strum_mute（切音）', key: C, tabVoices: ['吉他1'], measures: [
+      { tabs: [[TC(4, CC(), { chord: 'C', strum: 'd' }), TC(8, CC(), { strum: 'd' }), TC(8, CC(), { strum: 'u' }), TC(8, CC(), { strum: 'd', mute: true }), TC(8, CC(), { strum: 'u' }), TC(8, CC(), { strum: 'd' }), TC(8, CC(), { strum: 'u' })]] },
+      { tabs: [[TC(4, AM(), { chord: 'Am', strum: 'd', mute: true }), TC(4, AM(), { strum: 'u', mute: true }), TC(4, AM(), { strum: 'd' }), TC(4, AM(), { strum: 'd', mute: true, strumTop: 1, strumBot: 4 })]], x: { finalBar: true } },
+    ] }));
+  }
+}
+
 /* ---------- 写盘 / 比对 ---------- */
 const check = process.argv.includes('--check');
 let bad = 0;

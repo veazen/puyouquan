@@ -1,0 +1,75 @@
+{
+  "v": 3,
+  "title": "jp_dots（简谱附点）",
+  "singer": "",
+  "lyricist": "",
+  "composer": "",
+  "maker": "",
+  "key": "C",
+  "beats": 4,
+  "unit": 4,
+  "tempo": 90,
+  "capo": 0,
+  "customChords": {},
+  "inst": "guitar",
+  "tabVoices": [],
+  "voxVoices": ["旋律1"],
+  "lyricLines": 0,
+  "measures": [
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":4,"dotted":true,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":8,"dotted":false,"deg":2,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":true,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":8,"dotted":false,"deg":4,"acc":"","oct":0,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":8,"dotted":true,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":16,"dotted":false,"deg":6,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":8,"dotted":true,"deg":7,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":16,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":true,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":8,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":4,"dotted":2,"deg":5,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":16,"dotted":false,"deg":6,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":true,"deg":1,"acc":"","oct":2,"lyrics":[],"tie":false},
+          {"dur":8,"dotted":false,"deg":7,"acc":"","oct":-1,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":4,"dotted":true,"deg":5,"acc":"","oct":-1,"lyrics":[],"tie":false},
+          {"dur":8,"dotted":false,"deg":6,"acc":"","oct":-1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":true,"deg":0,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":8,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false,
+      "finalBar": true
+    }
+  ]
+}

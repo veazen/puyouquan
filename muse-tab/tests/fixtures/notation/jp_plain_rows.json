@@ -1,0 +1,221 @@
+{
+  "v": 3,
+  "title": "jp_plain_rows（无记号多行简谱）",
+  "singer": "",
+  "lyricist": "",
+  "composer": "",
+  "maker": "",
+  "key": "C",
+  "beats": 4,
+  "unit": 4,
+  "tempo": 90,
+  "capo": 0,
+  "customChords": {},
+  "inst": "guitar",
+  "tabVoices": [],
+  "voxVoices": ["声部一","声部二","声部三"],
+  "lyricLines": 0,
+  "measures": [
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}
+        ],
+        [
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":4,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false}
+        ],
+        [
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":7,"acc":"","oct":-1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":5,"acc":"","oct":-1,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}
+        ],
+        [
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":4,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false}
+        ],
+        [
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":7,"acc":"","oct":-1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":-1,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}
+        ],
+        [
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":4,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false}
+        ],
+        [
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":7,"acc":"","oct":-1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":5,"acc":"","oct":-1,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}
+        ],
+        [
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":4,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false}
+        ],
+        [
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":7,"acc":"","oct":-1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":-1,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}
+        ],
+        [
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":4,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false}
+        ],
+        [
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":7,"acc":"","oct":-1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":5,"acc":"","oct":-1,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}
+        ],
+        [
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":4,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false}
+        ],
+        [
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":7,"acc":"","oct":-1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":-1,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}
+        ],
+        [
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":4,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false}
+        ],
+        [
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":7,"acc":"","oct":-1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":5,"acc":"","oct":-1,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}
+        ],
+        [
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":4,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false}
+        ],
+        [
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":7,"acc":"","oct":-1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":-1,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false,
+      "finalBar": true
+    }
+  ]
+}

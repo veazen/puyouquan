@@ -1,0 +1,86 @@
+{
+  "v": 3,
+  "title": "jp_rest_compound（复拍子休止）",
+  "singer": "",
+  "lyricist": "",
+  "composer": "",
+  "maker": "",
+  "key": "C",
+  "beats": 6,
+  "unit": 8,
+  "tempo": 90,
+  "capo": 0,
+  "customChords": {},
+  "inst": "guitar",
+  "tabVoices": [],
+  "voxVoices": ["旋律1"],
+  "lyricLines": 0,
+  "measures": [
+    {
+      "tabs": [],
+      "voxes": [[{"dur":2,"dotted":true,"deg":0,"acc":"","oct":0,"lyrics":[],"tie":false}]],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":4,"dotted":true,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":true,"deg":0,"acc":"","oct":0,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":2,"dotted":true,"deg":0,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":true,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false,
+      "beats": 9,
+      "unit": 8
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":4,"dotted":true,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":2,"dotted":true,"deg":0,"acc":"","oct":0,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false,
+      "beats": 9,
+      "unit": 8
+    },
+    {
+      "tabs": [],
+      "voxes": [[{"dur":1,"dotted":true,"deg":0,"acc":"","oct":0,"lyrics":[],"tie":false}]],
+      "repeatStart": false,
+      "repeatEnd": false,
+      "beats": 12,
+      "unit": 8
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":4,"dotted":true,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false},
+          {"dur":2,"dotted":true,"deg":0,"acc":"","oct":0,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":true,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false,
+      "beats": 12,
+      "unit": 8,
+      "finalBar": true
+    }
+  ]
+}
