@@ -1163,7 +1163,9 @@ function T0SCN() {
         const stf = B.r.stf || [], allow = i => !!stf[i];
         /* v70.7 基线前移②（v70.8 第 0 步起改认 fixtures/v708_off_snap.json 的 trktree 段，--write-snap708）：带力度的简谱预设（反复与段落示例 / 送别）因 v70.7 力度字形与谱面字体与 a8c2089 不同——改认仓库内 v70.7 快照 fixtures/v707_off_snap.json 的 trktree 段（--write-snap707） */
         const V7 = V708S;
-        const ed = A.r.ed.map((x, i) => allow(i) || V7.eqOrSnap('trktree', 'T23c|ed|' + i, String(x), String(B.r.ed[i])) ? null : A.r.names[i]).filter(Boolean), off = A.r.off.map((x, i) => allow(i) || V7.eqOrSnap('trktree', 'T23c|off|' + i, String(x), String(B.r.off[i])) ? null : A.r.names[i]).filter(Boolean);
+        /* v70.9 第 0 步修 T23c（规格 docs/spec-2026-12-v709.md §8.3 0a 第 1 项）：eqOrSnap(段, 键, cur 被测页, base 基线)——此前两处把基线 A（a8c2089）放进 cur、被测页 B 放进 base，
+           快照记的是基线的哈希、比的也是基线：凡已入快照的预设，被测页怎么变都判过（v70.7–v70.8.1 期间对已入快照的预设不设防）。现按签名把被测页 B.r.ed[i] / B.r.off[i] 放 cur 位、基线 x 放 base 位 */
+        const ed = A.r.ed.map((x, i) => allow(i) || V7.eqOrSnap('trktree', 'T23c|ed|' + i, String(B.r.ed[i]), String(x)) ? null : A.r.names[i]).filter(Boolean), off = A.r.off.map((x, i) => allow(i) || V7.eqOrSnap('trktree', 'T23c|off|' + i, String(B.r.off[i]), String(x)) ? null : A.r.names[i]).filter(Boolean);
         V7.flush();
         const nAllow = stf.filter(Boolean).length;
         T('T23', A.r.ed.length === 16 && !ed.length && !off.length && !A.pe.length && !B.pe.length && nAllow >= 1 && nAllow <= 6,
