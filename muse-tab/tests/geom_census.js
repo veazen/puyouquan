@@ -354,6 +354,140 @@ function GC_PAGE(CFG) {
     return out;
   };
   window.__gcPresets = () => PRESETS.map((p, i) => ({ name: '预设' + i + '·' + p.name, song: p.make() }));
+
+  /* v70.9 第 0 步 0b（规格 docs/spec-2026-12-v709.md §1.0「墨迹所需」量尺 inkNeed；a 的 V1–V3 / V13、b 的 B-8 / JS3 共用，不各写一份，不读引擎内部值）：
+     相邻两条五线谱行（vu 在上、vl 在下，同一系统）的「谱线到谱线所需净距」need（px），只从普查墨迹框（data-g / data-gq，collect() 同一口径）算：
+       上一行的每个墨迹框取「下缘 − 本行底线」，下一行的取「本行顶线 − 上缘」；横向重叠（两框各外扩 hx＝0.25 sp）的每一对，
+       need＝两数之和＋净空（上一行的框是歌词类 lyr / lyrp / verse / lyrhy / lyrext 时取 P14＝1.5 sp，其余 P5＝0.5 sp），取最大。
+       两行的谱表框也算墨迹（上一行谱表框底＝底线、下一行谱表框顶＝顶线，横向＝本行谱线 x 范围）；花括号、方括号、首行声部名不算（D-10）；
+       层（data-gst）的墨迹记进宿主行；六线谱行（data-gq 以 T 开头）不算；元素按纵向位置归到本声部最近的那条谱表（跨系统续段按画在哪一行算）。
+       参照线：底线＝data-staffb，顶线＝底线 − 30（4 个线距）。
+     spec：页内 svg 选择器（已开 __pyqGeom 排好的谱面，如 '#score'；系统划分用 opt.sysMea，没有就按各行首小节聚类）
+           或 {song}（在这里离屏排：GEOM_ON、pageW＝opt.pageW||870、crop:false）。
+     opt.pairs：缺省＝同系统 vi 相邻（vu＝vl−1）且两行都是五线谱行（非对照谱 dual、非层）的每一对；或 [[vu, vl], …] 只算这些行对（vu<vl，中间不许隔五线谱以外的行）。
+     返回 {pairs:[{si, m0, vu, vl, need, cur, by, top?}], rows, sysMea}：cur＝实际谱线距（下一行顶线 − 上一行底线），by＝定出 need 的那一对（类别 / 小节 / 文字），
+     opt.top＝N 时另给前 N 个最大的墨迹对（排查用）。不取整（引擎取到 0.5px，§2.4.3） */
+  const INK_LYR = new Set(['lyr', 'lyrp', 'verse', 'lyrhy', 'lyrext']), INK_OUT = new Set(['brace', 'bracket', 'rowname']);
+  /* 墨迹块（need 用真墨迹，比普查相交判定用的外接框更贴）：
+     · 无 transform 的路径 / 折线 / 多边形宽 >4px（符杠、连音线 / 圆滑线、连音弧、发夹、虚线…）沿轮廓每 0.75px 取点、按 x 切 4px 竖条，每条取纵向极值（描边加半线宽）——
+       斜符杠的外接框顶是全长最高点，落在别的音上方会虚报（同引擎 avSeg「宽路径切成 ≤4px 竖条」）；
+     · 线段按端点与线宽解析（横 / 竖线不外扩那 0.5px；斜线同样切竖条）；
+     · 带子节点（tspan）的文字逐个文字节点按 canvas 实际字墨量（普查 collect 对它们用 getBBox，是字体行框，下缘含整个下伸部）；
+     · 其余（SMuFL 字形〔带 transform〕、rect、circle、简单文字）用 collect 的框（简单文字本来就是 canvas 实际字墨；描边元素去掉普查的 +0.5） */
+  const inkPieces = it => {
+    const el = it.el, tag = it.tag, M = () => it.Minv.inverse();
+    if (it.kind === 'text') {
+      if (!el.children.length || el.hasAttribute('dominant-baseline')) return [it.box];
+      try {
+        const c = ctx2(), SC = 16, Mx = rootInvOf(el).multiply(el.getScreenCTM()); let idx = 0, bx = null;
+        const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+          const t = n.nodeValue || '', len = t.length; if (!len) continue;
+          if (t.trim()) { const cs = getComputedStyle(n.parentNode), fs = parseFloat(cs.fontSize) || 10;
+            c.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + (fs * SC) + 'px ' + cs.fontFamily; c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+            const m = c.measureText(t), P = el.getStartPositionOfChar(idx);
+            const b = mapBox(Mx, P.x - m.actualBoundingBoxLeft / SC, P.y - m.actualBoundingBoxAscent / SC, P.x + m.actualBoundingBoxRight / SC, P.y + m.actualBoundingBoxDescent / SC);
+            bx = bx ? [Math.min(bx[0], b[0]), Math.min(bx[1], b[1]), Math.max(bx[2], b[2]), Math.max(bx[3], b[3])] : b; }
+          idx += len; }
+        return [bx || it.box];
+      } catch (_) { return [it.box]; }
+    }
+    const cs = getComputedStyle(el), sw = it.strokeOn ? (parseFloat(cs.strokeWidth) || 1) : 0, hw = sw / 2;
+    if (tag === 'line') {
+      const [x1, y1, x2, y2] = it.ln, cap = it.strokeOn && cs.strokeLinecap !== 'butt' ? hw : 0, Mm = M();
+      const P = (x, y) => new DOMPoint(x, y).matrixTransform(Mm);
+      const a = P(x1, y1), b = P(x2, y2);
+      if (Math.abs(a.y - b.y) < 0.01 || Math.abs(a.x - b.x) < 0.01) return [[Math.min(a.x, b.x) - (Math.abs(a.x - b.x) < 0.01 ? hw : cap), Math.min(a.y, b.y) - (Math.abs(a.y - b.y) < 0.01 ? hw : cap),
+        Math.max(a.x, b.x) + (Math.abs(a.x - b.x) < 0.01 ? hw : cap), Math.max(a.y, b.y) + (Math.abs(a.y - b.y) < 0.01 ? hw : cap)]];
+      const out = [], x0 = Math.min(a.x, b.x), xe = Math.max(a.x, b.x), yAt = x => a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x);
+      for (let sx = x0; sx < xe; sx += 4) { const ex = Math.min(xe, sx + 4), ya = yAt(sx), yb = yAt(ex); out.push([sx, Math.min(ya, yb) - hw, ex, Math.max(ya, yb) + hw]); }
+      return out;
+    }
+    if (it.box[2] - it.box[0] <= 4 || el.hasAttribute('transform') || !(tag === 'path' || tag === 'polygon' || tag === 'polyline') || typeof el.getTotalLength !== 'function') {
+      return [it.strokeOn ? [it.box[0] + 0.5, it.box[1] + 0.5, it.box[2] - 0.5, it.box[3] - 0.5] : it.box];
+    }
+    const Mm = M(), L = el.getTotalLength(), n = Math.max(8, Math.min(6000, Math.ceil(L / 0.75))), S = new Map();
+    for (let i = 0; i <= n; i++) { const q = el.getPointAtLength(L * i / n).matrixTransform(Mm), k = Math.floor(q.x / 4);
+      let z = S.get(k); if (!z) S.set(k, z = [Infinity, Infinity, -Infinity, -Infinity]); z[0] = Math.min(z[0], q.x); z[1] = Math.min(z[1], q.y); z[2] = Math.max(z[2], q.x); z[3] = Math.max(z[3], q.y); }
+    return [...S.values()].map(z => [z[0] - hw, z[1] - hw, z[2] + hw, z[3] + hw]);
+  };
+  const finiteBox = b => b && b.length === 4 && b.every(Number.isFinite);
+  const rootInvOf = el => el.ownerSVGElement ? (() => { let r = el.ownerSVGElement; while (r.ownerSVGElement) r = r.ownerSVGElement; return r.getScreenCTM().inverse(); })() : new DOMMatrix();
+  window.__gcInkNeed = (spec, opt) => {
+    opt = opt || {};
+    const SP = 7.5, HX = (opt.hx != null ? opt.hx : 0.25) * SP, CLR = (opt.clr != null ? opt.clr : 0.5) * SP, CLRL = (opt.clrLyr != null ? opt.clrLyr : 1.5) * SP;
+    let svg = null, host = null, song0 = null, sysMea = opt.sysMea || null;
+    if (typeof spec === 'string') { svg = document.querySelector(spec); song0 = song; }
+    else if (spec && spec.song) {
+      host = document.createElement('div'); host.style.cssText = 'position:absolute;left:-30000px;top:0;width:4000px;pointer-events:none';
+      svg = document.createElementNS(NS, 'svg'); host.appendChild(svg); document.body.appendChild(host);
+      song0 = migrate(JSON.parse(JSON.stringify(spec.song)));
+      const pw = opt.pageW || 870; let r = null;
+      window.__pyqGeom = true;
+      try { r = renderOffscreen({ song: song0, target: svg, pageW: pw, paperW: pw + 30, crop: false }) || {}; } finally { window.__pyqGeom = false; }
+      const vb = svg.viewBox.baseVal; svg.setAttribute('width', vb.width); svg.setAttribute('height', vb.height);
+      sysMea = r.sysMea || sysMea;
+    }
+    if (!svg || !song0) return null;
+    try {
+      const NT = song0.voxNotations || [], DU = song0.voxDual || [];
+      let LAY = () => false;
+      { const keep = song; try { song = song0; const LX = typeof vlCtx === 'function' ? vlCtx() : null; if (LX) { const f = new Set(); (song0.voxVoices || []).forEach((_, vi) => { if (LX.lay(vi)) f.add(vi); }); LAY = vi => f.has(vi); } } catch (_) {} finally { song = keep; } }
+      const staffRow = vi => isStaffNota(NT[vi]) && !DU[vi] && !LAY(vi);
+      /* 行实例＝(声部, 底线 y)：从点选热区 rect[data-row=vox][data-staffb] 收集；谱表框横向＝该底线上 stroke-width 0.8 谱线的 x 范围（没有就用热区范围） */
+      const rows = new Map();
+      svg.querySelectorAll('rect[data-row="vox"][data-staffb]').forEach(el => {
+        const vi = +el.getAttribute('data-vi'), mi = +el.getAttribute('data-mi'), b = +el.getAttribute('data-staffb'), x = +el.getAttribute('x'), w = +el.getAttribute('width');
+        const k = vi + '@' + b; let R = rows.get(k);
+        if (!R) rows.set(k, R = { k, vi, b, t: b - 30, x0: x, x1: x + w, ms: new Set(), ink: [] });
+        R.x0 = Math.min(R.x0, x); R.x1 = Math.max(R.x1, x + w); R.ms.add(mi);
+      });
+      const SL = [...svg.querySelectorAll('line[stroke-width="0.8"]')].map(l => ['x1', 'y1', 'x2', 'y2'].map(a => +l.getAttribute(a))).filter(q => Math.abs(q[1] - q[3]) < 0.01 && q[2] - q[0] > 20);
+      rows.forEach(R => { const L = SL.filter(q => Math.abs(q[1] - R.b) < 0.06); R.fx0 = L.length ? Math.min(...L.map(q => q[0])) : R.x0; R.fx1 = L.length ? Math.max(...L.map(q => q[2])) : R.x1; R.m0 = Math.min(...R.ms); });
+      const sysOf = mi => { if (sysMea) { const i = sysMea.findIndex(s => mi >= s[0] && mi <= s[1]); return i; } return -1; };
+      /* 系统：有 sysMea 按它；没有就按行实例的首小节聚类（同一系统各行首小节相同） */
+      const m0s = [...new Set([...rows.values()].map(R => R.m0))].sort((a, b) => a - b);
+      rows.forEach(R => { R.si = sysMea ? sysOf(R.m0) : m0s.indexOf(R.m0); });
+      const items = collect(svg);
+      /* 元素归行：同一声部（层归宿主）里纵向离它最近的那条谱表（框中心到谱表带 [顶线, 底线] 的距离）——跨系统的续段（发夹 / cresc. 虚线 / 踏板线 / 延长线）
+         data-gq 记的是起点小节，画在后面的系统里，不能按小节号归行 */
+      const byVi = new Map(); rows.forEach(R => { let L = byVi.get(R.vi); if (!L) byVi.set(R.vi, L = []); L.push(R); });
+      items.forEach(it => {
+        if (it.tab || INK_OUT.has(it.cls)) return;
+        if (!it.strokeOn && it.kind === 'geom' && /--paper/.test(it.el.getAttribute('fill') || '')) return;   /* 纸色衬底（连音数字背后挖空括线 / 弧的 rect）不是墨迹 */
+        const L = byVi.get(it.gst ? +it.st : it.vi); if (!L) return;
+        const cy = (it.box[1] + it.box[3]) / 2; let bd = Infinity, best = null;
+        L.forEach(R => { const d = cy < R.t ? R.t - cy : cy > R.b ? cy - R.b : 0; if (d < bd) { bd = d; best = R; } });
+        if (best) best.ink.push(it);
+      });
+      const bySys = new Map(); rows.forEach(R => { let L = bySys.get(R.si); if (!L) bySys.set(R.si, L = []); L.push(R); });
+      const want = Array.isArray(opt.pairs) ? opt.pairs.map(p => p[0] + ':' + p[1]) : null;
+      const dsc = it => it ? { cls: it.cls, mi: it.mi, ci: it.ci, vi: it.vi, txt: it.txt, box: it.box.map(v => +v.toFixed(1)) } : { cls: 'staff' };
+      const out = [];
+      [...bySys.keys()].sort((a, b) => a - b).forEach(si => {
+        const L = bySys.get(si).slice().sort((a, b) => a.vi - b.vi), byVi = new Map(L.map(R => [R.vi, R]));
+        const cand = want ? want.map(s => s.split(':').map(Number)) : L.filter(R => byVi.has(R.vi - 1)).map(R => [R.vi - 1, R.vi]);
+        cand.forEach(([vu, vl]) => {
+          const U = byVi.get(vu), D = byVi.get(vl);
+          if (!U || !D || !staffRow(vu) || !staffRow(vl)) return;
+          if (want) { for (let v = vu + 1; v < vl; v++) if (!LAY(v) && !staffRow(v)) return; }
+          /* 下一行墨迹框按 16px 桶索引（只作索引，判定按真实横向范围外扩 hx） */
+          const lo = [].concat(...D.ink.map(it => inkPieces(it).filter(finiteBox).map(b => [b[0], D.t - b[1], b[2], it]))).concat([[D.fx0, 0, D.fx1, null]]);
+          const B = new Map(); lo.forEach(f => { for (let q = Math.floor((f[0] - HX) / 16), e = Math.floor((f[2] + HX) / 16); q <= e; q++) { let A = B.get(q); if (!A) B.set(q, A = []); A.push(f); } });
+          const up = [].concat(...U.ink.map(it => inkPieces(it).filter(finiteBox).map(b => [b[0], b[3] - U.b, b[2], INK_LYR.has(it.cls) ? CLRL : CLR, it]))).concat([[U.fx0, 0, U.fx1, CLR, null]]);
+          let d = -Infinity, arg = null; const TOP = opt.top > 0 ? [] : null;
+          for (const e of up) { const seen = new Set();
+            for (let q = Math.floor((e[0] - HX) / 16), z = Math.floor((e[2] + HX) / 16); q <= z; q++) { const A = B.get(q); if (!A) continue;
+              for (const f of A) { if (seen.has(f)) continue; seen.add(f);
+                if (f[0] - HX < e[2] + HX && e[0] - HX < f[2] + HX) { const v = e[1] + f[1] + e[3]; if (v > d) { d = v; arg = [e[4], f[3], e[3]]; }
+                  if (TOP) TOP.push([+v.toFixed(2), (e[4] ? e[4].cls : 'staff') + ' [' + [e[0], e[1] + U.b, e[2]].map(z => z.toFixed(1)) + ']', (f[3] ? f[3].cls : 'staff') + ' [' + [f[0], D.t - f[1], f[2]].map(z => z.toFixed(1)) + ']']); } } } }
+          out.push({ si, m0: sysMea && sysMea[si] ? sysMea[si][0] : U.m0, vu, vl, need: +d.toFixed(3), cur: +(D.t - U.b).toFixed(3),
+            by: arg ? { a: dsc(arg[0]), b: dsc(arg[1]), clr: arg[2] } : null, top: TOP ? TOP.sort((a, b) => b[0] - a[0]).slice(0, opt.top) : undefined });
+        });
+      });
+      return { pairs: out, rows: [...rows.values()].map(R => ({ si: R.si, vi: R.vi, b: R.b, n: R.ink.length, staff: staffRow(R.vi), cls: opt.top > 0 ? R.ink.reduce((o, it) => { o[it.cls] = (o[it.cls] || 0) + 1; return o; }, {}) : undefined })), sysMea };
+    } finally { if (host) host.remove(); }
+  };
   return true;
 }
 
@@ -496,6 +630,71 @@ function summarize(per) {
   });
   return { per, cats, near, met };
 }
+/* ---------------- v70.9 共用量尺（规格 §1.0、§8.3 0b 第 1、2 项；a、b 各组断言只调这里，不各写一份） ---------------- */
+/* inkNeed(page, svg, opt)：§1.0「墨迹所需」（页内实现见 GC_PAGE 的 __gcInkNeed）。svg＝页内选择器（已开 __pyqGeom 排好的谱面）或 {song}（离屏排，GEOM_ON）；
+   opt：{pairs（缺省＝同系统相邻五线谱行；或 [[vu, vl], …]）, pageW（离屏版宽，缺省 870）, sysMea（选择器时给系统划分）, hx / clr / clrLyr（sp，缺省 0.25 / 0.5 / 1.5）}。
+   返回 {pairs:[{si, m0, vu, vl, need, cur, by}], rows, sysMea}，need / cur 单位 px（÷7.5＝sp），不取整。
+   自测（规格 geo-m10）：node tests/lib/v709_probe.js --inkneed（定稿口径探针页上逐对比「引擎 ll − 测试 need」） */
+async function inkNeed(page, svg, opt) {
+  if (!(await page.evaluate(() => typeof window.__gcInkNeed === 'function'))) await inject(page);
+  return page.evaluate(([s, o]) => window.__gcInkNeed(s, o), [svg, opt || {}]);
+}
+/* layoutStats(page, samples, opt)：版面统计（tv_v697col W2 / W3 的 stat() 抽出；规格 §1.1 A6、A8–A10 的量法）。
+   samples：[{name, id, song}]；opt：{pageW（数或数组，缺省 870）, nat（true＝临时把 V709.vjust 置 0 量自然排版，页面没有 V709 时就是现状）, pgSqz（只在页面还有 PG_SQZ 时临时设它）, padBot（没有 vstat 时的回落页底边，缺省 22＝HEAD）}。
+   读离屏返回值的 vstat（第 0 步 0a 加；pgBox 每页 [内容顶, 内容底]、aw 每行可用宽、nat / rig 每行自然宽和 / 刚杆和、fix 行首是否强制断点或钉行）。
+   返回 [{name, id, o:{[pw]:{w, pageW, pages, sys, one, sysMea, sysPg, vstat, fills, fill, low65, a8, a9, a10}}}]：
+     fills＝旧口径排满率（内容区＝页高减上 44 下 22，量到每页最低系统底；W2 并列打印一个版本后删）；
+     fill＝A6 新口径（(本页末系统框底 − 内容顶) ÷ (内容底 − 内容顶)，非末页；内容顶 / 底读 vstat.pgBox）；low65＝<0.65 的页（1 起）；
+     a8＝{one 单小节系统 [{si, mi, rig, aw, exempt, fix}], bad 非豁免非钉行个数, cap max(1, ⌊0.1×系统数⌋)}（豁免＝刚杆和 >0.5×本行可用宽）；
+     a9＝{orphan, why}（末系统只有 1 小节或自然宽和 <本行可用宽 ÷3；单系统谱、行首强制断点 / 钉行除外）；a10＝末页只有 1 个系统且它只有 1 小节（行首非 pgbrk）。
+   页面没有 vstat（0a 合入前的页、旧页）时回落：内容顶＝本页首系统 y0、内容底＝页顶＋pgH − padBot；aw / nat / rig / fix 拿不到——a8 不扣豁免、a9 只按「末行 1 小节」、
+   结果带 vstat:false（调用方打印时注明）。opt.strict＝true 时没有 vstat 直接抛错 */
+async function layoutStats(page, samples, opt) {
+  opt = opt || {};
+  const pws = Array.isArray(opt.pageW) ? opt.pageW : [opt.pageW || 870];
+  const R = await page.evaluate(([L, pws, o]) => {
+    const keepVj = (typeof V709 !== 'undefined' && V709 && 'vjust' in V709) ? V709.vjust : undefined;
+    const setVj = v => { if (keepVj === undefined) return; if (typeof window.v709Set === 'function') window.v709Set('vjust', v); else { V709.vjust = v; AV_HINT = null; try { if (typeof PGS_HINT !== 'undefined') PGS_HINT = null; } catch (_) {} try { partDrop(); } catch (_) {} } };
+    const pg0 = typeof PG_SQZ === 'undefined' ? null : PG_SQZ;
+    if (o.nat) setVj(0);
+    if (pg0 != null && o.pgSqz != null) PG_SQZ = o.pgSqz;
+    try {
+      return L.map(s => { const res = {};
+        pws.forEach(pw => {
+          const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); document.body.appendChild(svg);
+          const sg = migrate(JSON.parse(JSON.stringify(s.song)));
+          let r = null; try { r = renderOffscreen({ song: sg, target: svg, pageW: pw, paperW: pw + 30, crop: true }); } finally { svg.remove(); }
+          const g = r.geo || {}, step = (g.pgH || 0) + (g.gap || 0), V = r.vstat || null, M = sg.measures || [];
+          if (!V && o.strict) throw new Error('layoutStats：离屏返回值没有 vstat（页面早于 v70.9 第 0 步 0a）');
+          const SG = (r.sysGeo || []), SP = r.sysPg || [], SM = r.sysMea || [], n = SM.length;
+          /* 旧口径（W2 原式）：内容区＝页高减上 44 下 22，量到本页最低系统底 */
+          const fills = [];
+          for (let p = 0; p < r.pages - 1; p++) { const ys = SG.filter((_, i) => SP[i] === p).map(x => x.y1); if (!ys.length) continue; fills.push((Math.max(...ys) - p * step - 44) / (g.pgH - 44 - 22)); }
+          /* A6 新口径：(本页末系统框底 − 内容顶) ÷ (内容底 − 内容顶)；内容顶 / 底读 vstat.pgBox，没有就回落 */
+          const box = p => { if (V && V.pgBox && V.pgBox[p]) return V.pgBox[p]; const i0 = SP.indexOf(p); return [i0 >= 0 ? SG[i0].y0 : p * step, p * step + g.pgH - (o.padBot != null ? o.padBot : 22)]; };
+          const fill = [], low65 = [];
+          for (let p = 0; p < r.pages - 1; p++) { const idx = SP.map((q, i) => q === p ? i : -1).filter(i => i >= 0); if (!idx.length) continue;
+            const [t, bt] = box(p), f = (SG[idx[idx.length - 1]].y1 - t) / (bt - t); fill.push(+f.toFixed(4)); if (f < 0.65) low65.push(p + 1); }
+          /* A8 单小节系统：豁免＝刚杆和 >0.5×本行可用宽；钉行（fix）不计 */
+          const one = [];
+          SM.forEach((m, i) => { if (m[0] !== m[1]) return; const aw = V && V.aw ? V.aw[i] : null, rig = V && V.rig ? V.rig[i] : null;
+            one.push({ si: i, mi: m[0], aw, rig, exempt: aw != null && rig != null && rig > 0.5 * aw, fix: !!(V && V.fix && V.fix[i]) }); });
+          const a8 = { one, bad: one.filter(x => !x.exempt && !x.fix).length, cap: Math.max(1, Math.floor(0.1 * n)) };
+          /* A9 末行孤小节：末系统只有 1 小节，或末系统自然宽和 < 本行可用宽 ÷3（不取整）；单系统谱、行首是强制断点 / 钉行的除外 */
+          let a9 = { orphan: false, why: '' };
+          if (n >= 2) { const l = n - 1, k0 = SM[l][0], fx = V && V.fix ? !!V.fix[l] : (typeof sysBrkBefore === 'function' ? sysBrkBefore(M, k0) : false);   /* 没有 vstat 时只认强制断点（钉行看不到） */
+            const one1 = SM[l][0] === SM[l][1], thin = V && V.nat && V.aw ? V.nat[l] < V.aw[l] / 3 : false;
+            if (!fx && (one1 || thin)) a9 = { orphan: true, why: one1 ? '末行 1 小节' : '末行自然宽 ' + V.nat[l].toFixed(1) + ' < ' + (V.aw[l] / 3).toFixed(1) }; }
+          /* A10 末页孤小节：末页只有 1 个系统且它只有 1 小节（行首非 pgbrk） */
+          const lastP = r.pages - 1, onLast = SP.map((q, i) => q === lastP ? i : -1).filter(i => i >= 0);
+          const a10 = onLast.length === 1 && SM[onLast[0]][0] === SM[onLast[0]][1] && !(M[SM[onLast[0]][0]] && M[SM[onLast[0]][0]].pgbrk === 1);
+          res[pw] = { w: r.w, pageW: r.pageW, pages: r.pages, sys: r.systems, one: one.length, sysMea: SM, sysPg: SP, vstat: !!V, fills, fill, low65, a8, a9, a10 };
+        });
+        return { name: s.name, id: s.id, o: res }; });
+    } finally { if (pg0 != null) PG_SQZ = pg0; if (o.nat) setVj(keepVj); }
+  }, [samples.map(s => ({ name: s.name, id: s.id, song: s.song })), pws, { nat: !!opt.nat, pgSqz: opt.pgSqz, padBot: opt.padBot, strict: !!opt.strict }]);
+  return R;
+}
 /* 类组（报告 / 断言口径）：把类别对归到负责人可读的若干类 */
 const isDynLike = c => ['dyn', 'expr', 'tempo', 'dtext'].includes(c);
 const INKSET = new Set(INK);
@@ -604,7 +803,7 @@ async function shot(page, sample, o) {
   await page.evaluate(() => { const L = window.__gcLast; if (L && L.host) L.host.remove(); window.__gcLast = null; });
   return r;
 }
-module.exports = { JINK, TINK, jpStressSamples, MARK, INK, INK_PAIRS, AVM, XV, GROUPS, METRICS, GC_PAGE, CFG, inject, census, summarize, groupCounts, printReport, libSamples, stressSamples, allSamples, shot };
+module.exports = { JINK, TINK, jpStressSamples, MARK, INK, INK_PAIRS, AVM, XV, GROUPS, METRICS, GC_PAGE, CFG, inject, census, summarize, groupCounts, printReport, libSamples, stressSamples, allSamples, shot, inkNeed, layoutStats };
 
 /* ---------------- 命令行 ---------------- */
 if (require.main === module) {

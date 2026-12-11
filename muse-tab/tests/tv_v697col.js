@@ -466,6 +466,7 @@ const refUrl = () => {
     /* ================= W 版面组量尺（v70.4 基石方案 §3.2 F：只改测试和报告，不改谱面；v70.7 起以 870 为门） =================
        W1 碰撞普查加跑编辑器版宽 870（离屏 paperW 900 → 版宽 870），与 840（paperW 870，G 段的门）并列报告——不设门；
        W2 曲库 10 首（lib-os-*）在编辑器版宽 870 下的总页数、系统数、单小节系统数、非末页排满率（每页最后一个系统底到页内容区顶 ÷ 内容区高，内容区＝页高减上 44 下 22）——打进 CI 日志追踪；
+          v70.9 第 0 步起统计由 geom_census.layoutStats 出（A6 / A8–A10 共用量尺），本版新旧两种排满率并列打印（新＝A6：(本页末系统框底 − 内容顶) ÷ (内容底 − 内容顶)，读 vstat.pgBox）；
        W3 版宽 ±3%（844 / 870 / 896）稳定性：逐首页数、系统数与变化量，标出超过 §1.1 口径（页数变化 >1 或系统数变化 >10%）的——v70.7 起设门（W3a/b/c，见下）；
        W0 pageW 870 排出的版宽恰是 870。 */
     /* ================= J 普查扩面（v70.7 B 组，基石方案 §3.5 ⑦：geomTag 扩到简谱行，对照谱 Ped. / 8vb 纳入避让；先报告，已修的进门） =================
@@ -527,22 +528,20 @@ const refUrl = () => {
       console.log('   其余各类两种版宽都是 0（' + Object.keys(G1).filter(k => !G1[k].n && !G2[k].n).join(' ') + '）');
       const LIBO = LIB.filter(s => /^lib-os-/.test(s.id));
       const PWS = [844, 870, 896];   /* v70.7 起直接给版宽（renderOffscreen pageW；此前 paperW 874 / 900 / 926） */
-      const stat = sq => EV(A.pg, ([L, pws, sq]) => { const pg0 = typeof PG_SQZ === 'undefined' ? null : PG_SQZ; if (pg0 != null) PG_SQZ = sq; try { return L.map(s => { const o = {};
-        pws.forEach(pw => { const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); document.body.appendChild(svg);
-          let r = null; try { r = renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(s.song))), target: svg, pageW: pw, paperW: pw + 30, crop: true }); } finally { svg.remove(); }   /* paperW＝同一版宽的旧口径（只为在修前版本上对拍；新版 pageW 优先） */
-          const g = r.geo || {}, PT = 44, PB = 22, fills = [];
-          for (let pg = 0; pg < r.pages - 1; pg++) { const ys = (r.sysGeo || []).filter((_, i) => r.sysPg[i] === pg).map(x => x.y1); if (!ys.length) continue;
-            const top = pg * (g.pgH + g.gap); fills.push((Math.max(...ys) - top - PT) / (g.pgH - PT - PB)); }
-          o[pw] = { w: r.w, pageW: r.pageW, pages: r.pages, sys: r.systems, one: (r.sysMea || []).filter(m => m[0] === m[1]).length, fills }; });
-        return { name: s.name, o }; }); } finally { if (pg0 != null) PG_SQZ = pg0; } }, [LIBO, PWS, sq]);
+      /* v70.9 第 0 步 0b（规格 §8.3 0b 第 2 项）：版面统计抽进 geom_census.layoutStats（A6 / A8–A10 的共用量尺，读离屏返回值的 vstat；没有 vstat 的页按 PG_PAD_BOT 回落并注明）。
+         W2 本版新旧排满率并列打印（旧＝内容区页高减上 44 下 22、量到本页最低系统底；新＝A6 口径 vstat.pgBox），下一版删旧口径 */
+      const stat = sq => GC.layoutStats(A.pg, LIBO, { pageW: PWS, pgSqz: sq }).catch(e => ({ err: String(e && e.message || e).slice(0, 300) }));
       const ST = await stat(0);
       if (!Array.isArray(ST)) T(false, 'W2 版面统计运行失败', J(ST));
       else {
         const f2 = v => v.toFixed(2), mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN;
-        const E = ST.map(x => x.o[870]), allF = [].concat(...E.map(e => e.fills));
+        const E = ST.map(x => x.o[870]), allF = [].concat(...E.map(e => e.fills)), allN = [].concat(...E.map(e => e.fill));
+        const rng = a => a.length ? f2(Math.min(...a)) + '–' + f2(Math.max(...a)) + '（均值 ' + f2(mean(a)) + '）' : '—';
         console.log('—— W2 曲库 10 首 · 编辑器版宽 ' + (E[0] && E[0].w) + '：总页数 ' + E.reduce((a, e) => a + e.pages, 0) + '、系统数 ' + E.reduce((a, e) => a + e.sys, 0) + '、单小节系统 ' + E.reduce((a, e) => a + e.one, 0)
-          + '、非末页排满率 ' + (allF.length ? f2(Math.min(...allF)) + '–' + f2(Math.max(...allF)) + '（均值 ' + f2(mean(allF)) + '）' : '—'));
-        ST.forEach((x, i) => { const e = E[i]; console.log('   ' + x.name.replace(/（.*/, '').padEnd(6, '　') + ' ' + e.pages + ' 页 · ' + e.sys + ' 系统（单小节 ' + e.one + '）· 非末页排满率 ' + (e.fills.length ? e.fills.map(f2).join(' ') : '—')); });
+          + '、非末页排满率 旧口径（上 44 下 22）' + rng(allF) + ' ｜ 新口径（A6，' + (E.every(e => e.vstat) ? 'vstat.pgBox' : '页面没有 vstat，内容顶＝本页首系统 y0、内容底按 PG_PAD_BOT 22 回落') + '）' + rng(allN)
+          + '，<0.65 的页 ' + allN.filter(v => v < 0.65).length + '/' + allN.length);
+        ST.forEach((x, i) => { const e = E[i]; console.log('   ' + x.name.replace(/（.*/, '').padEnd(6, '　') + ' ' + e.pages + ' 页 · ' + e.sys + ' 系统（单小节 ' + e.one + (e.a8 && e.a8.one.some(o => o.exempt) ? '，豁免 ' + e.a8.one.filter(o => o.exempt).length : '') + '）· 非末页排满率 旧 ' + (e.fills.length ? e.fills.map(f2).join(' ') : '—')
+          + ' ｜ 新 ' + (e.fill.length ? e.fill.map(f2).join(' ') : '—') + (e.low65.length ? '（<0.65：第 ' + e.low65.join('、') + ' 页）' : '') + (e.a9 && e.a9.orphan ? ' · 末行孤小节（' + e.a9.why + '）' : '') + (e.a10 ? ' · 末页孤小节' : '')); });
         T(E.every(e => e.pageW === 870 && e.w === 870), 'W0 pageW 870 离屏排出的版宽就是 870（§3.5 ③ paperW 语义统一）', E.map(e => e.pageW + '/' + e.w).join(' '));
         /* W3 版宽 ±3% 稳定性（v70.7 起是门）：§1.1 口径＝页数变化 ≤1、系统数变化 ≤10%。
            根因与修法见 index.html「v70.7 B 组（基石方案 §3.5 ④）版宽断崖」：圣母颂（轻压上限 2% → 6%）修到口径内；侏儒 / 天鹅之歌的页数断崖是「行高固定像素、页高随版宽同比」

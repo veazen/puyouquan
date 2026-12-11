@@ -24,7 +24,7 @@
    读数（window.*）：__pmNC 不收敛系统数 · __pmPassMax 最大遍号（0 起）· __pmDrop 量 ll 时丢弃的框数 · __skyMs / __skyN / __skyPairs / __skyRows（__SKYP）
    口径：FAB＝{__PM, __PMF, __PMA, __PMZ, AV_LCLR:7.5, __PMONLY, __PMPAD, __PMO2, __PMP}（≈L0：竖向＋页框＋断行，探针 A / revgeo）；
          FINAL＝FAB＋{__TXBX, __TXA0, __P16L, __NOSL}（定稿口径；§1.0 inkNeed 自测、§2.12 性能检查①、§3.12 / A15 C17 先量、撑满原型都在它上面做）。
-   用法：node tests/lib/v709_probe.js [--src 文件] [--out 文件] [--selftest]
+   用法：node tests/lib/v709_probe.js [--src 文件] [--out 文件] [--selftest | --inkneed]（--inkneed＝geom_census.inkNeed 自测，§1.0）
          const VP = require('./lib/v709_probe'); const f = VP.build().file; await page.goto('file://' + f); await VP.setSwitches(page, VP.FINAL);
    env：CHROMIUM_PATH（--selftest）。 */
 const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
@@ -370,6 +370,61 @@ async function selftest(o) {
   return pass === total;
 }
 
+/* ---------- inkNeed 自测（--inkneed；规格 §1.0 自测与容差、审核② geo-m10）：定稿口径探针页上逐对比「引擎 ll − 测试 need」 ----------
+   引擎 ll＝探针 __pmLL 的原始返回值（取整前；包住 avPads 与 __pmLL，只取最后一遍——即画出最终谱面那一遍——同系统的行对），
+   测试 need＝geom_census.inkNeed（普查墨迹框，规格口径：两框各外扩 0.25 sp）。另按探针的横向口径（只单边 1.875px）再算一次，分开「横向口径」与「框口径」两种差。
+   样本：LIB10＋压力 11＋预设 16（opt.samples 可改）。打印 |差| ≤0.5px 的占比、最大差、分位数与差最大的若干对 */
+async function inkSelftest(o) {
+  o = o || {};
+  const GC = require('../geom_census');
+  const { chromium } = require('playwright');
+  const B = build(o);
+  const br = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/opt/pw-browsers/chromium' });
+  const pg = await (await br.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); const errs = [];
+  pg.on('pageerror', e => errs.push(e.message)); pg.on('dialog', d => d.dismiss().catch(() => {}));
+  await pg.goto('file://' + B.file); await pg.waitForTimeout(2500); await pg.evaluate(() => document.fonts.ready);
+  await setSwitches(pg, FINAL);
+  await GC.inject(pg);
+  await pg.evaluate(() => {
+    const oPads = avPads, oLL = __pmLL;
+    window.avPads = function (AV, p, systems, sysY) { const cur = { sysY: sysY.slice(), m0: systems.map(s => s.measures.length ? s.measures[0].mi : -1), ll: [] }; window.__inkCur = cur;
+      try { return oPads.apply(this, arguments); } finally { window.__inkRec = cur; window.__inkCur = null; } };
+    window.__pmLL = function (Ru, Rl, p, yU, MU, vu, yL, ML, vl) { const d = oLL.apply(this, arguments); if (window.__inkCur && yU === yL) window.__inkCur.ll.push([yU, vu, vl, d]); return d; };
+  });
+  const P = await pg.evaluate(() => PRESETS.map((p, i) => ({ name: '预设' + i + '·' + p.name, song: p.make() })));
+  const S = o.samples || lib10().map(x => ({ name: x.title, song: x.data, grp: 'LIB10' })).concat(GC.stressSamples().map(x => ({ name: x.name, song: x.song, grp: 'STR11' })), P.map(x => ({ name: x.name, song: x.song, grp: 'PRE16' })));
+  const rows = [];
+  for (const s of S) {
+    for (const hx of [0.25, 0.125]) {
+      const r = await GC.inkNeed(pg, { song: s.song }, { pageW: 870, hx });
+      const rec = await pg.evaluate(() => window.__inkRec);
+      const eng = new Map();
+      if (rec) rec.ll.forEach(([y, vu, vl, d]) => { const si = rec.sysY.indexOf(y); if (si >= 0) eng.set(rec.m0[si] + ':' + vu + ':' + vl, d); });
+      (r ? r.pairs : []).forEach(q => { const e = eng.get(q.m0 + ':' + q.vu + ':' + q.vl);
+        rows.push({ grp: s.grp, name: s.name, hx, si: q.si, m0: q.m0, vu: q.vu, vl: q.vl, need: q.need, cur: q.cur, eng: e == null ? null : e, by: q.by }); });
+    }
+  }
+  await br.close();
+  const f1 = v => (v >= 0 ? '+' : '') + v.toFixed(2);
+  const rep = (hx, grp) => {
+    const L = rows.filter(r => r.hx === hx && (!grp || r.grp === grp)), M = L.filter(r => r.eng != null), D = M.map(r => r.eng - r.need), Du = M.map(r => Math.ceil(2 * r.eng) / 2 - r.need);
+    const q = a => { const z = a.slice().sort((x, y) => x - y); const at = t => z[Math.min(z.length - 1, Math.floor(t * (z.length - 1)))]; return z.length ? [at(0), at(0.05), at(0.5), at(0.95), at(1)].map(f1).join(' / ') : '—'; };
+    const ok = D.filter(d => Math.abs(d) <= 0.5).length, mx = D.reduce((a, d) => Math.abs(d) > Math.abs(a) ? d : a, 0);
+    return { n: L.length, m: M.length, miss: L.length - M.length, ok, share: M.length ? ok / M.length : NaN, mx, q: q(D), qu: q(Du), okU: Du.filter(d => Math.abs(d) <= 0.5).length, L: M.map((r, i) => Object.assign({ d: D[i] }, r)) };
+  };
+  console.log('inkNeed 自测：定稿口径探针页（' + B.file + '），样本 ' + S.length + ' 份（LIB10＋压力 11＋预设 16），版宽 870；差＝引擎 ll（探针 __pmLL 原值）− 测试 need，单位 px');
+  for (const hx of [0.25, 0.125]) {
+    const A = rep(hx);
+    console.log((hx === 0.25 ? '【规格口径：两框各外扩 0.25 sp】' : '【探针横向口径：单边 1.875px（两框各外扩 0.125 sp）】') + '行对 ' + A.n + '（引擎有 ll 的 ' + A.m + '，缺 ' + A.miss + '）；|差| ≤0.5px ' + A.ok + '/' + A.m + '＝' + (100 * A.share).toFixed(1) + '%；最大差 ' + f1(A.mx) + '；分位（最小 / 5% / 中位 / 95% / 最大）' + A.q + '；引擎取整到 0.5px 后 ' + A.qu + '，|差| ≤0.5 ' + A.okU + '/' + A.m);
+    ['LIB10', 'STR11', 'PRE16'].forEach(g => { const G = rep(hx, g); console.log('   ' + g + '：' + G.ok + '/' + G.m + '＝' + (100 * G.share).toFixed(1) + '%，最大差 ' + f1(G.mx) + '，分位 ' + G.q); });
+    if (hx === 0.25) A.L.slice().sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).slice(0, o.top || 12).forEach(r => console.log('     ' + f1(r.d) + 'px  ' + r.name.slice(0, 12) + ' 系统' + r.si + '（第 ' + (r.m0 + 1) + ' 小节起）' + r.vu + '→' + r.vl + '  引擎 ' + r.eng.toFixed(2) + ' 测试 ' + r.need.toFixed(2) + ' 实距 ' + r.cur.toFixed(2)
+      + (r.by ? '  定出 need：' + r.by.a.cls + (r.by.a.txt ? '「' + r.by.a.txt + '」' : '') + (r.by.a.mi != null ? '@' + (r.by.a.mi + 1) : '') + ' × ' + r.by.b.cls + (r.by.b.txt ? '「' + r.by.b.txt + '」' : '') + (r.by.b.mi != null ? '@' + (r.by.b.mi + 1) : '') : '')));
+  }
+  if (errs.length) console.log('❌ pageerror：' + errs.slice(0, 3).join(' | '));
+  return { rows, ok: !errs.length };
+}
+
+module.exports.inkSelftest = inkSelftest;
 module.exports.measureLib = measureLib; module.exports.gapStats = gapStats; module.exports.v3Bad = v3Bad; module.exports.fillStats = fillStats; module.exports.capStats = capStats;
 module.exports.selftest = selftest; module.exports.EXPECT = EXPECT;
 
@@ -377,5 +432,6 @@ if (require.main === module) {
   const A = process.argv.slice(2), arg = k => { const i = A.indexOf(k); return i >= 0 ? A[i + 1] : undefined; };
   const o = { src: arg('--src'), out: arg('--out') };
   if (A.includes('--selftest')) selftest(o).then(ok => process.exit(ok ? 0 : 1)).catch(e => { console.error(e); process.exit(2); });
+  else if (A.includes('--inkneed')) inkSelftest(o).then(r => process.exit(r.ok ? 0 : 1)).catch(e => { console.error(e); process.exit(2); });
   else { const B = build(o); console.log(B.file + '\nsha256 ' + B.sha256 + (B.fromBase ? (B.sha256 === OUT_SHA256 ? '（＝规格探针页 pm_nosl.html）' : '（≠规格探针页 pm_nosl.html！）') : '')); }
 }
