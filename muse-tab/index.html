@@ -12775,6 +12775,11 @@ function layoutSystems(){
       return k%4===0? 0 : k%2===0? 35 : 120;
     };
     const clsOf = (w, aw)=> w>aw? 0 : (w>=aw*0.87? 1 : (w>=aw*0.70? 2 : 3));
+    /* v70.9a 锁行安全（主会话裁定 ⑥，2026-12-11）：PUL[k]＝第 1..k 小节里「并入上一行」（pull===1：用户锁行 / 并入上一行 / 行工具写的 pull）的个数——
+       候选行 i..j−1 内有 pull 连接 ⇔ PUL[j−1] > PUL[i]。本版新加的两条「不可行」（V5c 压缩上限、两遍断行第二遍压缩比 >0.5）不作用于这样的行：
+       用户意图优先于自动美化，这种行与 v70.8.1 一样只受刚杆约束与 pull 罚分。没有 pull 的谱 PUL 全 0，判据逐字节同前 */
+    const PUL = new Array(n).fill(0);
+    for(let k=1;k<n;k++) PUL[k] = PUL[k-1] + (song.measures[k].pull===1? 1 : 0);
     /* v70.9a（规格 §2.10.1，键 orphan）末行孤小节两遍断行：第一遍原代价（＝v70.8.1，开门的谱带乐句罚分）；末行是孤小节（只有 1 小节，或自然宽和 < 本行可用宽÷3；
        行首是强制断点的不算）才排第二遍——孤小节罚 100（写在整条代价 if/else 之后、pull 罚分之前：插在 if/else 中间会断开链、键关着也改末行），
        任一多小节行压缩比 (w−aw)/(w−rg) >0.5 不可行（continue：再往左可能刚杆更紧但不一定更压）；第二遍系统数不多于第一遍才采用（Verovio breaksNoWidow 同思路） */
@@ -12791,8 +12796,13 @@ function layoutSystems(){
         { const kb=(i<j-1 && KSW[i+1])||0; w += W[i]+kb; rg += R[i]+kb; rg2 += R2[i]+kb; }   // v64.9 行内换调号间隙
         const aw = availW - indOf(i);   /* v69.8 本行可用宽（首行声部名缩进；关着时＝availW） */
         if(i < j-1 && rg > aw && (rg > aw*SQZ || rg2 > aw)) break;    // 刚杆放不下＝排出来必然把字压重叠，再往左只会更挤（验收 L1：超 ≤2% 且真墨迹底放得下的除外）
-        if(phrOn && i < j-1 && w > aw*1.25) break;                     // v70.9a V5c 开门的谱：多小节行自然宽 >1.25×行宽不可行
-        if(second && i < j-1 && w > aw && (w-aw)/Math.max(1, w-rg) > 0.5) continue;   // v70.9a 两遍断行第二遍：多小节行压缩比 >0.5 不可行
+        const pullRow = PUL[j-1] > PUL[i];   // v70.9a 裁定 ⑥：本候选行内有 pull 连接（锁行 / 并入上一行）
+        /* v70.9a V5c 开门的谱：多小节行自然宽 >1.25×行宽不可行。
+           主会话裁定 ⑤（2026-12-11）：纯和弦谱（song.chordOnly）不受此上限，照 v70.8.1（已有乐句罚分，只受刚杆约束）——小节里只有和弦名、没有符头可撞，
+           刚杆判断已防重叠；4 小节一行是和弦谱惯例，窄版宽（新建面板预览 630）下也应保持；于是 jpPhrase 对纯和弦谱零改动。
+           裁定 ⑥：含 pull 连接的候选行也不受此上限；再往左的行只有在左边还有 pull（PUL[i]>0）时才可能含 pull 连接，所以那时 continue、否则照旧 break（没有 pull 的谱逐字节同前） */
+        if(phrOn && !song.chordOnly && i < j-1 && !pullRow && w > aw*1.25){ if(PUL[i] > 0) continue; break; }
+        if(second && i < j-1 && !pullRow && w > aw && (w-aw)/Math.max(1, w-rg) > 0.5) continue;   // v70.9a 两遍断行第二遍：多小节行压缩比 >0.5 不可行（裁定 ⑥：含 pull 连接的行不判）
         if(P[j-1] - P[i] > 0) continue;      // 区间内部跨了强制断点
         const lastFree = (j===n && w <= aw);   // 末行不拉伸，不计代价、不计相邻惩罚
         let pen;

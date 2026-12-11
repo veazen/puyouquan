@@ -8,6 +8,7 @@
    B4 开门谱（V5c 门开，读 PHR_GATE：离屏 prep 拿到的本次 song 对象 × 引擎版宽）的多小节行自然宽 ≤1.25 行宽（vstat.nat / aw）
    B5 用户钉死的断行不被改：SEED29＋没有 seedId 的示例（有 seedId 的与种子同一份数据）按 orphan＝jpPhrase＝0 的行，① 每行末写「此处换行」② 每行首写「此处换页」③ 每行锁定（两端换行、行内「并入上一行」），
       orphan＝jpPhrase＝1 时三种钉法的断行与置 0 时逐首相同
+   B5b 锁行安全（主会话裁定 ⑥，2026-12-11）合成样本：开门谱锁一行 ≈1.40 行宽（>1.25 上限）、门关的谱第二遍前一行锁 f≈0.70（>0.5）——两键置 1 时行与置 0 时相同，开门谱仍按乐句断（锁行不算进裁定 ⑦ 的整谱采用判据）
    B6＝A10 末页孤小节（末页只有 1 个系统且它只有 1 小节，行首非此处换页）：870 为 0；844 / 896 只报告（SEED29）
    B7 改断行的键（keys.js BRK：orphan、jpPhrase、dynColW、jpGb、chW、diagW、jpAccL；页里还没有的键 v709Set 临时加上、比完删掉）全部置 0、tier＝0 时，
       layoutSystems() 的行（离屏 sysMea，首末小节串）与 v70.8.1 页（e828b57，snap_src.js srcPage 取）逐首相同——全样本（SEED29＋PRE16＋STR11＋LAY6）× 844 / 870 / 896——不变量
@@ -21,7 +22,7 @@ const K9 = require('./keys.js');
 const GC = require('../geom_census.js');
 const SS = require('../snap_src.js');
 const V7081 = { commit: 'e828b574c9bbd4cc70ae252b4e100d2c6f22bf79', blob: '3190a818eab1a253cf2afba3beb13c7ea7aa2101' };   /* 线上 v70.8.1（e828b57:muse-tab/index.html） */
-const IDS = ['B0', 'B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'B8', 'B9'];
+const IDS = ['B0', 'B1', 'B2', 'B3', 'B4', 'B5', 'B5b', 'B6', 'B7', 'B8', 'B9'];
 
 /* 页内：离屏排一首（拷贝），返回断行与 vstat；ms＞0 只画前 ms 行（断行、vstat 仍按全曲）；prep 拿本次 song 对象查 PHR_GATE（门开与否，引擎版宽） */
 function offPage() {
@@ -184,6 +185,45 @@ module.exports = {
       const self = pins.map((p, i) => ({ p, i })).filter(x => r0[x.i] !== J(base[L.indexOf(x.p.s)])).map(x => nm(x.p.s) + '〔' + x.p.kind + '〕');
       T(!bad.length && pins.length >= 3, 'B5 钉死的断行不被改：SEED29＋没有 seedId 的示例（' + L.length + ' 份）按 orphan＝jpPhrase＝0 的行写满「此处换行」/「此处换页」/ 锁行（' + pins.length + ' 份），两键置 1 时断行与置 0 时逐首相同' + (hasV ? '' : '（页面没有 V709，两遍同口径）'),
         (bad.slice(0, 6).join('；') || '0 份不同') + (self.length ? '；ℹ️ 钉法本身改了断行（置 0 时就与未钉不同）' + self.length + ' 份：' + self.slice(0, 4).join('、') : ''));
+    }
+
+    /* ===== B5b：锁行安全（主会话裁定 ⑥，2026-12-11）——合成样本（B5 的曲库 / 示例钉法碰不到「锁行本身很宽 / 很挤」的情形） =====
+       ① 开门谱：16 个八分音符小节（4 小节一窗自然宽约 1.12 行宽，门开），按 4+5+4+3 钉死（行尾此处换行、行内并入上一行），第 2 行 5 小节自然宽约 1.40 行宽（>1.25 上限）、f 约 0.65；
+       ② 门关的谱：带升号的八分音符小节（4 小节约 1.43 行宽，门关）3+3 钉行尾、第 7–10 小节锁成一行（f 约 0.70 >0.5，行尾不钉）、末小节十六分音符（刚杆并不进前一行）——第一遍末行孤小节、行首不是强制断点，第二遍照跑。
+       两份都要：两键置 1 时 layoutSystems() 的行与 orphan＝jpPhrase＝0 时逐首相同（V5c 上限、第二遍 f＞0.5 不作用于含 pull 连接的行）；①另要本版宽仍按乐句断（PHR_GATE 记 true：锁行不算进裁定 ⑦ 的 V5c 整谱采用判据）。
+       夹具自检：置 0 时的行＝钉的行，①锁行 nat/aw ∈ (1.25, 1.5]、②锁行 f＞0.5 且置 0 时末行是孤小节——宽度漂了先红在这里，不让断言空转。
+       变异实证：把锁行豁免去掉的页副本（只在草稿目录）上本断言红 */
+    if (ctx.want('B5b')) {
+      const Vn = (deg, dur, o) => Object.assign({ dur, dotted: false, deg, acc: '', oct: 0, lyrics: [], tie: false }, o || {});
+      const e8 = () => [1, 2, 3, 4, 5, 4, 3, 2].map(d => Vn(d, 8)), e8a = () => [1, 2, 3, 4, 5, 4, 3, 2].map((d, i) => Vn(d, 8, { acc: i % 2 ? '#' : '' }));
+      const s16 = () => [1, 2, 3, 4, 5, 6, 7, 1, 2, 3, 4, 5, 6, 7, 1, 2].map(d => Vn(d, 16));
+      const SG = (title, cols) => ({ v: 3, title, singer: '', lyricist: '', composer: '', maker: '', key: 'C', beats: 4, unit: 4, tempo: 80, capo: 0, customChords: {},
+        tabVoices: [], voxVoices: ['旋律'], voxNotations: ['staff'], lyricLines: 0, measures: cols.map(c => ({ tabs: [], voxes: [c] })) });
+      const lock = (s, rows, endBrk) => { rows.forEach((r, k) => { if (k < rows.length - 1 && endBrk[k]) s.measures[r[1]].brk = 1; for (let q = r[0] + 1; q <= r[1]; q++) s.measures[q].pull = 1; }); return s; };
+      const R1 = [[0, 3], [4, 8], [9, 12], [13, 15]], R2 = [[0, 2], [3, 5], [6, 9], [10, 10]];
+      const S1 = lock(SG('B5b① 开门谱锁宽行', Array.from({ length: 16 }, e8)), R1, [1, 1, 1]);
+      const S2 = lock(SG('B5b② 第二遍锁挤行', Array.from({ length: 10 }, e8a).concat([s16()])), R2.slice(0, 3), [1, 1, 0]);
+      const k0 = hasV ? await K9.set(pg, { orphan: 0, jpPhrase: 0 }) : null;
+      const A = await offN(pg, [S1, S2].map(s => ({ s, pw: 870, ms: 1 })));
+      if (hasV) await K9.set(pg, { orphan: 1, jpPhrase: 1 });
+      const Bv = await offN(pg, [S1, S2].map(s => ({ s, pw: 870, ms: 1 })));
+      if (hasV) await K9.set(pg, k0);
+      const bad = [], rep = [];
+      if (A.err || Bv.err) bad.push('离屏批量出错：' + (A.err || Bv.err));
+      else [[S1, R1], [S2, R2]].forEach(([s, want], q) => {
+        const a = A[q], b = Bv[q], nm2 = s.title;
+        if (a.err || b.err || !a.v || !b.v) { bad.push(nm2 + ' ' + (a.err || b.err || '没有 vstat')); return; }
+        const li = q === 0 ? 1 : 2, nat = a.v.nat[li] / a.v.aw[li], f = (a.v.nat[li] - a.v.aw[li]) / Math.max(1, a.v.nat[li] - a.v.rig[li]);
+        rep.push(nm2 + '：置 0 ' + rowsStr(a.sysMea) + ' · 置 1 ' + rowsStr(b.sysMea) + ' · 锁行 nat/aw ' + nat.toFixed(3) + ' f ' + f.toFixed(3) + (q === 0 ? ' · 置 1 按乐句断 ' + b.gate : ''));
+        if (J(a.sysMea) !== J(want)) bad.push(nm2 + ' 夹具：置 0 的行 ' + rowsStr(a.sysMea) + ' ≠ 钉的 ' + rowsStr(want));
+        if (q === 0 && !(nat > 1.25 && nat <= 1.5)) bad.push(nm2 + ' 夹具：锁行 nat/aw ' + nat.toFixed(3) + ' 不在 (1.25, 1.5]');
+        if (q === 1 && !(f > 0.5)) bad.push(nm2 + ' 夹具：锁行 f ' + f.toFixed(3) + ' ≤0.5');
+        if (J(a.sysMea) !== J(b.sysMea)) bad.push(nm2 + ' 两键置 1 改了锁行：' + rowsStr(a.sysMea) + ' → ' + rowsStr(b.sysMea));
+        if (q === 0 && hasV && b.gate !== true) bad.push(nm2 + ' 两键置 1 时本版宽没按乐句断（PHR_GATE ' + b.gate + '）：锁行不该算进 V5c 整谱采用判据');
+      });
+      ctx.note('B5b ' + (rep.join(' ｜ ') || '—'));
+      T(!bad.length, 'B5b 锁行安全（裁定 ⑥）：开门谱锁一行 ≈1.40 行宽、门关的谱第二遍前一行锁 f≈0.70——两键置 1 时行与置 0 时相同，开门谱仍按乐句断' + (hasV ? '' : '（页面没有 V709，两遍同口径）'),
+        bad.join('；') || rep.join(' ｜ '));
     }
 
     /* ===== B7：改断行的键全部置 0、tier＝0 时 layoutSystems() 的行＝v70.8.1 页 ===== */
