@@ -53,7 +53,8 @@ const INK_PAIRS = {
 /* ---------------- 页面侧（page.evaluate(GC_PAGE) 注入 window.__gcRun） ---------------- */
 function GC_PAGE(CFG) {
   const NS = 'http://www.w3.org/2000/svg';
-  const MARK = new Set(CFG.MARK), INK = new Set(CFG.INK), INK_PAIRS = CFG.INK_PAIRS, AVM = new Set(CFG.AVM), XV = new Set(CFG.XV || []);
+  const MARK = new Set(CFG.MARK), INK = new Set(CFG.INK), INK_PAIRS = CFG.INK_PAIRS, AVM = new Set(CFG.AVM), XV = new Set(CFG.XV || []), JK = new Set(CFG.JINK || []);
+  const isJr = it => !it.tab && (it.jp || JK.has(it.cls));   /* v70.9 第 0 步 0b：简谱行的元素（纯简谱行、对照谱简谱行的数字类与带「:j」的弧） */
   const ORDER = CFG.MARK.concat(CFG.INK);
   const oi = c => { const i = ORDER.indexOf(c); return i < 0 ? 999 : i; };
   let cv = null;
@@ -78,7 +79,7 @@ function GC_PAGE(CFG) {
       const M = rootInv.multiply(el.getScreenCTM());
       /* v70.6 同谱表叠放：data-gst="宿主:小节:起拍"（谱表级标记；不叠放的谱没有这个属性） */
       const gst = el.getAttribute('data-gst') || '';
-      const it = { el, cls, key, vi, mi, ci, tag, gst, st: gst ? gst.split(':')[0] : null, tab };
+      const it = { el, cls, key, vi, mi, ci, tag, gst, st: gst ? gst.split(':')[0] : null, tab, gnv: el.getAttribute('data-gnv') || '' };   /* v70.9 第 0 步 0b：data-gnv＝nav 子类（volta / rptN / label / keyTo / segno / coda / navTxt） */
       if (tag === 'text') {
         const anchor = cs.textAnchor, txt = el.textContent || '';
         if (!txt.trim()) return;
@@ -129,7 +130,10 @@ function GC_PAGE(CFG) {
     const r = rule0(a, b);
     /* v70.7 纯简谱行（不是五线谱的声部）的元素：类别对另记 J/（先报告，不进五线谱各类的门） */
     if (r && (a.tab || b.tab)) return 'T/' + r;   /* v70.7 六线谱行：T/（先报告） */
-    if (r && (a.jp || b.jp)) return 'J/' + r;
+    /* v70.9 第 0 步 0b（规格 §3.12 ②）：两件都是简谱行的元素、且分属不同声部（不同的简谱行）→ 类别加 /x（跨行，J7） */
+    const xr = r && isJr(a) && isJr(b) && a.vi !== b.vi ? '/x' : '';
+    if (r && (a.jp || b.jp)) return 'J/' + r + xr;
+    if (xr) return r + xr;
     /* v70.6 同谱表不同声部（data-gst 谱表相同、声部不同）：跨声部类别对另记 /v（C21 起）；
        同一谱表同小节同起拍（data-gst 相同）的「设计上就相接」对按同列豁免——共用符头的另一声部符干（head × stem）、穿过另一声部符头的加线（head × ledger）；
        二度相贴的两个符头是 any 类（同列也计，与和弦二度同口径：错开量＝和弦 DX，墨迹相嵌面积 <0.2 不计） */
@@ -290,6 +294,72 @@ function GC_PAGE(CFG) {
   }
   const desc = it => it && { cls: it.cls, vi: it.vi, mi: it.mi, ci: it.ci, txt: it.txt, box: it.box.map(v => +v.toFixed(1)), tr: it.tr || undefined };
 
+  /* v70.9 第 0 步 0b（规格 §3.12 ⑤，只报告；b 合入时进门）度量 M14–M20。items＝本份谱全部带标记的叶子元素（含简谱 / 六线谱行），r＝离屏返回值（sysMea）。
+     M14 jpArcClr  简谱弧（连音线 / 连音弧：jp 的 tie / tup 路径，不含连音数字字形与纸色衬底）的墨迹框下沿 → 跨度内（横向重叠）同一行、中心在弧中心之下的其余简谱墨迹
+                   （歌词除外）框上沿，净空 <1.5px 记 1（每条弧取最小，v＝净空，负＝相交）；
+     M15 chordClr  和弦框（同列 chord 元素的并框）与 音符 / 加线 / 房子 / 排练号 / 段落记号 / 转调 / 速度 的框净空 <1.5px（框间距，相交为 0），
+                   每个和弦对每个子类记 1，v＝「子类 净空」；子类：音符＝其余墨迹类（数字、符头、符干…）、加线＝ledger、速度＝tempo，
+                   nav 按 data-gnv：volta / rptN→房子，label→排练号，segno / coda / navTxt→段落记号，keyTo→转调；
+     M16 chordBase 同一系统（sysMea）同一行（声部）里和弦文字基线（text 的 y，经 CTM）最高与最低差 >0.05px，每系统每行记 1，v＝高差；
+     M17 jpDotY    简谱附点（同列 jmark / jdash 圆点、左缘在主数字字墨右缘之右）圆心与主数字字墨中部纵向差 |Δy| >1px，v＝Δy（正＝偏下）；主数字＝同列 y 最大的 jnum；
+     M18 jpDashDot 同一列既有增时线（jdash 线段）又有附点（同 M17 判法；混写时点标 jdash），每列记 1，v＝增时线条数；
+     M19 jpRestBig x/8 拍（beats ∈ {6, 9, 12}）简谱行里时值 ≥2 大拍（≥6 个八分、整大拍）的休止列，印出的「0」个数或其右侧附点个数 ≠ 大拍数，每列记 1，v＝「0 个数 / 附点数 / 应为」；
+     M20 lyrAnchor 简谱歌词（text-anchor middle 的 lyr）锚点 x 与同列主数字锚点 x 差 >0.5px，v＝Δx；另记 lyrInk（只报告，不列入 METRICS）：字墨中心差 >0.5px */
+  function jpMetrics(items, song0, r) {
+    const out = { jpArcClr: [], chordClr: [], chordBase: [], jpDotY: [], jpDashDot: [], jpRestBig: [], lyrAnchor: [], lyrInk: [] };
+    if (!song0) return out;
+    const jp = items.filter(it => it.jp && !it.tab), byKey = new Map();
+    jp.forEach(it => { const k = it.vi + ':' + it.mi + ':' + it.ci; let L = byKey.get(k); if (!L) byKey.set(k, L = []); L.push(it); });
+    const cyOf = it => (it.box[1] + it.box[3]) / 2, cxOf = it => (it.box[0] + it.box[2]) / 2;
+    const xOv = (a, b) => a.box[0] < b.box[2] && b.box[0] < a.box[2];
+    const gap = (a, b) => { const dx = Math.max(0, b[0] - a[2], a[0] - b[2]), dy = Math.max(0, b[1] - a[3], a[1] - b[3]); return dx > 0 && dy > 0 ? Math.hypot(dx, dy) : Math.max(dx, dy); };
+    const ptOf = (it, x, y) => { const M = it.Minv ? it.Minv.inverse() : rootInvOf(it.el).multiply(it.el.getScreenCTM()); const q = new DOMPoint(x, y).matrixTransform(M); return [q.x, q.y]; };
+    const anchor = it => ptOf(it, +it.el.getAttribute('x') || 0, +it.el.getAttribute('y') || 0);
+    const mainNum = L => { const N = (L || []).filter(x => x.cls === 'jnum' && x.kind === 'text'); return N.length ? N.reduce((a, b) => (b.box[3] > a.box[3] ? b : a)) : null; };
+    const augDots = (L, n) => (L || []).filter(x => (x.cls === 'jmark' || x.cls === 'jdash') && x.tag === 'circle' && n && x.box[0] >= n.box[2] - 0.5);   /* 增时线后面的点（JP9 混写）标的是 jdash */
+    /* M14 */
+    const arcs = jp.filter(it => (it.cls === 'tie' || it.cls === 'tup') && it.kind === 'geom' && it.tag === 'path' && !it.el.hasAttribute('data-tupn'));
+    const below = jp.filter(it => it.cls !== 'tie' && it.cls !== 'tup' && !/^(lyr|lyrp|verse|lyrhy|lyrext)$/.test(it.cls) && !(it.kind === 'geom' && !it.strokeOn && /--paper/.test(it.el.getAttribute('fill') || '')));
+    arcs.forEach(a => { const cy = cyOf(a); let mn = Infinity, w = null;
+      below.forEach(b => { if (b.vi !== a.vi || !xOv(a, b) || cyOf(b) <= cy) return; const d = b.box[1] - a.box[3]; if (d < mn) { mn = d; w = b; } });
+      if (w && mn < 1.5) out.jpArcClr.push({ a, b: w, v: +mn.toFixed(2) }); });
+    /* M15 / M16：和弦（五线谱行与简谱行都算） */
+    const chG = new Map(); items.filter(it => it.cls === 'chord' && !it.tab).forEach(it => { let L = chG.get(it.key); if (!L) chG.set(it.key, L = []); L.push(it); });
+    const sub = it => { if (it.cls === 'ledger') return '加线'; if (it.cls === 'tempo') return '速度';
+      if (it.cls === 'nav') return /^(volta|rptN)$/.test(it.gnv) ? '房子' : it.gnv === 'label' ? '排练号' : it.gnv === 'keyTo' ? '转调' : '段落记号';
+      if (INK.has(it.cls)) return '音符'; return null; };
+    const others = items.filter(it => !it.tab && it.cls !== 'chord' && sub(it) && !(it.kind === 'geom' && !it.strokeOn && /--paper/.test(it.el.getAttribute('fill') || '')));
+    chG.forEach(L => { const bx = [Math.min(...L.map(x => x.box[0])), Math.min(...L.map(x => x.box[1])), Math.max(...L.map(x => x.box[2])), Math.max(...L.map(x => x.box[3]))];
+      const best = {};
+      others.forEach(o => { if (o.box[0] > bx[2] + 2 || o.box[2] < bx[0] - 2 || o.box[1] > bx[3] + 2 || o.box[3] < bx[1] - 2) return; const g = gap(bx, o.box); if (g >= 1.5) return;
+        const k = sub(o); if (!best[k] || g < best[k].g) best[k] = { g, o }; });
+      Object.entries(best).forEach(([k, z]) => out.chordClr.push({ a: L[0], b: z.o, v: k + ' ' + z.g.toFixed(2) })); });
+    { const SM = (r && r.sysMea) || window.__gcSysMea || [], sOf = mi => SM.findIndex(q => mi >= q[0] && mi <= q[1]), byS = new Map();
+      chG.forEach(L => { const t = L.find(x => x.kind === 'text'); if (!t) return; const y = anchor(t)[1], k = sOf(t.mi) + ':' + t.vi; let A = byS.get(k); if (!A) byS.set(k, A = []); A.push({ t, y }); });
+      byS.forEach(A => { if (A.length < 2) return; const ys = A.map(z => z.y), d = Math.max(...ys) - Math.min(...ys); if (d > 0.05) out.chordBase.push({ a: A[0].t, v: +d.toFixed(2) }); }); }
+    /* M17 / M18 */
+    byKey.forEach(L => { const n = mainNum(L); if (!n) return; const dots = augDots(L, n), my = cyOf(n);
+      dots.forEach(d => { const dy = cyOf(d) - my; if (Math.abs(dy) > 1) out.jpDotY.push({ a: d, b: n, v: +dy.toFixed(2) }); });
+      const dash = L.filter(x => x.cls === 'jdash' && x.tag === 'line');
+      if (dash.length && dots.length) out.jpDashDot.push({ a: n, v: dash.length }); });
+    /* M19 */
+    { const NT = song0.voxNotations || [];
+      (song0.measures || []).forEach((m, mi) => { let mt = null; try { const keep = song; song = song0; try { mt = meaMeter(mi); } finally { song = keep; } } catch (_) {}
+        if (!mt || mt.unit !== 8 || ![6, 9, 12].includes(mt.beats)) return;
+        (m.voxes || []).forEach((cs, vi) => { if (isStaffNota(NT[vi])) return;
+          (cs || []).forEach((c, ci) => { if (!c || c.deg || c.hid) return; let e8 = NaN; try { e8 = beatsOf(c, 8); } catch (_) {}
+            if (!(e8 >= 6) || Math.abs(e8 / 3 - Math.round(e8 / 3)) > 1e-6) return;
+            const L = byKey.get(vi + ':' + mi + ':' + ci) || [], zs = L.filter(x => x.kind === 'text' && (x.txt || '').trim() === '0');
+            const dots = L.filter(x => x.cls === 'jmark' && x.tag === 'circle' && zs.some(z => x.box[0] >= z.box[2] - 0.5 && Math.abs(cyOf(x) - cyOf(z)) < 8)), k = Math.round(e8 / 3);
+            if (zs.length !== k || dots.length < k) out.jpRestBig.push({ a: zs[0] || L[0] || { vi, mi, ci, box: [0, 0, 0, 0], el: null }, v: zs.length + '/' + dots.length + '/' + k }); }); }); }); }
+    /* M20 */
+    jp.filter(it => it.cls === 'lyr' && it.kind === 'text' && getComputedStyle(it.el).textAnchor === 'middle').forEach(l => {
+      const n = mainNum(byKey.get(l.vi + ':' + l.mi + ':' + l.ci)); if (!n) return;
+      const dA = anchor(l)[0] - anchor(n)[0], dI = cxOf(l) - cxOf(n);
+      if (Math.abs(dA) > 0.5) out.lyrAnchor.push({ a: l, b: n, v: +dA.toFixed(2) });
+      if (Math.abs(dI) > 0.5) out.lyrInk.push({ a: l, b: n, v: +dI.toFixed(2) }); });
+    return out;
+  }
   /* 排一份谱并普查：sample={name, song}（song 先经 migrate 规范化）；opt.svg＝直接普查已有的谱面 svg（如编辑器 #score，调用方先开 __pyqGeom 再 render） */
   window.__gcRun = (sample, opt) => {
     opt = opt || {};
@@ -335,11 +405,13 @@ function GC_PAGE(CFG) {
     /* v70.7：纯简谱行（声部不是五线谱）的元素标 jp——类别对记 J/、不进五线谱的度量（M7 段号「1.」等是五线谱口径）。
        opt.jp 不给（缺省）时把简谱行的元素（纯简谱行全部、对照谱简谱行的 jnum 等）整个拿掉——普查结果与 v70.6 相同（既有套件的「全部类别 0」不受影响）；J 段传 jp:true */
     const NT0 = (song0 && song0.voxNotations) || [], JS = new Set(CFG.JINK || []);
-    items.forEach(it => { it.jp = !it.tab && !!song0 && !isStaffNota(NT0[it.vi]); });
+    items.forEach(it => { it.jp = !it.tab && !!song0 && (!isStaffNota(NT0[it.vi]) || /:j$/.test(it.key)); });   /* v70.9 第 0 步 0b：data-gq 末尾「:j」＝对照谱简谱行的连音线 / 连音弧 */
+    const jpM = jpMetrics(items, song0, r);   /* v70.9 第 0 步 0b（规格 §3.12 ⑤）度量 M14–M20：按 jp 元素算（在拿掉简谱行之前） */
     if (!opt.jp) items = items.filter(it => !it.jp && !it.tab && !JS.has(it.cls));
     const P = pairs(items, opt.nearPad), Mx = metrics(svg, items.filter(it => !it.jp && !it.tab), song0, r);
     Mx.lyrHyMiss = hyMiss;
     Mx.jpStaccDot = jpStacc;
+    Object.assign(Mx, jpM);
     let lbl = null; try { lbl = meaNoBuild(song0).lbl; } catch (_) {}
     const mno = mi => lbl && lbl[mi] ? String(lbl[mi]) : (mi + 1) + '（不编号）';
     const cnt = {}; items.forEach(it => { cnt[it.cls] = (cnt[it.cls] || 0) + 1; });
@@ -354,6 +426,140 @@ function GC_PAGE(CFG) {
     return out;
   };
   window.__gcPresets = () => PRESETS.map((p, i) => ({ name: '预设' + i + '·' + p.name, song: p.make() }));
+
+  /* v70.9 第 0 步 0b（规格 docs/spec-2026-12-v709.md §1.0「墨迹所需」量尺 inkNeed；a 的 V1–V3 / V13、b 的 B-8 / JS3 共用，不各写一份，不读引擎内部值）：
+     相邻两条五线谱行（vu 在上、vl 在下，同一系统）的「谱线到谱线所需净距」need（px），只从普查墨迹框（data-g / data-gq，collect() 同一口径）算：
+       上一行的每个墨迹框取「下缘 − 本行底线」，下一行的取「本行顶线 − 上缘」；横向重叠（两框各外扩 hx＝0.25 sp）的每一对，
+       need＝两数之和＋净空（上一行的框是歌词类 lyr / lyrp / verse / lyrhy / lyrext 时取 P14＝1.5 sp，其余 P5＝0.5 sp），取最大。
+       两行的谱表框也算墨迹（上一行谱表框底＝底线、下一行谱表框顶＝顶线，横向＝本行谱线 x 范围）；花括号、方括号、首行声部名不算（D-10）；
+       层（data-gst）的墨迹记进宿主行；六线谱行（data-gq 以 T 开头）不算；元素按纵向位置归到本声部最近的那条谱表（跨系统续段按画在哪一行算）。
+       参照线：底线＝data-staffb，顶线＝底线 − 30（4 个线距）。
+     spec：页内 svg 选择器（已开 __pyqGeom 排好的谱面，如 '#score'；系统划分用 opt.sysMea，没有就按各行首小节聚类）
+           或 {song}（在这里离屏排：GEOM_ON、pageW＝opt.pageW||870、crop:false）。
+     opt.pairs：缺省＝同系统 vi 相邻（vu＝vl−1）且两行都是五线谱行（非对照谱 dual、非层）的每一对；或 [[vu, vl], …] 只算这些行对（vu<vl，中间不许隔五线谱以外的行）。
+     返回 {pairs:[{si, m0, vu, vl, need, cur, by, top?}], rows, sysMea}：cur＝实际谱线距（下一行顶线 − 上一行底线），by＝定出 need 的那一对（类别 / 小节 / 文字），
+     opt.top＝N 时另给前 N 个最大的墨迹对（排查用）。不取整（引擎取到 0.5px，§2.4.3） */
+  const INK_LYR = new Set(['lyr', 'lyrp', 'verse', 'lyrhy', 'lyrext']), INK_OUT = new Set(['brace', 'bracket', 'rowname']);
+  /* 墨迹块（need 用真墨迹，比普查相交判定用的外接框更贴）：
+     · 无 transform 的路径 / 折线 / 多边形宽 >4px（符杠、连音线 / 圆滑线、连音弧、发夹、虚线…）沿轮廓每 0.75px 取点、按 x 切 4px 竖条，每条取纵向极值（描边加半线宽）——
+       斜符杠的外接框顶是全长最高点，落在别的音上方会虚报（同引擎 avSeg「宽路径切成 ≤4px 竖条」）；
+     · 线段按端点与线宽解析（横 / 竖线不外扩那 0.5px；斜线同样切竖条）；
+     · 带子节点（tspan）的文字逐个文字节点按 canvas 实际字墨量（普查 collect 对它们用 getBBox，是字体行框，下缘含整个下伸部）；
+     · 其余（SMuFL 字形〔带 transform〕、rect、circle、简单文字）用 collect 的框（简单文字本来就是 canvas 实际字墨；描边元素去掉普查的 +0.5） */
+  const inkPieces = it => {
+    const el = it.el, tag = it.tag, M = () => it.Minv.inverse();
+    if (it.kind === 'text') {
+      if (!el.children.length || el.hasAttribute('dominant-baseline')) return [it.box];
+      try {
+        const c = ctx2(), SC = 16, Mx = rootInvOf(el).multiply(el.getScreenCTM()); let idx = 0, bx = null;
+        const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+          const t = n.nodeValue || '', len = t.length; if (!len) continue;
+          if (t.trim()) { const cs = getComputedStyle(n.parentNode), fs = parseFloat(cs.fontSize) || 10;
+            c.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + (fs * SC) + 'px ' + cs.fontFamily; c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+            const m = c.measureText(t), P = el.getStartPositionOfChar(idx);
+            const b = mapBox(Mx, P.x - m.actualBoundingBoxLeft / SC, P.y - m.actualBoundingBoxAscent / SC, P.x + m.actualBoundingBoxRight / SC, P.y + m.actualBoundingBoxDescent / SC);
+            bx = bx ? [Math.min(bx[0], b[0]), Math.min(bx[1], b[1]), Math.max(bx[2], b[2]), Math.max(bx[3], b[3])] : b; }
+          idx += len; }
+        return [bx || it.box];
+      } catch (_) { return [it.box]; }
+    }
+    const cs = getComputedStyle(el), sw = it.strokeOn ? (parseFloat(cs.strokeWidth) || 1) : 0, hw = sw / 2;
+    if (tag === 'line') {
+      const [x1, y1, x2, y2] = it.ln, cap = it.strokeOn && cs.strokeLinecap !== 'butt' ? hw : 0, Mm = M();
+      const P = (x, y) => new DOMPoint(x, y).matrixTransform(Mm);
+      const a = P(x1, y1), b = P(x2, y2);
+      if (Math.abs(a.y - b.y) < 0.01 || Math.abs(a.x - b.x) < 0.01) return [[Math.min(a.x, b.x) - (Math.abs(a.x - b.x) < 0.01 ? hw : cap), Math.min(a.y, b.y) - (Math.abs(a.y - b.y) < 0.01 ? hw : cap),
+        Math.max(a.x, b.x) + (Math.abs(a.x - b.x) < 0.01 ? hw : cap), Math.max(a.y, b.y) + (Math.abs(a.y - b.y) < 0.01 ? hw : cap)]];
+      const out = [], x0 = Math.min(a.x, b.x), xe = Math.max(a.x, b.x), yAt = x => a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x);
+      for (let sx = x0; sx < xe; sx += 4) { const ex = Math.min(xe, sx + 4), ya = yAt(sx), yb = yAt(ex); out.push([sx, Math.min(ya, yb) - hw, ex, Math.max(ya, yb) + hw]); }
+      return out;
+    }
+    if (it.box[2] - it.box[0] <= 4 || el.hasAttribute('transform') || !(tag === 'path' || tag === 'polygon' || tag === 'polyline') || typeof el.getTotalLength !== 'function') {
+      return [it.strokeOn ? [it.box[0] + 0.5, it.box[1] + 0.5, it.box[2] - 0.5, it.box[3] - 0.5] : it.box];
+    }
+    const Mm = M(), L = el.getTotalLength(), n = Math.max(8, Math.min(6000, Math.ceil(L / 0.75))), S = new Map();
+    for (let i = 0; i <= n; i++) { const q = el.getPointAtLength(L * i / n).matrixTransform(Mm), k = Math.floor(q.x / 4);
+      let z = S.get(k); if (!z) S.set(k, z = [Infinity, Infinity, -Infinity, -Infinity]); z[0] = Math.min(z[0], q.x); z[1] = Math.min(z[1], q.y); z[2] = Math.max(z[2], q.x); z[3] = Math.max(z[3], q.y); }
+    return [...S.values()].map(z => [z[0] - hw, z[1] - hw, z[2] + hw, z[3] + hw]);
+  };
+  const finiteBox = b => b && b.length === 4 && b.every(Number.isFinite);
+  const rootInvOf = el => el.ownerSVGElement ? (() => { let r = el.ownerSVGElement; while (r.ownerSVGElement) r = r.ownerSVGElement; return r.getScreenCTM().inverse(); })() : new DOMMatrix();
+  window.__gcInkNeed = (spec, opt) => {
+    opt = opt || {};
+    const SP = 7.5, HX = (opt.hx != null ? opt.hx : 0.25) * SP, CLR = (opt.clr != null ? opt.clr : 0.5) * SP, CLRL = (opt.clrLyr != null ? opt.clrLyr : 1.5) * SP;
+    let svg = null, host = null, song0 = null, sysMea = opt.sysMea || null;
+    if (typeof spec === 'string') { svg = document.querySelector(spec); song0 = song; }
+    else if (spec && spec.song) {
+      host = document.createElement('div'); host.style.cssText = 'position:absolute;left:-30000px;top:0;width:4000px;pointer-events:none';
+      svg = document.createElementNS(NS, 'svg'); host.appendChild(svg); document.body.appendChild(host);
+      song0 = migrate(JSON.parse(JSON.stringify(spec.song)));
+      const pw = opt.pageW || 870; let r = null;
+      window.__pyqGeom = true;
+      try { r = renderOffscreen({ song: song0, target: svg, pageW: pw, paperW: pw + 30, crop: false }) || {}; } finally { window.__pyqGeom = false; }
+      const vb = svg.viewBox.baseVal; svg.setAttribute('width', vb.width); svg.setAttribute('height', vb.height);
+      sysMea = r.sysMea || sysMea;
+    }
+    if (!svg || !song0) return null;
+    try {
+      const NT = song0.voxNotations || [], DU = song0.voxDual || [];
+      let LAY = () => false;
+      { const keep = song; try { song = song0; const LX = typeof vlCtx === 'function' ? vlCtx() : null; if (LX) { const f = new Set(); (song0.voxVoices || []).forEach((_, vi) => { if (LX.lay(vi)) f.add(vi); }); LAY = vi => f.has(vi); } } catch (_) {} finally { song = keep; } }
+      const staffRow = vi => isStaffNota(NT[vi]) && !DU[vi] && !LAY(vi);
+      /* 行实例＝(声部, 底线 y)：从点选热区 rect[data-row=vox][data-staffb] 收集；谱表框横向＝该底线上 stroke-width 0.8 谱线的 x 范围（没有就用热区范围） */
+      const rows = new Map();
+      svg.querySelectorAll('rect[data-row="vox"][data-staffb]').forEach(el => {
+        const vi = +el.getAttribute('data-vi'), mi = +el.getAttribute('data-mi'), b = +el.getAttribute('data-staffb'), x = +el.getAttribute('x'), w = +el.getAttribute('width');
+        const k = vi + '@' + b; let R = rows.get(k);
+        if (!R) rows.set(k, R = { k, vi, b, t: b - 30, x0: x, x1: x + w, ms: new Set(), ink: [] });
+        R.x0 = Math.min(R.x0, x); R.x1 = Math.max(R.x1, x + w); R.ms.add(mi);
+      });
+      const SL = [...svg.querySelectorAll('line[stroke-width="0.8"]')].map(l => ['x1', 'y1', 'x2', 'y2'].map(a => +l.getAttribute(a))).filter(q => Math.abs(q[1] - q[3]) < 0.01 && q[2] - q[0] > 20);
+      rows.forEach(R => { const L = SL.filter(q => Math.abs(q[1] - R.b) < 0.06); R.fx0 = L.length ? Math.min(...L.map(q => q[0])) : R.x0; R.fx1 = L.length ? Math.max(...L.map(q => q[2])) : R.x1; R.m0 = Math.min(...R.ms); });
+      const sysOf = mi => { if (sysMea) { const i = sysMea.findIndex(s => mi >= s[0] && mi <= s[1]); return i; } return -1; };
+      /* 系统：有 sysMea 按它；没有就按行实例的首小节聚类（同一系统各行首小节相同） */
+      const m0s = [...new Set([...rows.values()].map(R => R.m0))].sort((a, b) => a - b);
+      rows.forEach(R => { R.si = sysMea ? sysOf(R.m0) : m0s.indexOf(R.m0); });
+      const items = collect(svg);
+      /* 元素归行：同一声部（层归宿主）里纵向离它最近的那条谱表（框中心到谱表带 [顶线, 底线] 的距离）——跨系统的续段（发夹 / cresc. 虚线 / 踏板线 / 延长线）
+         data-gq 记的是起点小节，画在后面的系统里，不能按小节号归行 */
+      const byVi = new Map(); rows.forEach(R => { let L = byVi.get(R.vi); if (!L) byVi.set(R.vi, L = []); L.push(R); });
+      items.forEach(it => {
+        if (it.tab || INK_OUT.has(it.cls)) return;
+        if (!it.strokeOn && it.kind === 'geom' && /--paper/.test(it.el.getAttribute('fill') || '')) return;   /* 纸色衬底（连音数字背后挖空括线 / 弧的 rect）不是墨迹 */
+        const L = byVi.get(it.gst ? +it.st : it.vi); if (!L) return;
+        const cy = (it.box[1] + it.box[3]) / 2; let bd = Infinity, best = null;
+        L.forEach(R => { const d = cy < R.t ? R.t - cy : cy > R.b ? cy - R.b : 0; if (d < bd) { bd = d; best = R; } });
+        if (best) best.ink.push(it);
+      });
+      const bySys = new Map(); rows.forEach(R => { let L = bySys.get(R.si); if (!L) bySys.set(R.si, L = []); L.push(R); });
+      const want = Array.isArray(opt.pairs) ? opt.pairs.map(p => p[0] + ':' + p[1]) : null;
+      const dsc = it => it ? { cls: it.cls, mi: it.mi, ci: it.ci, vi: it.vi, txt: it.txt, box: it.box.map(v => +v.toFixed(1)) } : { cls: 'staff' };
+      const out = [];
+      [...bySys.keys()].sort((a, b) => a - b).forEach(si => {
+        const L = bySys.get(si).slice().sort((a, b) => a.vi - b.vi), byVi = new Map(L.map(R => [R.vi, R]));
+        const cand = want ? want.map(s => s.split(':').map(Number)) : L.filter(R => byVi.has(R.vi - 1)).map(R => [R.vi - 1, R.vi]);
+        cand.forEach(([vu, vl]) => {
+          const U = byVi.get(vu), D = byVi.get(vl);
+          if (!U || !D || !staffRow(vu) || !staffRow(vl)) return;
+          if (want) { for (let v = vu + 1; v < vl; v++) if (!LAY(v) && !staffRow(v)) return; }
+          /* 下一行墨迹框按 16px 桶索引（只作索引，判定按真实横向范围外扩 hx） */
+          const lo = [].concat(...D.ink.map(it => inkPieces(it).filter(finiteBox).map(b => [b[0], D.t - b[1], b[2], it]))).concat([[D.fx0, 0, D.fx1, null]]);
+          const B = new Map(); lo.forEach(f => { for (let q = Math.floor((f[0] - HX) / 16), e = Math.floor((f[2] + HX) / 16); q <= e; q++) { let A = B.get(q); if (!A) B.set(q, A = []); A.push(f); } });
+          const up = [].concat(...U.ink.map(it => inkPieces(it).filter(finiteBox).map(b => [b[0], b[3] - U.b, b[2], INK_LYR.has(it.cls) ? CLRL : CLR, it]))).concat([[U.fx0, 0, U.fx1, CLR, null]]);
+          let d = -Infinity, arg = null; const TOP = opt.top > 0 ? [] : null;
+          for (const e of up) { const seen = new Set();
+            for (let q = Math.floor((e[0] - HX) / 16), z = Math.floor((e[2] + HX) / 16); q <= z; q++) { const A = B.get(q); if (!A) continue;
+              for (const f of A) { if (seen.has(f)) continue; seen.add(f);
+                if (f[0] - HX < e[2] + HX && e[0] - HX < f[2] + HX) { const v = e[1] + f[1] + e[3]; if (v > d) { d = v; arg = [e[4], f[3], e[3]]; }
+                  if (TOP) TOP.push([+v.toFixed(2), (e[4] ? e[4].cls : 'staff') + ' [' + [e[0], e[1] + U.b, e[2]].map(z => z.toFixed(1)) + ']', (f[3] ? f[3].cls : 'staff') + ' [' + [f[0], D.t - f[1], f[2]].map(z => z.toFixed(1)) + ']']); } } } }
+          out.push({ si, m0: sysMea && sysMea[si] ? sysMea[si][0] : U.m0, vu, vl, need: +d.toFixed(3), cur: +(D.t - U.b).toFixed(3),
+            by: arg ? { a: dsc(arg[0]), b: dsc(arg[1]), clr: arg[2] } : null, top: TOP ? TOP.sort((a, b) => b[0] - a[0]).slice(0, opt.top) : undefined });
+        });
+      });
+      return { pairs: out, rows: [...rows.values()].map(R => ({ si: R.si, vi: R.vi, b: R.b, n: R.ink.length, staff: staffRow(R.vi), cls: opt.top > 0 ? R.ink.reduce((o, it) => { o[it.cls] = (o[it.cls] || 0) + 1; return o; }, {}) : undefined })), sysMea };
+    } finally { if (host) host.remove(); }
+  };
   return true;
 }
 
@@ -496,6 +702,73 @@ function summarize(per) {
   });
   return { per, cats, near, met };
 }
+/* ---------------- v70.9 共用量尺（规格 §1.0、§8.3 0b 第 1、2 项；a、b 各组断言只调这里，不各写一份） ---------------- */
+/* inkNeed(page, svg, opt)：§1.0「墨迹所需」（页内实现见 GC_PAGE 的 __gcInkNeed）。svg＝页内选择器（已开 __pyqGeom 排好的谱面）或 {song}（离屏排，GEOM_ON）；
+   opt：{pairs（缺省＝同系统相邻五线谱行；或 [[vu, vl], …]）, pageW（离屏版宽，缺省 870）, sysMea（选择器时给系统划分）, hx / clr / clrLyr（sp，缺省 0.25 / 0.5 / 1.5）}。
+   返回 {pairs:[{si, m0, vu, vl, need, cur, by}], rows, sysMea}，need / cur 单位 px（÷7.5＝sp），不取整。
+   自测（规格 geo-m10）：node tests/lib/v709_probe.js --inkneed（定稿口径探针页上逐对比「引擎 ll − 测试 need」） */
+async function inkNeed(page, svg, opt) {
+  if (!(await page.evaluate(() => typeof window.__gcInkNeed === 'function'))) await inject(page);
+  return page.evaluate(([s, o]) => window.__gcInkNeed(s, o), [svg, opt || {}]);
+}
+/* layoutStats(page, samples, opt)：版面统计（tv_v697col W2 / W3 的 stat() 抽出；规格 §1.1 A6、A8–A10 的量法）。
+   samples：[{name, id, song}]；opt：{pageW（数或数组，缺省 870）, nat（true＝临时把 V709.vjust 置 0 量自然排版，页面没有 V709 时就是现状）, pgSqz（只在页面还有 PG_SQZ 时临时设它）, padBot（没有 vstat 时的回落页底边，缺省 22＝HEAD）}。
+   读离屏返回值的 vstat（第 0 步 0a 加；pgBox 每页 [内容顶, 内容底]、aw 每行可用宽、nat / rig 每行自然宽和 / 刚杆和、fix 行首是否强制断点或钉行）。
+   返回 [{name, id, o:{[pw]:{w, pageW, pages, sys, one, sysMea, sysPg, vstat, fills, fill, low65, a8, a9, a10}}}]：
+     fills＝旧口径排满率（内容区＝页高减上 44 下 22，量到每页最低系统底；W2 并列打印一个版本后删）；
+     fill＝A6 新口径（(本页末系统框底 − 内容顶) ÷ (内容底 − 内容顶)，非末页；内容顶 / 底读 vstat.pgBox）；low65＝<0.65 的页（1 起）；
+     a8＝{one 单小节系统 [{si, mi, rig, aw, exempt, fix}], bad 非豁免非钉行个数, cap max(1, ⌊0.1×系统数⌋)}（豁免＝刚杆和 >0.5×本行可用宽）；
+     a9＝{orphan, why}（末系统只有 1 小节或自然宽和 <本行可用宽 ÷3；单系统谱、行首强制断点 / 钉行除外）；a10＝末页只有 1 个系统且它只有 1 小节（行首非 pgbrk）。
+   页面没有 vstat（0a 合入前的页、旧页）时回落：内容顶＝本页首系统 y0、内容底＝页顶＋pgH − padBot；aw / nat / rig / fix 拿不到——a8 不扣豁免、a9 只按「末行 1 小节」、
+   结果带 vstat:false（调用方打印时注明）。opt.strict＝true 时没有 vstat 直接抛错 */
+async function layoutStats(page, samples, opt) {
+  opt = opt || {};
+  const pws = Array.isArray(opt.pageW) ? opt.pageW : [opt.pageW || 870];
+  /* nat：有 tests/v709/keys.js（第 0 步 0a）就先注入它的页内 v709Set（install），页内找不到时退回直接改 V709.vjust＋清提示（与 v709Set 同口径） */
+  if (opt.nat) { try { const K = require('./v709/keys.js'); if (K && typeof K.install === 'function') await K.install(page); } catch (_) {} }
+  const R = await page.evaluate(([L, pws, o]) => {
+    const keepVj = (typeof V709 !== 'undefined' && V709 && 'vjust' in V709) ? V709.vjust : undefined;
+    const setVj = v => { if (keepVj === undefined) return; if (typeof window.v709Set === 'function') window.v709Set('vjust', v); else { V709.vjust = v; AV_HINT = null; try { if (typeof PGS_HINT !== 'undefined') PGS_HINT = null; } catch (_) {} try { partDrop(); } catch (_) {} } };
+    const pg0 = typeof PG_SQZ === 'undefined' ? null : PG_SQZ;
+    if (o.nat) setVj(0);
+    if (pg0 != null && o.pgSqz != null) PG_SQZ = o.pgSqz;
+    try {
+      return L.map(s => { const res = {};
+        pws.forEach(pw => {
+          const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); document.body.appendChild(svg);
+          const sg = migrate(JSON.parse(JSON.stringify(s.song)));
+          let r = null; try { r = renderOffscreen({ song: sg, target: svg, pageW: pw, paperW: pw + 30, crop: true }); } finally { svg.remove(); }
+          const g = r.geo || {}, step = (g.pgH || 0) + (g.gap || 0), V = r.vstat || null, M = sg.measures || [];
+          if (!V && o.strict) throw new Error('layoutStats：离屏返回值没有 vstat（页面早于 v70.9 第 0 步 0a）');
+          const SG = (r.sysGeo || []), SP = r.sysPg || [], SM = r.sysMea || [], n = SM.length;
+          /* 旧口径（W2 原式）：内容区＝页高减上 44 下 22，量到本页最低系统底 */
+          const fills = [];
+          for (let p = 0; p < r.pages - 1; p++) { const ys = SG.filter((_, i) => SP[i] === p).map(x => x.y1); if (!ys.length) continue; fills.push((Math.max(...ys) - p * step - 44) / (g.pgH - 44 - 22)); }
+          /* A6 新口径：(本页末系统框底 − 内容顶) ÷ (内容底 − 内容顶)；内容顶 / 底读 vstat.pgBox，没有就回落 */
+          const box = p => { if (V && V.pgBox && V.pgBox[p]) return V.pgBox[p]; const i0 = SP.indexOf(p); return [i0 >= 0 ? SG[i0].y0 : p * step, p * step + g.pgH - (o.padBot != null ? o.padBot : 22)]; };
+          const fill = [], low65 = [];
+          for (let p = 0; p < r.pages - 1; p++) { const idx = SP.map((q, i) => q === p ? i : -1).filter(i => i >= 0); if (!idx.length) continue;
+            const [t, bt] = box(p), f = (SG[idx[idx.length - 1]].y1 - t) / (bt - t); fill.push(+f.toFixed(4)); if (f < 0.65) low65.push(p + 1); }
+          /* A8 单小节系统：豁免＝刚杆和 >0.5×本行可用宽；钉行（fix）不计 */
+          const one = [];
+          SM.forEach((m, i) => { if (m[0] !== m[1]) return; const aw = V && V.aw ? V.aw[i] : null, rig = V && V.rig ? V.rig[i] : null;
+            one.push({ si: i, mi: m[0], aw, rig, exempt: aw != null && rig != null && rig > 0.5 * aw, fix: !!(V && V.fix && V.fix[i]) }); });
+          const a8 = { one, bad: one.filter(x => !x.exempt && !x.fix).length, cap: Math.max(1, Math.floor(0.1 * n)) };
+          /* A9 末行孤小节：末系统只有 1 小节，或末系统自然宽和 < 本行可用宽 ÷3（不取整）；单系统谱、行首是强制断点 / 钉行的除外 */
+          let a9 = { orphan: false, why: '' };
+          if (n >= 2) { const l = n - 1, k0 = SM[l][0], fx = V && V.fix ? !!V.fix[l] : (typeof sysBrkBefore === 'function' ? sysBrkBefore(M, k0) : false);   /* 没有 vstat 时只认强制断点（钉行看不到） */
+            const one1 = SM[l][0] === SM[l][1], thin = V && V.nat && V.aw ? V.nat[l] < V.aw[l] / 3 : false;
+            if (!fx && (one1 || thin)) a9 = { orphan: true, why: one1 ? '末行 1 小节' : '末行自然宽 ' + V.nat[l].toFixed(1) + ' < ' + (V.aw[l] / 3).toFixed(1) }; }
+          /* A10 末页孤小节：末页只有 1 个系统且它只有 1 小节（行首非 pgbrk） */
+          const lastP = r.pages - 1, onLast = SP.map((q, i) => q === lastP ? i : -1).filter(i => i >= 0);
+          const a10 = onLast.length === 1 && SM[onLast[0]][0] === SM[onLast[0]][1] && !(M[SM[onLast[0]][0]] && M[SM[onLast[0]][0]].pgbrk === 1);
+          res[pw] = { w: r.w, pageW: r.pageW, pages: r.pages, sys: r.systems, one: one.length, sysMea: SM, sysPg: SP, vstat: !!V, fills, fill, low65, a8, a9, a10 };
+        });
+        return { name: s.name, id: s.id, o: res }; });
+    } finally { if (pg0 != null) PG_SQZ = pg0; if (o.nat) setVj(keepVj); }
+  }, [samples.map(s => ({ name: s.name, id: s.id, song: s.song })), pws, { nat: !!opt.nat, pgSqz: opt.pgSqz, padBot: opt.padBot, strict: !!opt.strict }]);
+  return R;
+}
 /* 类组（报告 / 断言口径）：把类别对归到负责人可读的若干类 */
 const isDynLike = c => ['dyn', 'expr', 'tempo', 'dtext'].includes(c);
 const INKSET = new Set(INK);
@@ -504,9 +777,15 @@ const GROUPS = [
   /* v70.7 六线谱行（先报告；opt.jp 才统计）：T1 品位数字 / 泛音菱形互撞（相邻弦或相邻列）· T2 品位数字被节奏符干 / 符杠伸入 · T3 六线谱行其余 */
   { id: 'T1', what: '六线谱：品位数字 / 泛音菱形互相相撞（相邻弦、相邻列）', grp: 'J', test: (a, b) => /^T\//.test(a) && ['tfret', 'tharm'].includes(unJ(a)) && ['tfret', 'tharm'].includes(b) },
   { id: 'T2', what: '六线谱：品位数字 / 菱形被节奏符干 / 符杠伸入', grp: 'J', test: (a, b) => /^T\//.test(a) && (TSET.has(unJ(a)) && TSET.has(b)) },
+  /* v70.9 第 0 步 0b（规格 §3.12 ④）：六线谱首轨文字和弦 × 记号带（房子 / 段落 / 速度）；只报告，tv_v697col J_CAP 只降不升，b 合入时进门 */
+  { id: 'T4', what: '六线谱：文字和弦名 × 记号带（房子 / 排练号 / 转调 / 𝄋𝄌 / 速度）', grp: 'J', test: (a, b) => /^T\//.test(a) && ((unJ(a) === 'chord' && ['nav', 'tempo'].includes(b)) || (b === 'chord' && ['nav', 'tempo'].includes(unJ(a)))) },
   { id: 'T3', what: '六线谱行其余相撞', grp: 'J', test: (a, b) => /^T\//.test(a) },
   /* v70.7 B 组（§3.5 ⑦）普查扩面：简谱行（先报告；J3 对照谱 Ped. / 8vb 已修，进门）。放在最前面：带 J/ 前缀（纯简谱行）或有简谱墨迹的类别对先归到这里 */
   { id: 'J3', what: '对照谱：谱表下 Ped. / 8vb 压简谱行（数字 / 八度点 / 减时线…；v69.7 遗留，v70.7 简谱行墨迹记进避让）', grp: 'J', gate: true, test: (a, b) => ['ped', 'ott'].includes(unJ(a)) && JSET.has(b) },
+  /* v70.9 第 0 步 0b（规格 §3.12 ③）新组，插在 J3 后、J1 前（分组与标记同一提交改，否则简谱连音线的 J/tie×jnum 落进 J2）：
+     J7 跨行（两件分属不同的简谱行，类别带 /x）；J6 弧线（J/ 前缀且一端是连音线 / 连音弧）。只报告，tv_v697col J_CAP 只降不升，b 合入时进门 */
+  { id: 'J7', what: '简谱行跨行相撞（两件分属不同的简谱行：上一行的歌词 / 减时线 / 低音点 × 下一行的数字 / 和弦 / 弧…；类别带 /x）', grp: 'J', test: (a, b) => /\/x$/.test(b) },
+  { id: 'J6', what: '简谱弧线（连音线 / 连音弧）与简谱墨迹相撞（J/ 前缀且一端是 tie / tup）', grp: 'J', test: (a, b) => /^J\//.test(a) && (['tie', 'tup'].includes(unJ(a)) || ['tie', 'tup'].includes(b)) },
   { id: 'J1', what: '简谱墨迹互相相撞（不同列的数字 / 八度点 / 减时线 / 增时线 / 附点 / 震音杠）', grp: 'J', test: (a, b) => JSET.has(unJ(a)) && JSET.has(b) },
   { id: 'J2', what: '对照谱：五线谱墨迹压简谱行（低音加线 / 符头 / 符干 / 符杠 × 简谱数字…）', grp: 'J', test: (a, b) => (JSET.has(unJ(a)) && INKSET.has(b)) || (INKSET.has(unJ(a)) && JSET.has(b)) },
   { id: 'J4', what: '简谱行的其余相撞（力度 / 歌词 / 连音 / 和弦名 / 演奏法 / 𝄋… × 简谱墨迹或彼此）', grp: 'J', test: (a, b) => /^J\//.test(a) || JSET.has(b) || JSET.has(unJ(a)) },
@@ -553,6 +832,15 @@ const METRICS = [
   { id: 'M12', key: 'lyrHyMiss', what: '连字符缺失（同一词的音节之间没画连字符；五线谱与简谱行都算，v70.7 审核修）', grp: 'B' },
   { id: 'M13', key: 'jpStaccDot', what: '简谱跳音 × 八度点：简谱行演奏法记号是圆点（与高音点同形），或与同列八度点圆心纵距 <4px（v70.8 JP2 改楔形后进门；v＝纵距，-1＝同列无八度点）', grp: 'J' },
   { id: 'M11', key: 'stemShortBeamed', what: '（参考）符杠组内符干短于 2.75 线距', grp: 'B', info: true },
+  /* v70.9 第 0 步 0b（规格 §3.12 ⑤、D-31）：只报告——带 info（同 M11），按「非 info 类全 0」断言的套件（tv_v700ex E3b、tv_grace、tv_v706eng、tv_v698int I2）不计；
+     tv_v697col J 段逐项打印；b 合入时去掉 info 进门（JA1 / FN1 / FN2 / JG1–JG3 / JL1）。HEAD 上 M17 已非 0（送别三部合唱 2 处，tv_v700ex E3b 样本），所以不能不带 info。判法见 GC_PAGE 的 jpMetrics */
+  { id: 'M14', key: 'jpArcClr', what: '简谱弧线（连音线 / 连音弧）与跨度内下方墨迹净空 <1.5px（v＝净空）', grp: 'J', info: true },
+  { id: 'M15', key: 'chordClr', what: '和弦框与音符 / 加线 / 房子 / 排练号 / 段落记号 / 转调 / 速度净空 <1.5px（按子类；v＝子类 净空）', grp: 'J', info: true },
+  { id: 'M16', key: 'chordBase', what: '同系统同行和弦基线高差 >0.05px（每系统每行记 1；v＝高差）', grp: 'J', info: true },
+  { id: 'M17', key: 'jpDotY', what: '简谱附点与数字字墨中部纵向差 |Δy| >1px（v＝Δy）', grp: 'J', info: true },
+  { id: 'M18', key: 'jpDashDot', what: '简谱增时线＋附点混写（同一列两者都有）', grp: 'J', info: true },
+  { id: 'M19', key: 'jpRestBig', what: 'x/8 拍跨 ≥2 大拍的休止没按大拍写「0·」（v＝0 个数 / 附点数 / 应为）', grp: 'J', info: true },
+  { id: 'M20', key: 'lyrAnchor', what: '简谱歌词锚点与数字锚点横向差 >0.5px（字墨中心另报 lyrInk）', grp: 'J', info: true },
 ];
 function groupCounts(r) {
   const out = {};
@@ -604,7 +892,7 @@ async function shot(page, sample, o) {
   await page.evaluate(() => { const L = window.__gcLast; if (L && L.host) L.host.remove(); window.__gcLast = null; });
   return r;
 }
-module.exports = { JINK, TINK, jpStressSamples, MARK, INK, INK_PAIRS, AVM, XV, GROUPS, METRICS, GC_PAGE, CFG, inject, census, summarize, groupCounts, printReport, libSamples, stressSamples, allSamples, shot };
+module.exports = { JINK, TINK, jpStressSamples, MARK, INK, INK_PAIRS, AVM, XV, GROUPS, METRICS, GC_PAGE, CFG, inject, census, summarize, groupCounts, printReport, libSamples, stressSamples, allSamples, shot, inkNeed, layoutStats };
 
 /* ---------------- 命令行 ---------------- */
 if (require.main === module) {

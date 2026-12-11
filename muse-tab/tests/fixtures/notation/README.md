@@ -27,6 +27,20 @@ v70.8 第 0 步建立（`docs/spec-2026-12-v708.md` §5.3 第 5 项，版面组�
 | `tb_ms_gtr.musicxml` | 重造（原 `audit704/tab/ms/ms_gtr.musicxml`） | TB7 导入侧（v70.9） | 第三方吉他谱导入 |
 | `fn_audit_func.json` | 重造（原 `audit704/func/presets_func.js` makeFuncAudit） | FN1 / FN2 / F2（tv_v708fn，v70.8b） | :281–:283、:290 |
 | `fn_audit_chord.json` | 重造（同上 makeChordAudit） | FN9 / FN12（版面，v70.9 / v71.x） | 纯和弦谱小节格、反复 / 房子 / 𝄋 / 排练号 |
+| `jp_phrase_breaks.json` | v70.9 新（9 首简谱示例的数据拷贝） | a 分页断行组 B3（v70.9 规格 §2.10.4） | :92 按乐句断行 |
+| `jp_arc_clear.json` | v70.9 新 | b JA1（M14）/ 普查 J6 | :60 连音线 / 连音弧避让 |
+| `jp_hairpin.json` | v70.9 新 | b JP6 / 普查 J4 | :73 力度发夹 |
+| `jp_dots.json` | v70.9 新 | b JG1（M17） | :55 附点 |
+| `jp_double_dot.json` | v70.9 新 | b JG2（M18） | :56 双附点二分 / 全音符 |
+| `jp_rest_compound.json` | v70.9 新 | b JG3（M19） | :58 复拍子休止 0· |
+| `jp_choir_bracket.json` | v70.9 新 | b JB1–JB3（JP4） | :89 合唱方括号 |
+| `jp_anno_up.json` | v70.9 新 | b JC1（登记 C14） | — |
+| `jp_plain_rows.json` | v70.9 新 | b JS2 | — |
+| `fn_upper_band.json` | v70.9 新（两个 case） | b FN1 / FN2 / FN3（M15 / M16）、G-21 | 功能谱上方记号带 |
+| `fn_staff_high.json` | v70.9 新 | FN10（M15） | :298 和弦框避让高音加线 |
+| `tab_chord_marks.json` | v70.9 新 | b TB2（普查 T4） | — |
+| `jp_dense_diag.json` | v70.9 新 | b TB1（登记 C18） | — |
+| `tb_strum.json` / `tb_strum_mute.json` | v70.9 新 | 互通线 IO1–IO3 / IO8 | :226–:228 扫弦 / 琶音 / 切音 |
 
 ---
 
@@ -206,3 +220,24 @@ v70.8b 实测（和弦引擎组 C1，tv_v708fn F2f）：C 调级数串不变（�
 纯和弦谱（`chordOnly` `func` `funcNames`），14 小节：m1–m5 4/4（排练号 A、反复、第 1 / 2 房、每拍换和弦）· m6–m8 3/4（排练号 B、𝄋）· m9–m12 6/8（`keyTo:'G'`、排练号 C、m11 ⊕、m12 D.S.）· m13–m14 4/4（⊕、`keyTo:'C'`、终止线）。每拍一列（6/8 为 6 个八分列），拍号逐小节写（`meaMeter` 不向后继承）。
 
 v70.7：拍值无误；播放 `0,1,2,3,0,1,2,4,5,6,7,8,9,10,11,5,6,7,8,9,12,13`。用于 FN12（复拍子每拍斜线，v71.x）与 FN9（和弦框与房子 / 排练号 / 𝄋 / 转调标记相撞，v70.9），v70.8a 不改它们的谱面。
+
+---
+
+## v70.9 第 0 步 0b 夹具（docs/spec-2026-12-v709.md §8.3 0b ④）
+
+只建夹具、复现 v70.8.1 谱面上的现象，断言由各组的第一个提交写，`docs/notation-coverage.md` 暂不打勾。全部在 v70.8.1（e828b57）页 `loadSong(migrate(…))`＋`render()` 无页面错误、`beatErrors()` 为空。普查数字（tv_v697col J 段，本机与模拟 CI 字体同值）见该套件的 `J_CAP` 注释。
+
+- **jp_phrase_breaks**：`{fixture, spec, note, list:[{ex, name, seedId, src, song}]}`，EX5 / 6 / 10 / 11 / 13 / 15 / 17 / 18 / 20。有 seedId 的 7 份取 `api/seed-library.json` 的 data；EX5（presetFunc）、EX6（presetRepeat）从 `index.html` 取函数原文在空沙箱求值。gen.js 另核 PRESETS 行的名字与 seedId / make 对得上。v70.8.1 断行（870）：EX5 / EX6 4，EX10 5+5+5+1，EX11 / 13 / 15 / 17 5+3，EX18 4+4，EX20 8。
+- **jp_arc_clear**：弧跨和音（三连音中列带两个和音、连音线挂和音逐音连）、演奏法、延长号、震音、倚音、高八度点；m5 末列连进 m6（m5 `brk`，m6 行首 𝄋）复现行首续弧 × 𝄋（JP13）。
+- **jp_hairpin**：发夹穿过中间列低音点（m1 一个点、m2 两个点）；m3 起的渐强跨 `brk` 续到下一行，下一行首列有 mf（JP6）；cresc. 虚线跨小节。
+- **jp_dots**：附点四分 / 八分 / 十六分、双附点四分、高八度与低八度带附点、附点休止（JP17：附点 cy −4，GB 在 −6.2）。
+- **jp_double_dot**：双附点二分（音 / 休止）、附点二分、全音符（JP9：v70.8.1 印「增时线＋附点」混写，M18＝2）。
+- **jp_rest_compound**：6/8 整小节休止、9/8 与 12/8（小节拍号）跨 ≥2 大拍的休止（JP16：v70.8.1 印「0 0 0」，M19）。
+- **jp_choir_bracket**：简谱四部合唱、`voxGroups` 显式方括号 0–3、女高挂词（JP4：v70.8.1 谱面 0 条括线）。
+- **jp_anno_up**：第 1 列 mp＋espress.、第 2 列 solo＋p（登记 C14），另一小节 mf＋dolce / tutti＋f。
+- **jp_plain_rows**：三行无记号简谱 8 小节（JS2：b 键全开后各行 voxY 与全 0 逐 px 同）。
+- **fn_upper_band**：`{cases:[default, barNumsAll]}`，功能谱同小节和弦框＋房子＋排练号＋转 1=X＋𝄋 / ⊕＋速度；第二个 case 设 `barNums:'all'`（G-21）。
+- **fn_staff_high**：五线谱行和弦名挂在高音加线音上（FN10：和弦框固定 staffT−16）。
+- **tab_chord_marks**：弹唱（六线谱＋简谱），`diagPos:'top'` 才印文字和弦；同小节文字和弦＋房子 / 排练号 / 转调 / 𝄋 / 速度（v70.8.1 普查 T4＝7，全是 T/chord×nav）。
+- **jp_dense_diag**：弹唱、`diagPos` 缺省（随行和弦图），每拍换和弦（登记 C18，图 × 图预防）。
+- **tb_strum / tb_strum_mute**：扫弦 d / u、琶音 arp / arpd、`strumTop` / `strumBot` 弦范围、`strumN` / `strumAnchor`，切音 `mute`（互通线 IO1：导出 `<arpeggiate>` 列数＝扫弦列数、`<staccato/>` 数＝切音列数）。

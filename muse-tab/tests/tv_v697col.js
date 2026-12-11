@@ -48,6 +48,8 @@ const C17_MAX = 215;   /* v70.4 C17（圆滑线穿中间音）只降不升的阈
    v70.8 集成（基线前移，曲库按 v70.8 重导 P-8，PROJECT.md「v70.8 基线前移清单」签字）：210 → 215——只有《城市》103 → 108，钢琴右手第 19–22、24 小节各多 1 处 stem×tie：
    换低音谱号那一列的和弦带源谱印出的提示记号（accShow，重导前不印），列变宽、按连音线导入的长弧多穿一根符干；页面不变时旧种子仍是 210。later 组，独立圆滑线（v71.0）归零 */
 const GATE_W = 870;   /* v70.7 B 组（基石方案 §3.5 ③）：普查以编辑器固定版宽 870 为门（renderOffscreen pageW） */
+/* v70.9 第 0 步 0b（规格 §3.12、D-31）：简谱 / 六线谱普查新组只降不升的上限（写法同 C17_MAX；值取 0b 在 J 段样本上的实测；a 期间不许升，b 清零后改成门；降了就把这里改小） */
+const J_CAP = { J6: 656, J7: 193, T4: 7 };   /* 0b 实测（本机与模拟 CI 字体同值）：J6 tup×jnum 488 · tie×jnum 106 · artic×tie 42…；J7 lyr×jnum/x 101 · jnum×jnum/x 28…；T4 全在 tab_chord_marks */
 
 const HELP = () => {
   window.SF_PLAYWAIT = false;
@@ -60,7 +62,7 @@ const HELP = () => {
     window.__pyqGeom = !!geom; let h = null;
     try { renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(s))), target: svg, paperW: 870, crop: true }); h = svg.innerHTML; } finally { window.__pyqGeom = false; svg.remove(); }
     return h; };
-  window.__strip = h => String(h).replace(/ data-g="[^"]*" data-gq="[^"]*"/g, '');
+  window.__strip = h => String(h).replace(/ data-g="[^"]*" data-gq="[^"]*"/g, '').replace(/ data-gnv="[^"]*"/g, '');   /* v70.9 第 0 步 0b：nav 子类标记 data-gnv 同属调试标记 */
 };
 async function open(b, o) {
   o = o || {};
@@ -94,15 +96,17 @@ const refUrl = () => {
       const ALL = SAMPLES.map(s => ({ name: s.name, song: s.song })).concat(P);
       const offs = await EV(A.pg, L => L.map(s => ({ name: s.name, off: __off(s.song, false), on: __off(s.song, true) })), ALL);
       if (want('Z')) {
-        const stripN = h => String(h).replace(/ data-g="[^"]*" data-gq="[^"]*"/g, '');
+        const stripN = h => String(h).replace(/ data-g="[^"]*" data-gq="[^"]*"/g, '').replace(/ data-gnv="[^"]*"/g, '');   /* v70.9 第 0 步 0b（规格 §3.9 / D-31）：nav 子类 data-gnv 只在 GEOM_ON 打，同属调试标记一并抹掉 */
         const bad = offs.filter(x => !x.off || stripN(x.on) !== x.off).map(x => x.name);
         T(offs.length === ALL.length && !bad.length, 'Z2 调试标记开 / 关两次排版，抹掉 data-g / data-gq 后逐字节相同（' + ALL.length + ' 份：曲库 ' + LIB.length + ' · 压力 ' + SAMPLES.filter(s => s.kind === 'stress').length + ' · 预设 ' + (ALL.length - SAMPLES.length) + '）', bad.join('、') || ALL.length + ' / ' + ALL.length);
         const offTag = offs.filter(x => /data-g(q)?="/.test(x.off)).map(x => x.name);
         const jpOnly = offs.filter((x, i) => { const s = ALL[i].song; return !(s.voxNotations || []).some(n => n === 'staff' || n === 'bass' || n === 'alto'); });
         /* v70.7 B 组（§3.5 ⑦，有意迁移）：简谱行、六线谱行也打普查标记——纯简谱 / 六线谱谱面只许出现 GC.MARK ∪ 简谱类别（jnum…）∪ 六线谱类别（tfret / tharm / tstem / tbeam，data-gq 以 T 开头） */
         const JOK = new Set(GC.MARK.concat(GC.JINK, GC.TINK, ['tie', 'grace', 'trem']));
+        /* v70.9 第 0 步 0b（规格 §3.12 ④，有意迁移）：六线谱首轨的文字和弦、房子 / 段落、速度也打 T 开头的标记 */
+        const TMK = ['chord', 'nav', 'tempo'];
         const jpTag = jpOnly.filter(x => { const cs = (x.on.match(/ data-g="([^"]*)"/g) || []).map(t => t.slice(9, -1)), tq = (x.on.match(/ data-g="([^"]*)" data-gq="T/g) || []).map(t => t.slice(9, t.indexOf('"', 9)));
-          return cs.some(c => !JOK.has(c)) || tq.some(c => !GC.TINK.includes(c)); }).map(x => x.name);
+          return cs.some(c => !JOK.has(c)) || tq.some(c => !GC.TINK.includes(c) && !TMK.includes(c)); }).map(x => x.name);
         const nonLeaf = offs.filter(x => /<(g|title|svg|tspan)[^>]* data-g="/.test(x.on)).map(x => x.name);
         const nTag = offs.reduce((a, x) => a + ((x.on.match(/ data-g="/g) || []).length), 0);
         T(!offTag.length && !jpTag.length && !nonLeaf.length && nTag > 1000 && jpOnly.length >= 8,
@@ -466,17 +470,31 @@ const refUrl = () => {
     /* ================= W 版面组量尺（v70.4 基石方案 §3.2 F：只改测试和报告，不改谱面；v70.7 起以 870 为门） =================
        W1 碰撞普查加跑编辑器版宽 870（离屏 paperW 900 → 版宽 870），与 840（paperW 870，G 段的门）并列报告——不设门；
        W2 曲库 10 首（lib-os-*）在编辑器版宽 870 下的总页数、系统数、单小节系统数、非末页排满率（每页最后一个系统底到页内容区顶 ÷ 内容区高，内容区＝页高减上 44 下 22）——打进 CI 日志追踪；
+          v70.9 第 0 步起统计由 geom_census.layoutStats 出（A6 / A8–A10 共用量尺），本版新旧两种排满率并列打印（新＝A6：(本页末系统框底 − 内容顶) ÷ (内容底 − 内容顶)，读 vstat.pgBox）；
        W3 版宽 ±3%（844 / 870 / 896）稳定性：逐首页数、系统数与变化量，标出超过 §1.1 口径（页数变化 >1 或系统数变化 >10%）的——v70.7 起设门（W3a/b/c，见下）；
        W0 pageW 870 排出的版宽恰是 870。 */
     /* ================= J 普查扩面（v70.7 B 组，基石方案 §3.5 ⑦：geomTag 扩到简谱行，对照谱 Ped. / 8vb 纳入避让；先报告，已修的进门） =================
        样本：标准样本（曲库 / 压力 / 预设）＋曲库 10 首切到简谱＋对照谱压力小样 2 份（GC.jpStressSamples，五线谱＋谱表下简谱行、低音加线、每小节踏板、8vb）。
        J0 简谱行打上了标记（jnum / jmark / jdash / jbeam 都出现）；J1 / J2 / J4 只报告（各类计数与例子，见 geom_census J 组）；
+       v70.9 第 0 步 0b：样本加 EXAMPLES 16–20、fn_key（简 / 五）、fn_audit_chord / func、§3.12 的 b 夹具 12 份；新组 J6（简谱弧）/ J7（简谱跨行）/ T4（六线谱文字和弦 × 记号带）
+       只降不升（J_CAP），度量 M14–M20 只报告（规格 §3.12）；
        J3 对照谱谱表下 Ped. / 8vb × 简谱墨迹：普查 0 处、净空 ≥1.5（贴近 0）；J3b 同一判据不靠标记（DOM 几何：Ped. / 8vb 元素框外扩 1.5 × 单个数字的 <text> 字墨框）——修前 87e842b 上红。 */
     if (want('J')) {
       const A = await open(b);
       const toJp = s => { const c = JSON.parse(JSON.stringify(s)); c.voxNotations = (c.voxNotations || []).map(() => null); delete c.voxDual; delete c.voxClefOct; return c; };
       const JS = GC.jpStressSamples();
-      const SJ = SAMPLES.concat(LIB.filter(s => /^lib-os-/.test(s.id)).map(s => ({ name: s.name.replace(/（.*/, '') + '（切简谱）', song: toJp(s.song), kind: 'libjp' })), JS);
+      /* v70.9 第 0 步 0b（规格 §3.12「样本」）：再加 EXAMPLES 16–20（0–15＝预设，census 已含）、fn_key（简 / 五）、fn_audit_chord / fn_audit_func、
+         §3.12 列的 b 夹具 12 份（tests/fixtures/notation/，gen.js 生成；fn_upper_band 两个 case） */
+      const EX5 = await EV(A.pg, () => EXAMPLES.slice(16).map((p, i) => ({ name: 'EX' + (16 + i) + '·' + p.name, song: p.make() })));
+      const NOTA = path.join(__dirname, 'fixtures', 'notation'), rdJ = f => JSON.parse(fs.readFileSync(path.join(NOTA, f + '.json'), 'utf8'));
+      const FK = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'v708', 'fn_key.json'), 'utf8')).cases[0].song;
+      const FX = [{ name: 'fn_key（简）', song: FK }, { name: 'fn_key（五）', song: Object.assign(JSON.parse(JSON.stringify(FK)), { voxNotations: ['staff'] }) },
+        { name: 'fn_audit_chord', song: rdJ('fn_audit_chord') }, { name: 'fn_audit_func', song: rdJ('fn_audit_func') }]
+        .concat(['jp_arc_clear', 'jp_hairpin', 'jp_dots', 'jp_double_dot', 'jp_rest_compound', 'jp_choir_bracket', 'jp_anno_up', 'jp_plain_rows', 'fn_staff_high', 'tab_chord_marks', 'jp_dense_diag'].map(f => ({ name: f, song: rdJ(f) })))
+        .concat(rdJ('fn_upper_band').cases.map(c => ({ name: 'fn_upper_band#' + c.id, song: c.song })))
+        .map(x => Object.assign(x, { kind: 'jpfx' }));
+      const SJ = SAMPLES.concat(LIB.filter(s => /^lib-os-/.test(s.id)).map(s => ({ name: s.name.replace(/（.*/, '') + '（切简谱）', song: toJp(s.song), kind: 'libjp' })), JS,
+        (Array.isArray(EX5) ? EX5 : []).map(x => Object.assign(x, { kind: 'ex' })), FX);
       let RJ = null; try { RJ = await GC.census(A.pg, SJ, { pageW: GATE_W, jp: true }); } catch (e) { T(false, 'J 普查运行失败', String(e.message || e).slice(0, 300)); }
       if (RJ) {
         const G = GC.groupCounts(RJ), JS3 = RJ.per.filter(p => /^压力·对照谱/.test(p.name));
@@ -490,6 +508,14 @@ const refUrl = () => {
         T(tot.jnum > 500 && tot.jmark > 50 && tot.jdash > 10 && tot.jbeam > 50 && tT && tT.tfret > 100 && tT.tstem > 50 && tT.tbeam > 20,
           'J0 简谱行 / 六线谱行打上普查标记（曲库 10 首切简谱：数字 / 八度点·附点 / 增时线 / 成组减时线；带六线谱的样本：品位 / 符干 / 符杠）', J({ jp: tot, tab: tT }));
         ['J1', 'J2', 'J4', 'T1', 'T2', 'T3'].forEach(k => { const g = G[k]; console.log('ℹ️ ' + k + ' [J，先报告] ' + g.what + '：' + g.n + ' 处' + (g.n ? '｜' + Object.entries(g.cats).sort((p, q) => q[1] - p[1]).slice(0, 8).map(([c, v]) => c + ' ' + v).join(' · ') + '｜例：' + g.ex.slice(0, 3).join(' ／ ') : '')); });
+        /* v70.9 第 0 步 0b（规格 §3.12、D-31）：新组 J6 / J7 / T4 只降不升（J_CAP，值取第 0 步实测；a 期间不许升，b 清零后改成门）；度量 M14–M20 只报告 */
+        ['J6', 'J7', 'T4'].forEach(k => { const g = G[k];
+          T(g.n <= J_CAP[k], k + ' [J，只降不升 ≤' + J_CAP[k] + '] ' + g.what, g.n + ' 处' + (g.n ? '｜' + Object.entries(g.cats).sort((p, q) => q[1] - p[1]).slice(0, 8).map(([c, v]) => c + ' ' + v).join(' · ') + '｜例：' + g.ex.slice(0, 2).join(' ／ ') : '')); });
+        ['M14', 'M15', 'M16', 'M17', 'M18', 'M19', 'M20'].forEach(k => { const g = G[k];
+          let more = '';
+          if (k === 'M15') { const bySub = {}; RJ.per.forEach(p => (p.metrics.chordClr || []).forEach(x => { const sb = String(x.v).split(' ')[0]; bySub[sb] = (bySub[sb] || 0) + 1; })); more = '｜按子类 ' + (Object.entries(bySub).map(([a, v]) => a + ' ' + v).join(' · ') || '—'); }
+          if (k === 'M20') { const li = RJ.met.lyrInk || { n: 0 }; more = '｜字墨中心 >0.5px（只报告）' + li.n + ' 个'; }
+          console.log('ℹ️ ' + k + ' [J，0b 只报告] ' + g.what + '：' + g.n + ' 处' + more + (g.n ? '｜例：' + g.ex.slice(0, 2).join(' ／ ') : '')); });
         /* v70.7 审核修：「跳音 × 八度点」先报告不设门（JP2 跳音换楔形顺延 v70.8，见 PROJECT.md §9.0）。
            v70.8 有意迁移（规格 §2.9 / §4.3）：JP2 跳音改 SMuFL 楔、判据改为「不是圆点且与同列八度点纵距 ≥4」后进门（J5，曲库 10 首切简谱＋压力样本 0 处） */
         { const g = G.M13; T(g.n === 0, 'J5 M13 ' + g.what + '：0 处', g.n + ' 处' + (g.n ? '｜例：' + g.ex.slice(0, 3).join(' ／ ') : '')); }
@@ -527,22 +553,20 @@ const refUrl = () => {
       console.log('   其余各类两种版宽都是 0（' + Object.keys(G1).filter(k => !G1[k].n && !G2[k].n).join(' ') + '）');
       const LIBO = LIB.filter(s => /^lib-os-/.test(s.id));
       const PWS = [844, 870, 896];   /* v70.7 起直接给版宽（renderOffscreen pageW；此前 paperW 874 / 900 / 926） */
-      const stat = sq => EV(A.pg, ([L, pws, sq]) => { const pg0 = typeof PG_SQZ === 'undefined' ? null : PG_SQZ; if (pg0 != null) PG_SQZ = sq; try { return L.map(s => { const o = {};
-        pws.forEach(pw => { const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); document.body.appendChild(svg);
-          let r = null; try { r = renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(s.song))), target: svg, pageW: pw, paperW: pw + 30, crop: true }); } finally { svg.remove(); }   /* paperW＝同一版宽的旧口径（只为在修前版本上对拍；新版 pageW 优先） */
-          const g = r.geo || {}, PT = 44, PB = 22, fills = [];
-          for (let pg = 0; pg < r.pages - 1; pg++) { const ys = (r.sysGeo || []).filter((_, i) => r.sysPg[i] === pg).map(x => x.y1); if (!ys.length) continue;
-            const top = pg * (g.pgH + g.gap); fills.push((Math.max(...ys) - top - PT) / (g.pgH - PT - PB)); }
-          o[pw] = { w: r.w, pageW: r.pageW, pages: r.pages, sys: r.systems, one: (r.sysMea || []).filter(m => m[0] === m[1]).length, fills }; });
-        return { name: s.name, o }; }); } finally { if (pg0 != null) PG_SQZ = pg0; } }, [LIBO, PWS, sq]);
+      /* v70.9 第 0 步 0b（规格 §8.3 0b 第 2 项）：版面统计抽进 geom_census.layoutStats（A6 / A8–A10 的共用量尺，读离屏返回值的 vstat；没有 vstat 的页按 PG_PAD_BOT 回落并注明）。
+         W2 本版新旧排满率并列打印（旧＝内容区页高减上 44 下 22、量到本页最低系统底；新＝A6 口径 vstat.pgBox），下一版删旧口径 */
+      const stat = sq => GC.layoutStats(A.pg, LIBO, { pageW: PWS, pgSqz: sq }).catch(e => ({ err: String(e && e.message || e).slice(0, 300) }));
       const ST = await stat(0);
       if (!Array.isArray(ST)) T(false, 'W2 版面统计运行失败', J(ST));
       else {
         const f2 = v => v.toFixed(2), mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN;
-        const E = ST.map(x => x.o[870]), allF = [].concat(...E.map(e => e.fills));
+        const E = ST.map(x => x.o[870]), allF = [].concat(...E.map(e => e.fills)), allN = [].concat(...E.map(e => e.fill));
+        const rng = a => a.length ? f2(Math.min(...a)) + '–' + f2(Math.max(...a)) + '（均值 ' + f2(mean(a)) + '）' : '—';
         console.log('—— W2 曲库 10 首 · 编辑器版宽 ' + (E[0] && E[0].w) + '：总页数 ' + E.reduce((a, e) => a + e.pages, 0) + '、系统数 ' + E.reduce((a, e) => a + e.sys, 0) + '、单小节系统 ' + E.reduce((a, e) => a + e.one, 0)
-          + '、非末页排满率 ' + (allF.length ? f2(Math.min(...allF)) + '–' + f2(Math.max(...allF)) + '（均值 ' + f2(mean(allF)) + '）' : '—'));
-        ST.forEach((x, i) => { const e = E[i]; console.log('   ' + x.name.replace(/（.*/, '').padEnd(6, '　') + ' ' + e.pages + ' 页 · ' + e.sys + ' 系统（单小节 ' + e.one + '）· 非末页排满率 ' + (e.fills.length ? e.fills.map(f2).join(' ') : '—')); });
+          + '、非末页排满率 旧口径（上 44 下 22）' + rng(allF) + ' ｜ 新口径（A6，' + (E.every(e => e.vstat) ? 'vstat.pgBox' : '页面没有 vstat，内容顶＝本页首系统 y0、内容底按 PG_PAD_BOT 22 回落') + '）' + rng(allN)
+          + '，<0.65 的页 ' + allN.filter(v => v < 0.65).length + '/' + allN.length);
+        ST.forEach((x, i) => { const e = E[i]; console.log('   ' + x.name.replace(/（.*/, '').padEnd(6, '　') + ' ' + e.pages + ' 页 · ' + e.sys + ' 系统（单小节 ' + e.one + (e.a8 && e.a8.one.some(o => o.exempt) ? '，豁免 ' + e.a8.one.filter(o => o.exempt).length : '') + '）· 非末页排满率 旧 ' + (e.fills.length ? e.fills.map(f2).join(' ') : '—')
+          + ' ｜ 新 ' + (e.fill.length ? e.fill.map(f2).join(' ') : '—') + (e.low65.length ? '（<0.65：第 ' + e.low65.join('、') + ' 页）' : '') + (e.a9 && e.a9.orphan ? ' · 末行孤小节（' + e.a9.why + '）' : '') + (e.a10 ? ' · 末页孤小节' : '')); });
         T(E.every(e => e.pageW === 870 && e.w === 870), 'W0 pageW 870 离屏排出的版宽就是 870（§3.5 ③ paperW 语义统一）', E.map(e => e.pageW + '/' + e.w).join(' '));
         /* W3 版宽 ±3% 稳定性（v70.7 起是门）：§1.1 口径＝页数变化 ≤1、系统数变化 ≤10%。
            根因与修法见 index.html「v70.7 B 组（基石方案 §3.5 ④）版宽断崖」：圣母颂（轻压上限 2% → 6%）修到口径内；侏儒 / 天鹅之歌的页数断崖是「行高固定像素、页高随版宽同比」

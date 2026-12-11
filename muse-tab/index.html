@@ -13727,29 +13727,31 @@ function chordDiagramSVG(name, x, y, scale, shapeOverride, hideName){
 }
 /* 反复导航记号绘制：𝄋(小节头上方)、⊕(小节头上方)、D.C./D.S./Fine(小节末下方/上方) */
 function navMarkSVG(p, mea, mx, bx, yTop, yBot){
+  /* v70.9 第 0 步 0b（规格 §3.9 / D-31）普查子类标记 data-gnv（segno / coda / label / keyTo / navTxt）：只在 GEOM_ON 时加，缺省原串返回、谱面逐字节不变 */
+  const gv = (s, k)=> GEOM_ON? String(s).replace(/<(path|line|rect|text|circle|ellipse|polygon|polyline)(?=[\s>\/])/g, '<$1 data-gnv="'+k+'"') : s;
   /* SMuFL 字形：𝄋 Segno / 𝄌 Coda（字形高约3谱线距，取 5.2px/距 的展示尺度） */
-  if(mea.segno) p.push(smg('segno', mx+3, yTop+3, 5.2));
-  if(mea.coda)  p.push(smg('coda', mx+(mea.segno?27:4), yTop+3, 5.2));
+  if(mea.segno) p.push(gv(smg('segno', mx+3, yTop+3, 5.2), 'segno'));
+  if(mea.coda)  p.push(gv(smg('coda', mx+(mea.segno?27:4), yTop+3, 5.2), 'coda'));
   /* v41.2 排练/段落标记：小节头上方方框粗体文字（Gould boxed rehearsal mark），
      与 segno/⊕ 同层，有导航字形时右移避让 */
   let markX = mx + ((mea.segno&&mea.coda)? 51 : (mea.segno||mea.coda)? 27 : 2);
   if(mea.label){
     const lx = markX;
     const tw = [...String(mea.label)].reduce((a,ch)=>a+(/[\x00-\xff]/.test(ch)?6.2:10.5),0);
-    p.push(`<rect x="${lx.toFixed(1)}" y="${(yTop-9.5).toFixed(1)}" width="${(tw+10).toFixed(1)}" height="14.5" rx="1.5" fill="none" stroke="var(--ink)" stroke-width="1.1"/>`);
-    p.push(`<text x="${(lx+5+tw/2).toFixed(1)}" y="${(yTop+1.5).toFixed(1)}" font-size="10.5" font-weight="700" text-anchor="middle" fill="var(--ink)">${esc(mea.label)}</text>`);
+    p.push(gv(`<rect x="${lx.toFixed(1)}" y="${(yTop-9.5).toFixed(1)}" width="${(tw+10).toFixed(1)}" height="14.5" rx="1.5" fill="none" stroke="var(--ink)" stroke-width="1.1"/>`, 'label'));
+    p.push(gv(`<text x="${(lx+5+tw/2).toFixed(1)}" y="${(yTop+1.5).toFixed(1)}" font-size="10.5" font-weight="700" text-anchor="middle" fill="var(--ink)">${esc(mea.label)}</text>`, 'label'));
     markX += tw+18;
   }
   /* v41.3 中途转调标记：小节头上方「转1=X」粗体（一期为标注式，调号/拼写保持谱首调） */
   /* v64.9 B2b：简谱行要读 1=X，照旧标注；纯五线谱且真调号时由调号本身表达，不再重复写字 */
   if(mea.keyTo && (mea.keyToSig==='text' || (song.voxVoices||[]).some((_,i)=>!isStaffNota((song.voxNotations||[])[i])) || tabJpAny() || (song.voxDual||[]).some(Boolean)))   /* v67.2 任一轨有联排行即要读 1=X */
-    p.push(`<text x="${(markX+2).toFixed(1)}" y="${(yTop+1.5).toFixed(1)}" font-size="11" font-weight="700" text-anchor="start" fill="var(--ink)">转1=${esc(mea.keyTo)}</text>`);
+    p.push(gv(`<text x="${(markX+2).toFixed(1)}" y="${(yTop+1.5).toFixed(1)}" font-size="11" font-weight="700" text-anchor="start" fill="var(--ink)">转1=${esc(mea.keyTo)}</text>`, 'keyTo'));
   const txts=[]; if(mea.dc) txts.push('D.C.'); if(mea.ds) txts.push('D.S.'); if(mea.fine) txts.push('Fine');
   /* v70.8 F3（规格 §1.7）：navTxt 整串替换本小节导航文字（只管显示，播放仍按 dc / ds / fine / coda）；超长显示截到 24 字，输出 esc */
   const nvT = (mea.dc || mea.ds || mea.fine || mea.coda)? navTxtOf(mea) : '';
   if(nvT){ txts.length=0; txts.push(esc(nvT)); }
   if(txts.length)
-    p.push(`<text x="${bx-3}" y="${yBot}" font-size="10.5" font-style="italic" font-weight="700" text-anchor="end" font-family="'PQ Serif',serif" fill="var(--ink)">${txts.join('  ')}</text>`);
+    p.push(gv(`<text x="${bx-3}" y="${yBot}" font-size="10.5" font-style="italic" font-weight="700" text-anchor="end" font-family="'PQ Serif',serif" fill="var(--ink)">${txts.join('  ')}</text>`, 'navTxt'));
 }
 /* v41.3 小节反复 𝄎：解析省写小节的「源小节」——连续同号 𝄎 组内按位置轮转
    （[A][𝄎][𝄎] 都奏 A；[A][B][𝄎²][𝄎²] 奏 A B A B）；前方小节不足时返回 null（照常渲染） */
@@ -13775,20 +13777,21 @@ function simileSignSVG(p, cx, cy, n){
    编号印 voltaNo.join(', ')+'.'（「1, 2.」）；一组房子末小节带反复结束线时末端加下钩（不限第一房，V708.voltaHook，与导出 stop / discontinue 一致）；
    rptN（×N，没有房子的反复段）印在反复结束线上方（PQ Serif 斜体，同房号字号）。没有这些字段的谱与此前逐字节相同 */
 function voltaSVG(p, mea, mi, mx, bx, yV){
+  const gv = (s, k)=> GEOM_ON? String(s).replace(/<(path|line|rect|text|circle|ellipse|polygon|polyline)(?=[\s>\/])/g, '<$1 data-gnv="'+k+'"') : s;   /* v70.9 第 0 步 0b（§3.9）普查子类标记（volta / rptN），只在 GEOM_ON */
   const rN = rptNShow(mi);
-  if(rN) p.push(`<text x="${(bx-3).toFixed(1)}" y="${yV+9.5}" font-size="9" font-style="italic" font-weight="700" font-family="'PQ Serif',serif" text-anchor="end" fill="var(--ink)" data-rptn="${rN}">×${rN}</text>`);
+  if(rN) p.push(gv(`<text x="${(bx-3).toFixed(1)}" y="${yV+9.5}" font-size="9" font-style="italic" font-weight="700" font-family="'PQ Serif',serif" text-anchor="end" fill="var(--ink)" data-rptn="${rN}">×${rN}</text>`, 'rptN'));
   if(!mea.volta) return;
   const vk = voltaKey(mea), vN = voltaNoOf(mea);
   const prevSame = mi>0 && song.measures[mi-1] && voltaKey(song.measures[mi-1])===vk;
   /* 收钩（D-14）：钩与横线收在反复线前 2px，与下一组房子在同一条小节线上的起点竖钩隔开（两钩不叠成一条） */
   const hk = !!V708.voltaHook && !!mea.repeatEnd && !(song.measures[mi+1] && voltaKey(song.measures[mi+1])===vk), xE = hk? +(bx-2).toFixed(1) : bx;
   /* 开口式括线：只有开头竖钩＋序号，结尾不收口（参考出版谱记法） */
-  p.push(`<line x1="${mx}" y1="${yV}" x2="${xE}" y2="${yV}" stroke="var(--ink)" stroke-width="1"/>`);
+  p.push(gv(`<line x1="${mx}" y1="${yV}" x2="${xE}" y2="${yV}" stroke="var(--ink)" stroke-width="1"/>`, 'volta'));
   if(!prevSame){
-    p.push(`<line x1="${mx}" y1="${yV}" x2="${mx}" y2="${yV+7}" stroke="var(--ink)" stroke-width="1"/>`);
-    p.push(`<text x="${mx+4}" y="${yV+9.5}" font-size="9" font-weight="700" fill="var(--ink)">${vN? vN.join(', ') : mea.volta}.</text>`);
+    p.push(gv(`<line x1="${mx}" y1="${yV}" x2="${mx}" y2="${yV+7}" stroke="var(--ink)" stroke-width="1"/>`, 'volta'));
+    p.push(gv(`<text x="${mx+4}" y="${yV+9.5}" font-size="9" font-weight="700" fill="var(--ink)">${vN? vN.join(', ') : mea.volta}.</text>`, 'volta'));
   }
-  if(hk) p.push(`<line x1="${xE}" y1="${yV}" x2="${xE}" y2="${yV+7}" stroke="var(--ink)" stroke-width="1" data-vhook="1"/>`);
+  if(hk) p.push(gv(`<line x1="${xE}" y1="${yV}" x2="${xE}" y2="${yV+7}" stroke="var(--ink)" stroke-width="1" data-vhook="1"/>`, 'volta'));
 }
 /* v60.63 六线谱哪些列该画时值线（产品指示「单独占一拍的休止符不需要时值线，
    和其他音符连成一拍时就要连接时值线」）：**发声列一律画**；休止列只在「本拍里有发声」时才画。
@@ -15481,7 +15484,7 @@ function renderCore(){
     /* v69.8（复核 T6 / E8）速度记号：本系统最上一行（有六线谱＝首条六线谱行，否则首个简谱 / 五线谱声部）的每个小节调一次。
        x＝起拍 = q 的列（没有就取 q 之前最近的列）的符头左缘；hide 不画。纯五线谱的第 0 系统另画整曲速度（song.tempoTerm ＋ ♩=，热区 data-hd="tempo"，页头不再写）。
        最上一行是五线谱 → avDefer 族 'tempo'（谱表上方，与墨迹净空不足时往上让，同 v69.7）；是简谱 / 六线谱 → 排练标记 / 转调标记同一条上方带（压到它们时排在右侧） */
-    const tmpMarks = (mi, mx, xs, cols, yTop, staffT, vi, RW, lmIdx)=>{
+    const tmpMarks = (mi, mx, xs, cols, yTop, staffT, vi, RW, lmIdx, tqK)=>{   /* tqK：普查标记 data-gq 前缀（六线谱行 'T'；v70.9 第 0 步 0b） */
       const mea=song.measures[mi]||{}, list=[];
       if(RW && sIdx===0 && pureStaff && mi===sys.measures[0].mi)
         list.push({x:ox+2, text:song.tempoTerm? String(song.tempoTerm) : '', bpm:song.tempo, tempoUnit:tempoUnitOf(song), hz:'data-hd="tempo" data-hdsys="0"', tip:'点击设置速度 ♩=X', k:-1});   /* data-hdsys：画在谱行里的页头热区（与页头那一串热区区分） */
@@ -15504,7 +15507,8 @@ function renderCore(){
       const R=(nM && (nM.label || nM.keyTo || nM.segno || nM.coda))? ox+nlm.x-2 : Infinity;
       list.forEach(o=>{ let x=Math.max(o.x, xr), y=yTop+1.5; const w=tempoMarkSVG(Object.assign({}, o, {x, y})).w;
         if(x+w>R){ x=Math.max(xr, R-w); if(x+w>R) y-=14; }
-        const r=tempoMarkSVG(Object.assign({}, o, {x, y})); p.push(r.s); xr=x+r.w+8; });
+        const r=tempoMarkSVG(Object.assign({}, o, {x, y})), gTm=p.length; p.push(r.s); xr=x+r.w+8;
+        if(GEOM_ON) geomTag(p, gTm, 'tempo', (tqK||'')+vi+':'+mi+':'+o.k); });   /* v70.9 第 0 步 0b（规格 §3.9）简谱 / 六线谱行速度点补普查标记（只在 GEOM_ON） */
     };
     /* v45.8 系统左端连线（出版惯例）：行首把本行各谱行（联排五线谱/TAB/五线谱/简谱声部）
        用一条竖线相连，方便逐行对位读谱；单行谱不画（Gould：单谱表行首无需起始小节线）。
@@ -16002,9 +16006,11 @@ function renderCore(){
           }
         }
         if(vi===0){
+          const gNv = p.length;   /* v70.9 第 0 步 0b（规格 §3.12 ④）：六线谱首轨的房子 / 段落标记补普查标记 'nav'、速度 'tempo'（只在 GEOM_ON，data-gq 以 T 开头） */
           navMarkSVG(p, mea, mx, bx, tabTop-8, stemY+14);
           voltaSVG(p, mea, lm.mi, mx, bx, tabTop-15);
-          tmpMarks(lm.mi, mx, lay.xs, cols, tabTop-8, 0, vi, null, lmIdx);   /* v69.8 速度点（六线谱在最上一行） */
+          if(GEOM_ON) geomTag(p, gNv, 'nav', 'T'+vi+':'+lm.mi+':-1');
+          tmpMarks(lm.mi, mx, lay.xs, cols, tabTop-8, 0, vi, null, lmIdx, 'T');   /* v69.8 速度点（六线谱在最上一行） */
         }
         /* v41.3 小节反复 𝄎：数据保留、渲染省写为反复记号；播放展开为源小节内容 */
         const simN = simileSrc(lm.mi)!=null? mea.simile : 0;
@@ -16087,8 +16093,11 @@ function renderCore(){
                 /* v60.27 和弦图本身即编辑入口（点击=选中锚定列并编辑）——替代已撤销的图带空白热区 */
                 p.push(`<g data-tchord="${lm.mi}:${ci}:${vi}" style="cursor:pointer">${chordDiagramSVG(col.chord, nx-10, oy+(clash?0:2), clash?0.75:0.95)}<title>${esc(col.chord)}（点击编辑）</title></g>`);
               }
-            else
+            else{
+              const gCh = p.length;
               p.push(`<g data-tchord="${lm.mi}:${ci}:${vi}" style="cursor:pointer"><text x="${nx}" y="${tabTop-8}" font-size="12.5" font-weight="bold" text-anchor="middle" fill="var(--ink)">${chordSvgLabel(col.chord, 12.5)}</text><title>${esc(col.chord)}（点击编辑）</title></g>`);
+              if(GEOM_ON) geomTag(p, gCh, 'chord', 'T'+vi+':'+lm.mi+':'+ci);   /* v70.9 第 0 步 0b（§3.12 ④）六线谱文字和弦普查标记（只在 GEOM_ON） */
+            }
           }
           const shape = chordShape(runChord);
           /* v49.6 技法标注带：本列所有演奏技巧文字标识统一画在 TAB 顶线上方并放大（GP 惯例——
@@ -17768,7 +17777,9 @@ function renderCore(){
                 /* v60.53 行首续接改「下降段」：起点在弧顶高度、终点落到首音基线——
                    与上一行末的「上升段」拼成一条完整弧线（此前两端同基线=独立小弧） */
                 const hiN0 = (cols[0].oct>0)? Math.min(3,cols[0].oct) : 0;
+                const gTi = p.length;
                 p.push(jpTieInSVG(mx, mx+lay.xs[0]-1, jpArcBase(voxY, hiN0, cols[0].orn)));   /* v67.1 → 共享 */
+                if(GEOM_ON) geomTag(p, gTi, 'tie', vi+':'+lm.mi+':0'+(dual? ':j' : ''));   /* v70.9 第 0 步 0b（规格 §3.12 ①）简谱连音线普查标记：只在 GEOM_ON，直接 geomTag、不经 GTv / GTj（不记避让墨迹）；对照谱的简谱行 data-gq 末尾加「:j」 */
               }
             }
           }
@@ -17835,7 +17846,9 @@ function renderCore(){
                  v60.69 让位量 10→7.5（产品报告「连音线离波音符号太远」）：当初按「字形高约 8」估算，
                  实测字形只有 4.9px 高，多让了约 5px；配合波音自身抬高 2.5px，
                  弧端点到字形顶的净距由 8.1px 收到 ~3px。 */
+              const gTa = p.length;
               p.push(jpTieArcSVG(xA, xB, jpArcBase(voxY, hiN, hasOrn), b3-a3, (b3+1>=cols.length) && !cBnext));   /* v67.1 → 共享（行末上升段 / 行内整弧） */
+              if(GEOM_ON) geomTag(p, gTa, 'tie', vi+':'+lm.mi+':'+a3+(dual? ':j' : ''));   /* v70.9 第 0 步 0b（§3.12 ①）同上 */
             }
             a3=b3+1;
           }
@@ -18018,7 +18031,7 @@ function renderCore(){
                 if(tupNum){ GQ=p.length;
                   p.push(tupSmRun(lbl, +tupNum.x.toFixed(1), +tupNum.y.toFixed(1)).s);   /* v70.7 Bravura tuplet 字形 */
                   GTv&&GTv('tup', lm.mi, s); }
-                y0s.forEach((y0, k3)=>{ GQ=p.length; if(y0 && y0.dn!=null) tupArcSVG(p, x1, x2, y0.dn, e-s, lbl, undefined, true); else tupArcSVG(p, x1, x2, y0, e-s, lbl); if(k3===0 && !tupNum) GTv&&GTv('tup', lm.mi, s); });   /* v67.1 → 共享；v69.7 普查标记只给五线谱那一条（y0s[0]）；v70.6 声部 2 的弧朝下 */
+                y0s.forEach((y0, k3)=>{ GQ=p.length; if(y0 && y0.dn!=null) tupArcSVG(p, x1, x2, y0.dn, e-s, lbl, undefined, true); else tupArcSVG(p, x1, x2, y0, e-s, lbl); if(k3===0 && !tupNum) GTv&&GTv('tup', lm.mi, s); else if(GEOM_ON && dual && k3===y0s.length-1) geomTag(p, GQ, 'tup', vi+':'+lm.mi+':'+s+':j'); });   /* v67.1 → 共享；v69.7 普查标记只给五线谱那一条（y0s[0]）；v70.6 声部 2 的弧朝下；v70.9 第 0 步 0b（§3.12 ①）对照谱简谱行那一条（最后一条）只在 GEOM_ON 直接 geomTag、data-gq 末尾加「:j」 */
               }
               a2=b3+1;
             } else a2++;

@@ -1,0 +1,241 @@
+{
+  "fixture": "fn_upper_band",
+  "spec": "docs/spec-2026-12-v709.md §3.9（FN3 / M15 / M16）、G-21",
+  "cases": [
+    {
+      "id": "default",
+      "desc": "缺省：和弦框、房子、排练号、转 1=X、𝄋 / ⊕、速度同小节",
+      "song": {
+        "v": 3,
+        "title": "fn_upper_band（功能谱上方记号带）",
+        "singer": "",
+        "lyricist": "",
+        "composer": "",
+        "maker": "",
+        "key": "C",
+        "beats": 4,
+        "unit": 4,
+        "tempo": 90,
+        "capo": 0,
+        "customChords": {},
+        "inst": "guitar",
+        "func": true,
+        "tabVoices": [],
+        "voxVoices": ["旋律1"],
+        "lyricLines": 0,
+        "measures": [
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"C"},
+                {"dur":4,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"G7"},
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}
+              ]
+            ],
+            "repeatStart": true,
+            "repeatEnd": false,
+            "label": "A",
+            "segno": true,
+            "tempos": [{"q":0,"bpm":96,"text":"Moderato"}]
+          },
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"Am"},
+                {"dur":4,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"F"},
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}
+              ]
+            ],
+            "repeatStart": false,
+            "repeatEnd": true,
+            "volta": 1
+          },
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"C"},
+                {"dur":4,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"G7"},
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}
+              ]
+            ],
+            "repeatStart": false,
+            "repeatEnd": false,
+            "volta": 2,
+            "label": "B",
+            "keyTo": "D"
+          },
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"Am"},
+                {"dur":4,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"F"},
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}
+              ]
+            ],
+            "repeatStart": false,
+            "repeatEnd": false,
+            "coda": true,
+            "tempos": [{"q":2,"bpm":72,"text":"rit."}]
+          },
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"C"},
+                {"dur":4,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"G7"},
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}
+              ]
+            ],
+            "repeatStart": false,
+            "repeatEnd": false,
+            "label": "C",
+            "keyTo": "C",
+            "segno": true
+          },
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"Am"},
+                {"dur":4,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"F"},
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}
+              ]
+            ],
+            "repeatStart": false,
+            "repeatEnd": false,
+            "finalBar": true,
+            "ds": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "barNumsAll",
+      "desc": "G-21：小节号全显示（barNums＝all，基线 −23）时与段落队列是否相叠",
+      "song": {
+        "v": 3,
+        "title": "fn_upper_band（功能谱上方记号带）",
+        "singer": "",
+        "lyricist": "",
+        "composer": "",
+        "maker": "",
+        "key": "C",
+        "beats": 4,
+        "unit": 4,
+        "tempo": 90,
+        "capo": 0,
+        "customChords": {},
+        "inst": "guitar",
+        "func": true,
+        "tabVoices": [],
+        "voxVoices": ["旋律1"],
+        "lyricLines": 0,
+        "barNums": "all",
+        "measures": [
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"C"},
+                {"dur":4,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"G7"},
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}
+              ]
+            ],
+            "repeatStart": true,
+            "repeatEnd": false,
+            "label": "A",
+            "segno": true,
+            "tempos": [{"q":0,"bpm":96,"text":"Moderato"}]
+          },
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"Am"},
+                {"dur":4,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"F"},
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}
+              ]
+            ],
+            "repeatStart": false,
+            "repeatEnd": true,
+            "volta": 1
+          },
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"C"},
+                {"dur":4,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"G7"},
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}
+              ]
+            ],
+            "repeatStart": false,
+            "repeatEnd": false,
+            "volta": 2,
+            "label": "B",
+            "keyTo": "D"
+          },
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"Am"},
+                {"dur":4,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"F"},
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}
+              ]
+            ],
+            "repeatStart": false,
+            "repeatEnd": false,
+            "coda": true,
+            "tempos": [{"q":2,"bpm":72,"text":"rit."}]
+          },
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"C"},
+                {"dur":4,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"G7"},
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}
+              ]
+            ],
+            "repeatStart": false,
+            "repeatEnd": false,
+            "label": "C",
+            "keyTo": "C",
+            "segno": true
+          },
+          {
+            "tabs": [],
+            "voxes": [
+              [
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"Am"},
+                {"dur":4,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false},
+                {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false,"chord":"F"},
+                {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}
+              ]
+            ],
+            "repeatStart": false,
+            "repeatEnd": false,
+            "finalBar": true,
+            "ds": true
+          }
+        ]
+      }
+    }
+  ]
+}

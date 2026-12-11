@@ -1,0 +1,160 @@
+{
+  "v": 3,
+  "title": "jp_arc_clear（简谱弧线避让）",
+  "singer": "",
+  "lyricist": "",
+  "composer": "",
+  "maker": "",
+  "key": "C",
+  "beats": 4,
+  "unit": 4,
+  "tempo": 90,
+  "capo": 0,
+  "customChords": {},
+  "inst": "guitar",
+  "tabVoices": [],
+  "voxVoices": ["旋律1"],
+  "lyricLines": 0,
+  "measures": [
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":8,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false,"tup":3},
+          {
+            "dur": 8,
+            "dotted": false,
+            "deg": 5,
+            "acc": "",
+            "oct": 0,
+            "lyrics": [],
+            "tie": false,
+            "tup": 3,
+            "adds": [{"deg":1,"acc":"","oct":1},{"deg":3,"acc":"","oct":1}]
+          },
+          {"dur":8,"dotted":false,"deg":6,"acc":"","oct":0,"lyrics":[],"tie":false,"tup":3},
+          {
+            "dur": 4,
+            "dotted": false,
+            "deg": 1,
+            "acc": "",
+            "oct": 1,
+            "lyrics": [],
+            "tie": true,
+            "adds": [{"deg":3,"acc":"","oct":1,"tie":true}]
+          },
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false,"adds":[{"deg":3,"acc":"","oct":1}]},
+          {"dur":4,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":8,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false,"tup":3},
+          {"dur":8,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false,"tup":3,"artic":"accent"},
+          {"dur":8,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false,"tup":3},
+          {"dur":4,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":true,"artic":"tenuto"},
+          {"dur":4,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false,"artic":"marcato"},
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":true},
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":1,"lyrics":[],"tie":false,"ferm":true},
+          {"dur":8,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false,"tup":3},
+          {"dur":8,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false,"tup":3,"ferm":true},
+          {"dur":8,"dotted":false,"deg":7,"acc":"","oct":0,"lyrics":[],"tie":false,"tup":3},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":4,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":true,"trem":2},
+          {"dur":4,"dotted":false,"deg":5,"acc":"","oct":0,"lyrics":[],"tie":false,"trem":2},
+          {"dur":8,"dotted":false,"deg":4,"acc":"","oct":0,"lyrics":[],"tie":false,"tup":3},
+          {"dur":8,"dotted":false,"deg":3,"acc":"","oct":0,"lyrics":[],"tie":false,"tup":3,"trem":1},
+          {"dur":8,"dotted":false,"deg":2,"acc":"","oct":0,"lyrics":[],"tie":false,"tup":3},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":0,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":8,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false,"tup":3},
+          {"dur":8,"dotted":false,"deg":2,"acc":"","oct":1,"lyrics":[],"tie":false,"tup":3,"grace":{"deg":3,"oct":1}},
+          {"dur":8,"dotted":false,"deg":1,"acc":"","oct":1,"lyrics":[],"tie":false,"tup":3},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":2,"lyrics":[],"tie":true},
+          {"dur":4,"dotted":false,"deg":1,"acc":"","oct":2,"lyrics":[],"tie":false},
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":2,"lyrics":[],"tie":true}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false,
+      "brk": 1
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {"dur":4,"dotted":false,"deg":3,"acc":"","oct":2,"lyrics":[],"tie":false},
+          {"dur":8,"dotted":false,"deg":2,"acc":"","oct":2,"lyrics":[],"tie":false,"tup":3},
+          {"dur":8,"dotted":false,"deg":3,"acc":"","oct":2,"lyrics":[],"tie":false,"tup":3,"orn":"tr"},
+          {"dur":8,"dotted":false,"deg":2,"acc":"","oct":2,"lyrics":[],"tie":false,"tup":3},
+          {"dur":2,"dotted":false,"deg":1,"acc":"","oct":2,"lyrics":[],"tie":false}
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false,
+      "segno": true
+    },
+    {
+      "tabs": [],
+      "voxes": [
+        [
+          {
+            "dur": 2,
+            "dotted": false,
+            "deg": 3,
+            "acc": "",
+            "oct": 0,
+            "lyrics": [],
+            "tie": true,
+            "adds": [{"deg":5,"acc":"","oct":0,"tie":true},{"deg":1,"acc":"","oct":1,"tie":true}]
+          },
+          {
+            "dur": 2,
+            "dotted": false,
+            "deg": 3,
+            "acc": "",
+            "oct": 0,
+            "lyrics": [],
+            "tie": false,
+            "adds": [{"deg":5,"acc":"","oct":0},{"deg":1,"acc":"","oct":1}]
+          }
+        ]
+      ],
+      "repeatStart": false,
+      "repeatEnd": false,
+      "finalBar": true
+    }
+  ]
+}
