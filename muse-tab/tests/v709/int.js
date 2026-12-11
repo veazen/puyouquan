@@ -11,6 +11,7 @@
           （与原样不同的才另排），离屏 paperW 870（crop；同 tv_v698nota Z1 与 v708 N4 的 __n4off）谱面、页数、SYS_GEO、每行所在页、断行逐字节
        ② 同一次渲染的去字段 45 份＋压力 11 与冻结的 fixtures/v708_off_snap.json v698nota 段（f63fc9a 页本机生成）逐字节——只在浏览器＝快照生成时的浏览器时比（snap_src decide），
           不同打 ℹ️ 跳过；trktree 段不比（记的是 a8c2089 的哈希）。字体豁免同 v708 N4：只比谱面 SVG
+       ③ 同两页的编辑器（新外壳 1280×900、书写态）：预设 16＋曲库 29 × 随窗宽 / layout.fixed 的 #score、PV_GEO、SYS_GEO 逐字节（§6.1 全 0 口径里的编辑器一项；离屏看不到的书写态读点由它兜）
    Z′  固定版宽谱（预设 16＋曲库 LIB10，layout.fixed）新 / 旧外壳编辑器（1440×900）#score 逐字节（§6.5；HEAD 实测 26/26）；1440 下非固定版宽老谱两外壳版宽不同（729 / 870，G-14）只报告
    Z′b 旧外壳（?shell=classic，1440×900）行尾按钮 g.sysbtn[data-sysact] 的 m1:m2 对＝layoutSystems() 各行首末小节：每行恰一个 reset 且依次对上、其余可点按钮的对都落在本行。
        打开方式同 tv_modes M23：addDoc 开新窗口、关掉前一个窗口（关前改一笔署名，同 M23 的 one）、开宽度手柄；曲库 LIB10（含断行会变的夏威夷骊歌、阿特拉斯、铁匠、去会情人）＋送别（预设），
@@ -119,7 +120,7 @@ function HELP() {
     const s = window.__i9fx(s0, fixed);
     undoStack.length = 0; redoStack.length = 0; loadSong(s);
     sel = { mi: 0, row: (song.voxVoices || []).length ? 'vox' : 'tab', vi: 0, ci: 0, si: 1 }; clampSel(); selRange = null; noteSel = []; measureSel = null; blurSel = true; render();
-    const sc = document.getElementById('score'); return { h: sc.innerHTML, pw: PAGE_W, nb: sc.querySelectorAll('g.sysbtn').length }; };
+    const sc = document.getElementById('score'); return { h: sc.innerHTML, pw: PAGE_W, nb: sc.querySelectorAll('g.sysbtn').length, pv: JSON.stringify(PV_GEO), sg: JSON.stringify(SYS_GEO) }; };
   /* Z′b：同 tv_modes M23 的 one()——addDoc 开新窗口、关掉前一个（关前改一笔署名，按「有内容」转存，不走原样示例谱的分支）；开宽度手柄后读行尾按钮与 layoutSystems() */
   window.__i9zb = (s0, fixed) => { window.guardReplace = p => p();
     const s = window.__i9fx(s0, fixed);
@@ -292,6 +293,17 @@ module.exports = {
           T(!snap.length && !miss.length && snapIn.length === Object.keys(S8.h).length, 'N4′ ② V709 全 0 副本的 ' + snapIn.length + ' 份离屏谱面（预设 / 曲库按 STRIP708 去字段＋压力 11）与冻结的 v708_off_snap.json v698nota 段（' + String(S8.src.commit).slice(0, 7) + ' 页，' + S8.src.browser + '）逐字节；trktree 段不比（a8c2089 哈希）',
             J({ diff: snap.slice(0, 8), nDiff: snap.length, miss }));
         } else ctx.note('N4′ ② 跳过：' + d.why + '——冻结快照是另一个浏览器生成的（v708 冻结、不现场重生）；全 0 对 v70.8.1 由 N4′ ① 现场比（已比）');
+        /* ③ 编辑器（规格 §6.1「全 0＝v70.8.1：…编辑器 #score…PV_GEO」）：同两页（新外壳 1280×900、书写态），预设 16＋曲库 29 先随窗宽、再 layout.fixed
+           （载入过固定版宽谱后 #paper 停在固定宽，两页同序）；#score、PV_GEO、SYS_GEO 逐字节——离屏看不到的书写态读点（vjEd 一类）由它兜 */
+        const EDL = OLD.filter(x => x.pre || x.lib), edv = fixed => (pg, x) => EV(pg, a => window.__i9ed(a.s, a.f), { s: x.song, f: fixed });
+        const LE = [false, true].flatMap(f => EDL.map(x => ({ x, f })));
+        const [ez, er] = await Promise.all([each(Z.pg, LE, (pg, q) => edv(q.f)(pg, q.x)), each(R.pg, LE, (pg, q) => edv(q.f)(pg, q.x))]);
+        const ebad = LE.map((q, i) => { const a = ez[i], b = er[i], nm = q.x.name + (q.f ? '·固定' : '·随窗宽');
+          if (!a || !b || a.err || b.err) return nm + ' 出错 ' + ((a && a.err) || (b && b.err));
+          return (a.h === b.h && a.pv === b.pv && a.sg === b.sg) ? null : nm + '（版宽 ' + a.pw + ' / ' + b.pw + '；' + ['h', 'pv', 'sg'].filter(k => a[k] !== b[k]).map(k => ({ h: '#score', pv: 'PV_GEO', sg: 'SYS_GEO' }[k])).join('/') + '）'; }).filter(Boolean);
+        const epw = [...new Set(ez.map(r => r && r.pw))];
+        T(!ebad.length && EDL.length === 45, 'N4′ ③ V709 全 0 副本与 v70.8.1 页的编辑器（新外壳 1280×900、书写态；版宽 ' + epw.join(' / ') + '）#score / PV_GEO / SYS_GEO 逐字节：预设 16＋曲库 29 × 随窗宽 / layout.fixed ' + (LE.length - ebad.length) + '/' + LE.length,
+          J({ diff: ebad.slice(0, 6), nDiff: ebad.length }));
         await shut(Z);
       }
       tick('N4′', t0);
