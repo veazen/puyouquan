@@ -10452,6 +10452,14 @@ function dynGlyphOk(t){ return dynSmOk(t) || dynParenOk(t); }   /* 画成字形�
 function dynSmRun(t, x, y){ const r=smRun(dynNames(t), x, y, DYN_SMK, 'middle'); r.s=`<g data-dyn="${t}">${r.s}</g>`; return r; }   /* data-dyn：测试 / 点选按记号认（原来认 <text> 的字） */
 function dynParenRun(t, x, y){
   const k=DYN_SMK, r=smRun(dynNames(t.slice(1, -1)), x, y, k, 'middle'), L=SMUFL.dynamicHairpinParenthesisLeft.bb, R=SMUFL.dynamicHairpinParenthesisRight.bb, gap=0.15*k;
+  /* v70.9a（规格 §2.11.1 登记 C11，键 parenH）括号比里面的字矮（约 1.1px）：括号字形只竖向放大到高 max(2 线距, 里面字形的墨迹高)，宽不变，仍按里面字形的墨迹框竖向居中。键为 0＝v70.8.1 */
+  if(V709.parenH){
+    const H=Math.max(2*7.5, r.box[3]-r.box[1]), syL=H/(L[3]-L[1]), syR=H/(R[3]-R[1]), cy=(r.box[1]+r.box[3])/2;
+    const ycL=+(cy-(L[1]+L[3])/2*syL).toFixed(1), ycR=+(cy-(R[1]+R[3])/2*syR).toFixed(1), xl=+(r.box[0]-gap-L[2]*k).toFixed(1), xr=+(r.box[2]+gap-R[0]*k).toFixed(1);
+    const s=smg('dynamicHairpinParenthesisLeft', xl, ycL, k, {sx:k, sy:syL})+r.s+smg('dynamicHairpinParenthesisRight', xr, ycR, k, {sx:k, sy:syR});
+    const box=[Math.min(r.box[0], xl+L[0]*k), Math.min(r.box[1], ycL+L[1]*syL), Math.max(r.box[2], xr+R[2]*k), Math.max(r.box[3], ycR+R[3]*syR)];
+    return {s:`<g data-dyn="${t}">${s}</g>`, w:box[2]-box[0], box};
+  }
   const yc=+((r.box[1]+r.box[3])/2-(L[1]+L[3])/2*k).toFixed(1), xl=+(r.box[0]-gap-L[2]*k).toFixed(1), xr=+(r.box[2]+gap-R[0]*k).toFixed(1);
   const s=smg('dynamicHairpinParenthesisLeft', xl, yc, k)+r.s+smg('dynamicHairpinParenthesisRight', xr, yc, k);
   const box=[Math.min(r.box[0], xl+L[0]*k), Math.min(r.box[1], yc+L[1]*k), Math.max(r.box[2], xr+R[2]*k), Math.max(r.box[3], yc+R[3]*k)];
@@ -13875,7 +13883,8 @@ function voltaSVG(p, mea, mi, mx, bx, yV){
   const vk = voltaKey(mea), vN = voltaNoOf(mea);
   const prevSame = mi>0 && song.measures[mi-1] && voltaKey(song.measures[mi-1])===vk;
   /* 收钩（D-14）：钩与横线收在反复线前 2px，与下一组房子在同一条小节线上的起点竖钩隔开（两钩不叠成一条） */
-  const hk = !!V708.voltaHook && !!mea.repeatEnd && !(song.measures[mi+1] && voltaKey(song.measures[mi+1])===vk), xE = hk? +(bx-2).toFixed(1) : bx;
+  /* v70.9a（规格 §2.11.1 登记 C12，键 voltaGap）收在反复线前 4.75px：两钩中心距 ≥4.75、线宽 1 → 笔画净距 ≥3.75px（0.5 sp）；向下取到 0.1（不因舍入少于 4.75）。键为 0＝bx−2 */
+  const hk = !!V708.voltaHook && !!mea.repeatEnd && !(song.measures[mi+1] && voltaKey(song.measures[mi+1])===vk), xE = hk? (V709.voltaGap? Math.floor((bx-4.75)*10)/10 : +(bx-2).toFixed(1)) : bx;
   /* 开口式括线：只有开头竖钩＋序号，结尾不收口（参考出版谱记法） */
   p.push(gv(`<line x1="${mx}" y1="${yV}" x2="${xE}" y2="${yV}" stroke="var(--ink)" stroke-width="1"/>`, 'volta'));
   if(!prevSame){
@@ -15533,6 +15542,10 @@ function renderCore(){
   /* ===== 多页 A4：内容超过一页高度即换到下一页，系统不跨页断裂 ===== */
   let PG_H = Math.round(PAGE_W*1.414);         // A4 整页高度（单位与宽度同比 210:297）
   const PG_GAP = 26, PG_PAD_TOP = 44, PG_PAD_BOT = 22;
+  /* v70.9a（规格 §2.8，键 pgMm）分页的上下页边按毫米：上 max(44, 10.6mm)、下 max(22, 10mm)（870 下 44 / 42；宽 ≤462 时仍 22）。只换分页的 padTop / padBot；
+     PG_PAD_TOP / PG_PAD_BOT 本身不改（离屏裁切高、不分页长卷高仍按 22：预览缩图、新建面板、FLOW 预览零变化）。键为 0＝44 / 22 */
+  const pgMmOn = !!(V709.pgMm && (V709.sky || window.__v709Raw));
+  const padT0 = pgMmOn? Math.max(PG_PAD_TOP, Math.round(10.6*MM)) : PG_PAD_TOP, padB0 = pgMmOn? Math.max(PG_PAD_BOT, Math.ceil(10*MM)) : PG_PAD_BOT;
   /* v60.80 手机观看改连续长卷（产品报告：一整页只显示一行内容）：
      窄屏下一个系统（双吉他+简谱+歌词）高约 350px，固定 A4 页高 735px 常常只装得下
      一行——第二行差几十像素放不下就整个推到下一页，每页空白近半、24 页翻不完。
@@ -15546,8 +15559,8 @@ function renderCore(){
      不分页（不换行长带 / 窄屏观看长卷）不印；从这两种状态打印时 PRINT_PAGING 恢复分页、照常印 */
   const PN = noPaging? null : pgnoCfg(song);
   const PN_FS = 12.5, PN_B = Math.round(7*MM), PN_T = Math.round(8*MM);
-  const padTop = (PN && PN.pos==='to')? Math.max(PG_PAD_TOP, PN_T + 10 + Math.round(2*MM)) : PG_PAD_TOP;
-  const padBot = (PN && PN.pos!=='to')? Math.max(PG_PAD_BOT, PN_B + Math.ceil(PN_FS) + 7 + Math.round(2*MM)) : PG_PAD_BOT;
+  const padTop = (PN && PN.pos==='to')? Math.max(padT0, PN_T + 10 + Math.round(2*MM)) : padT0;
+  const padBot = (PN && PN.pos!=='to')? Math.max(padB0, PN_B + Math.ceil(PN_FS) + 7 + Math.round(2*MM)) : padB0;
   /* 第 si 行的行首小节标了「此处换页」（第 1 小节的换页无效）：这一行放到新页顶。与「放不下」合在同一个判定里——一次最多翻一页，构造上不会出空白页 */
   const pbAt = si=>{ const m0=systems[si].measures[0].mi; return m0>0 && song.measures[m0].pgbrk===1; };
   /* v68.5 收尾 ENG-1：顶部页码与页首行的净距按这一行真实的上冒算——上面 padTop 的「超出行顶按 7 计」对简谱行不成立：
@@ -17055,6 +17068,22 @@ function renderCore(){
       /* 多段歌词段序号：标在该段歌词起始字的左侧（v54.2 用户拍板：在歌词开始位置、不在行首；
          v54.0 起不再每行重复——各段在自己起始字所在的系统标注一次）。
          整段无词时退回首系统行首占位（保留点击选段入口） */
+      /* v70.9a（规格 §2.11.1 登记 C10，键 verseR）同谱表各段段号统一右对齐：同一起始字（同一小节同一列）的各段取最小右缘 sxR，点选热区随之移；五线谱与简谱（V708.jpVerse）两支同改。
+         此前各段按自己首字的宽逐段算右缘，首字宽不同就不成列（两只老虎 4.1、夏威夷骊歌 11.9px）。键为 0＝逐段算 */
+      let vrMin = null;
+      if(V709.verseR && lyrRowsOf(vi)>1 && vlLy && (isStaff || V708.jpVerse)){
+        vrMin = new Map();
+        for(let li=0; li<lyrRowsOf(vi); li++){
+          let st=null;
+          for(let mi2=0; mi2<song.measures.length && !st; mi2++){ const cs2=song.measures[mi2].voxes[vi]||[];
+            for(let ci2=0; ci2<cs2.length; ci2++) if((((cs2[ci2].lyrics||[])[li])||'').trim()){ st={mi:mi2, ci:ci2}; break; } }
+          if(!st) continue;
+          const lmS=sys.measures.find(l2=>l2.mi===st.mi); if(!lmS) continue;
+          const xsS=(lmS.L.voxes[vi]||{}).xs; if(!xsS || xsS[st.ci]===undefined) continue;
+          const r = ox+lmS.x+xsS[st.ci] - lyrSplit(((song.measures[st.mi].voxes[vi][st.ci].lyrics||[])[li])||'').bw/2 - 4, kk = st.mi+':'+st.ci;
+          vrMin.set(kk, vrMin.has(kk)? Math.min(vrMin.get(kk), r) : r);
+        }
+      }
       if(lyrRowsOf(vi)>1 && vlLy) for(let li=0; li<lyrRowsOf(vi); li++){   /* v64.8 无词声部不印段序号；v70.6 层词与宿主相同（只印一行）时不印 */
         let start=null;
         for(let mi2=0; mi2<song.measures.length && !start; mi2++){
@@ -17074,6 +17103,7 @@ function renderCore(){
              v70.8 版面组 JP8（规格 §2.11）：简谱声部同一写法（「1.」、右对齐、首字左缘外 4px；简谱歌词同为 16 号 --font-ui 居中，lyrSplit 量宽通用）——此前简谱写「1」居中在首字中心左 14px，
              西文 / 长首字压段号。V708.jpVerse＝0 回到 v70.7 */
           if(isStaff || V708.jpVerse) sxR = ox+lmS.x+xsS[start.ci] - lyrSplit(((song.measures[start.mi].voxes[vi][start.ci].lyrics||[])[li])||'').bw/2 - 4;
+          if(vrMin && sxR!=null && vrMin.has(start.mi+':'+start.ci)) sxR = vrMin.get(start.mi+':'+start.ci);   /* v70.9a C10（verseR）同起始字的各段取最小右缘 */
         }else{
           if(sIdx!==0) continue;                                // 整段无词 → 首系统行首
           sx = oxH-14;
