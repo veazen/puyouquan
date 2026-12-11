@@ -14515,14 +14515,8 @@ var AV_HINT = null;            /* 曲谱对象 → Map('首小节-末小节' →
       870 下第三行差 15px、844 下差 16px 放不进本页 → 全曲逐页同时「三行 ↔ 两行」。关掉刻版避让补空（__pyqAvOff）页数不变——不是避让补空造成的。
    ② 系统数断崖（圣母颂 16 / 14 / 14）：两处两小节刚杆之和超行宽 2–6%、真墨迹底放得下，被轻压上限 2% 判不可行 → 拆成单小节行。修：LB_SQZ 1.02 → 1.06。
    ③ 天鹅之歌 21 / 19 系统：断行 DP 的代价在「三小节压 30%」与「两小节拉开」之间翻转；6–8 个系统的短曲差 1 行就是 12–17%。
-   行间留白可压（PG_SQZ，缺省 0＝关，与 v70.6 逐字节相同）：贪心分页里下一行放不下本页时，看本页相邻两行之间「上一行行底墨迹以下的留白＋行间距＋下一行行顶墨迹以上的留白」
-   在墨迹净距 ≥ PG_SQZ_CLR 的前提下能不能匀出差额，够就收进本页（本页各行按可压量比例上移），不够照旧换页。实测打开后 870 下曲库总页数 80 → 69，
-   但断崖只是挪了位置（侏儒 19 / 20 / 18、城市 8 / 6 / 6）：行高固定像素、页高随版宽变，任何固定像素的容差都只能平移断崖、消不掉——留给 v70.9 竖向排版连同撑满一起定。
-   打开时：行墨迹（pgSqzSlack）要画完才知道，记在 PGS_HINT（按曲谱对象、按行首末小节，同 AV_HINT），用上一遍的值分页，画完重算，分页因此变了才再排一遍（与避让补空共用 AV_PASS 上限）。 */
-var PG_SQZ = 0;   /* 缺省关（见下方 v70.7 报告）：压行距能把 870 下的页数降下来，但断崖只是挪了位置，留给 v70.9 竖向排版连同撑满一起定 */
+   v70.9a 删去 v70.7 的「行间留白可压」（缺省关、从未启用；规格 §2.9.4）：天际线叠放已把行间留白收进行距，页数与版宽断崖由 v70.9 竖向排版连同撑满（vjustPlan）定。 */
 var LB_SQZ = 1.06;   /* v70.7 B 组：断行轻压上限（刚杆之和超行宽 ≤6% 且真墨迹底放得下仍可行；v69.7–v70.6 为 1.02） */
-var PG_SQZ_CLR = 22;           /* 上下两行墨迹净距至少 22（约 3 线距） */
-var PGS_HINT = null;           /* 曲谱对象 → Map('首小节-末小节' → [行底留白, 行顶留白])（WeakMap） */
 var AV_TM = {}, AV_CV = null;
 var AV_TRIG = 1.5, AV_CLR = 3, AV_LCLR = 2; /* 净空不足 1.5 才挪；挪到离墨迹 3；人声行歌词与本行音符墨迹净空 2 */
 /* v70.9 竖向参数（规格 docs/spec-2026-12-v709.md §2.1 参数总表，只在那里定义；第 0 步集成人一次写全，尚无读点）：单位 sp＝线距，用时乘 7.5 引擎 px；
@@ -14540,6 +14534,81 @@ function skyFl0(u, l, mis){
   return n>0? SKYP.lyr*7.5 + (n-1)*(V709.lyrVl? lyrStep() : 21*LAY_VS*LAY_RG.lyric) : SKYP.other*7.5;   /* P15 的每段增量同歌词段距（§2.6） */
 }
 function skyFl(u, l, mis){ return Math.ceil(2*skyFl0(u, l, mis))/2; }
+/* v70.9a 竖向撑满 vjustPlan（规格 §2.9.1–§2.9.2，键 vjust；读点在 renderCore 调用处：vjust && (vjEd‖非书写态) && (sky‖Raw)，分页且非手机重排）。
+   贪心分页（pgFlow）之后、sysY 定下之前调用；只往 Y 上加：被撑开的谱表间以下各行的 voxYs / lyricY0 / vtop 与本系统 h 加增量，同页后面的系统随之下移
+   （六线谱 / 联排行在声部行之上，不动）。原地改 PF.Y 与 sysM；返回逐页 0 / 1——1＝全部可撑间隙都到上限、余量留在页底（离屏 vstat.capPg）。
+   · 哪些页：非末页、本页 ≥2 个系统、自然排满率 f＝(末系统框底−内容顶)÷(内容底−内容顶) ≥SKYP.fill（内容顶＝本页首系统 y0，同 vstat.pgBox）。
+   · 间隙与权重（P19）：同页相邻系统间 wSys；同一系统里相邻两条五线谱行（层归宿主、不是对照谱）不在同一花括号组的谱表间 wSt（含有词行→下一行）；
+     花括号组内、挨着简谱 / 六线谱 / 对照谱行的不撑（b 的 jpSky 再定，§8.2）。系统间的参照线：两侧边界行都是五线谱行（没有六线谱，首末行是非对照谱的五线谱行，
+     同 P16 / A4）按谱线（上系统末谱线底→下系统首谱线顶），否则按系统框；系统间按框量的谱，谱表间不撑（P16 折算口径对框不成立，夹紧无从比较）。
+   · 上限 vjCap（§2.1「撑满上限」唯一定义，A1–A5 的门照抄同式）：系统间 max(min(2×撑满前, sysCap), 撑满前)；有词行→下一行 max(lyrMax＋(n−1)×段距, 撑满前)；
+     其余谱表间 撑满前＋stCap；花括号组内＝撑满前（不进间隙表）。夹紧：谱表间撑后的折算值（间距 −（stFloor − other），同 P16）≤ 相邻（同页）系统间 − sysPlus。
+   · 注水：各间隙增量＝min(w×λ, 上限)（谱表间再受夹紧），总增量随 λ 单调，二分 λ 使总增量＝余量；全部到上限仍不满＝余量留页底（capPg）。
+   · 取整：增量向下取到 0.5px（不越上限），余数从最下面一个没到上限的间隙起往上补（每格 0.5px），末系统框底与内容底相差 <0.5px。
+   · 末页：不撑满——沿用上一页的 λ（不超上限）放得下就用它，放不下就缩 λ 恰好放下；上一页没撑就不动。只有一页的谱不动。
+   间隙表每页建一次，二分循环里不分配 */
+var VJ_ED = null;   /* 最近一次非离屏渲染的撑满状态 {ed 书写态, on 撑满条件成立}（0 / 1）：F5 豁免断言的钩子（规格 §7.2；vjEd＝0 时编辑器书写态不撑）。离屏不写 */
+function vjustPlan(systems, sysM, PF, pgH, step, padBot){
+  const SG = 7.5, Y = PF.Y, Pg = PF.Pg, nP = PF.n, nS = systems.length, capPg = new Array(nP).fill(0);
+  if(nP<2) return capPg;
+  const nV = song.voxVoices.length, NT = song.voxNotations||[], DU = song.voxDual||[], X = vlCtx(), rows = [];
+  for(let vi=0; vi<nV; vi++) if(!(X && X.lay(vi))) rows.push(vi);
+  if(!rows.length) return capPg;
+  const sR = vi=> isStaffNota(NT[vi]) && !DU[vi] && !(X && X.lay(vi+1) && DU[vi+1]);   /* 五线谱行、不是对照谱（层归宿主），同 P16 */
+  const v0 = rows[0], vb = rows[rows.length-1], SE = !song.tabVoices.length && sR(v0) && sR(vb);
+  const stp = V709.lyrVl? lyrStep() : 21*LAY_VS*LAY_RG.lyric;   /* 每段增量，同 skyFl0（§2.6） */
+  const vjCap = g=> g.k==='s'? Math.max(Math.min(2*g.n0, SKYP.sysCap*SG), g.n0) : g.k==='l'? Math.max(SKYP.lyrMax*SG + (g.n-1)*stp, g.n0) : g.k==='b'? g.n0 : g.n0 + SKYP.stCap*SG;
+  const fh = v=> Math.floor(2*v+1e-6)/2;
+  const top = si=> SE? sysM[si].voxYs[v0]-36 : 0, bot = si=> SE? sysM[si].voxYs[vb]-6 : sysM[si].h;
+  let lamP = null;   /* 上一页的 λ（没撑＝null） */
+  for(let p=0, i0=0; p<nP; p++){
+    let i1 = i0; while(i1<nS && Pg[i1]===p) i1++;
+    const j0 = i0, m = i1-i0, L = i1-1, last = p===nP-1; i0 = i1;
+    if(m<2){ if(!last) lamP = null; continue; }
+    const cT = Y[j0], cB = p*step + pgH - padBot, S = cB - (Y[L] + sysM[L].h);
+    if(!(S>0) || (last? !(lamP>0) : (cB-S-cT)/(cB-cT) < SKYP.fill)){ if(!last) lamP = null; continue; }
+    /* 间隙表：系统间 sg[q]（系统 q 与 q+1 之间，页内序）；谱表间 tg（所在系统 q、下一行 l、折算扣除量 F＝stFloor − other，同 P16 的 skyFl0 − other） */
+    const sg = [], tg = [];
+    for(let q=0; q<m-1; q++){ const k = j0+q, g = {k:'s', n0:(Y[k+1]+top(k+1)) - (Y[k]+bot(k)), w:SKYP.wSys, d:0}; g.C = Math.max(0, vjCap(g)-g.n0); sg.push(g); }
+    if(SE) for(let q=0; q<m; q++){ const M = sysM[j0+q]; let mis = null;
+      for(let r=1; r<rows.length; r++){ const u = rows[r-1], l = rows[r];
+        if(!sR(u) || !sR(l) || (AV_BRC[u]>=0 && AV_BRC[l]===AV_BRC[u])) continue;   /* 花括号组内不撑（组判定查 AV_BRC，同 skyFl0） */
+        if(!mis) mis = systems[j0+q].measures.map(lm=>lm.mi);
+        const n = lyrRowsOf(u) + ((X && X.hasL(u) && vlLyrShow(u, mis))? lyrRowsOf(u+1) : 0);   /* 歌词行数，同 skyFl0 */
+        const g = {k: n>0? 'l' : 'o', n, q, l, n0:(M.voxYs[l]-36) - (M.voxYs[u]-6), w:SKYP.wSt, d:0, F: n>0? (SKYP.lyr-SKYP.other)*SG + (n-1)*stp : 0};
+        g.C = Math.max(0, vjCap(g)-g.n0); tg.push(g); } }
+    /* 夹紧上限（相对撑满前的增量）：用相邻系统间当前的增量 */
+    const lim = g=>{ const a = g.q>0? sg[g.q-1] : null, b = g.q<sg.length? sg[g.q] : null;
+      return Math.min(a? a.n0+a.d : Infinity, b? b.n0+b.d : Infinity) - SKYP.sysPlus*SG + g.F - g.n0; };
+    const tot = lam=>{ let t = 0;
+      for(const g of sg){ g.d = Math.min(g.w*lam, g.C); t += g.d; }
+      for(const g of tg){ g.d = Math.max(0, Math.min(g.w*lam, g.C, lim(g))); t += g.d; }
+      return t; };
+    const solve = hi=>{ let lo = 0; for(let it=0; it<50; it++){ const md = (lo+hi)/2; if(tot(md) > S) hi = md; else lo = md; } return lo; };
+    let lam, fill = true;
+    if(!last){ let hi = 0; for(const g of sg) hi = Math.max(hi, g.C/g.w); for(const g of tg) hi = Math.max(hi, g.C/g.w);
+      if(tot(hi) <= S+1e-9){ lam = hi; fill = false; capPg[p] = 1; } else lam = solve(hi);
+      lamP = lam; }
+    else if(tot(lamP) <= S+1e-9){ lam = lamP; fill = false; }   /* 末页：上一页的 λ 放得下就用它 */
+    else lam = solve(lamP);   /* 放不下：缩 λ 恰好放下 */
+    /* 取整到 0.5px（向下，不越上限；谱表间的夹紧按取整后的系统间），余数从最下面往上补 */
+    for(const g of sg) g.d = fh(Math.min(g.w*lam, g.C));
+    for(const g of tg) g.d = Math.max(0, fh(Math.min(g.w*lam, g.C, lim(g))));
+    if(fill){ let R = S; for(const g of sg) R -= g.d; for(const g of tg) R -= g.d;
+      for(let q=m-1, r=tg.length-1; q>=0 && R>=0.5; q--){
+        for(; r>=0 && tg[r].q===q; r--){ if(R<0.5) continue; const g = tg[r], a = fh(Math.min(g.C, lim(g)) - g.d); if(a>0){ const v = Math.min(a, fh(R)); g.d += v; R -= v; } }
+        if(q>0 && R>=0.5){ const g = sg[q-1], a = fh(g.C - g.d); if(a>0){ const v = Math.min(a, fh(R)); g.d += v; R -= v; } } } }
+    /* 落到 Y 与 sysM：本系统被撑开的谱表间以下各行加增量、h 加本系统增量和；同页后面的系统整体下移 */
+    let acc = 0;
+    for(let q=0, r=0; q<m; q++){ const si = j0+q, M = sysM[si]; let inner = 0;
+      if(q>0) acc += sg[q-1].d;
+      for(; r<tg.length && tg[r].q===q; r++){ const d = tg[r].d; if(!d) continue;
+        for(let vi=tg[r].l; vi<nV; vi++){ M.voxYs[vi] += d; M.lyricY0[vi] += d; if(M.vtop[vi]!=null) M.vtop[vi] += d; }
+        inner += d; }
+      M.h += inner; Y[si] += acc; acc += inner; }
+  }
+  return capPg;
+}
 function avTxt(t, font){   /* 字墨框（按 100px 量，乘字号用）：{l 起笔左伸, r 起笔右伸, a 基线上, d 基线下, w 步进} */
   const k = font+'|'+t, T = AV_TM || (AV_TM = {}); let m = T[k];
   if(m) return m;
@@ -14875,31 +14944,6 @@ function skyLL(Ru, Rl, dB, x0, x1){
     for(let q=Math.floor((E[k]-HX)/16), e=Math.floor((E[k+1]+HX)/16); q<=e; q++){ const L=B.get(q); if(!L) continue;
       for(const j of L) if(ev+F[j+2]>best && ov(E[k], E[k+1], F[j], F[j+1])) best = ev+F[j+2]; } }
   return best;
-}
-/* v70.7 B 组（§3.5 ④）各行上下留白：行底＝最下面一条五线谱行（叠放的层按宿主；对照简谱行在最下面的不量）的墨迹＋歌词底 → 行框底 − 墨迹底；
-   行顶＝最上面一条五线谱行（上面没有六线谱行、本行没有行内和弦图带）的墨迹顶 − 行框顶。都 ≥0、向下取到 0.5；量不了的记 0（不压）。
-   返回 Map(avKey → [行底留白, 行顶留白])，只放至少一项 >0 的行 */
-function pgSqzSlack(AV, p, systems, sysY, sysM){
-  const out = new Map(), nV = (song.voxVoices||[]).length; if(!nV) return out;
-  const LX = vlCtx(), NT = song.voxNotations||[], DU = song.voxDual||[];
-  let vb = nV-1; if(LX && LX.lay(vb)) vb--;
-  const bOk = vb>=0 && isStaffNota(NT[vb]) && !DU[vb] && !(LX && LX.lay(vb+1) && DU[vb+1]);
-  const tOk = !(song.tabVoices||[]).length && isStaffNota(NT[0]);
-  if(!bOk && !tOk) return out;
-  const ext = (R, lo)=>{ avRowGet(R, p); let v = lo? Infinity : -Infinity;
-    for(const i of R.ink) v = lo? Math.min(v, i[1]) : Math.max(v, i[3]);
-    for(const l of R.lyr) v = lo? Math.min(v, l[1]) : Math.max(v, l[3]);
-    return v; };
-  systems.forEach((sys, si)=>{
-    const y0 = sysY[si], M = sysM[si];
-    let bs = 0, ts = 0;
-    const Rb = bOk && AV.rows[si+':'+vb];
-    if(Rb){ const b = ext(Rb, false); if(b>-Infinity) bs = Math.max(0, Math.floor((y0 + M.h - b)*2)/2); }
-    const Rt = tOk && M.diagH<=12 && AV.rows[si+':0'];
-    if(Rt){ const t = ext(Rt, true); if(t<Infinity) ts = Math.max(0, Math.floor((t - y0)*2)/2); }
-    if(bs>0 || ts>0) out.set(avKey(sys), [bs, ts]);
-  });
-  return out;
 }
 function avPadSame(A, B){
   const ks = new Set([...(A? A.keys() : []), ...(B? B.keys() : [])]);
@@ -15590,9 +15634,6 @@ function renderCore(){
     return Math.ceil(up - vy);
   };
   const pgTop = si=>(PN && PN.pos==='to')? Math.max(padTop, PN_T + 4 + Math.ceil(2*MM) + inkOver(si)) : padTop;   /* 页码字框底＝基线＋下伸约 0.26em（12.5 号≈3.3，取 4） */
-  /* v70.7 B 组（§3.5 ④）分页：H＝各行行底留白（PGS_HINT；null＝不压，与 v70.6 逐字节相同）。下一行放不下本页时，本页各行（a..si−1）的可压量
-     q＝max(0, 行底留白＋行间距 − PG_SQZ_CLR)，合计够补差 O 就收进本页：第 k 行上移 O×(a..k−1 的可压量之和)/总可压量（向上取到 0.5），末行底恰好落在版心底 */
-  const SQH = (PG_SQZ && !noPaging && AVsrc && PGS_HINT)? (PGS_HINT.get(AVsrc) || null) : null;
   const SKQ = !!V709.sky && (song.voxNotations||[]).some(isStaffNota);
   /* v70.9a P16 系统间距（规格 §2.5、§2.1 P16；sky 管）：sysOff(k)＝max(h_k＋gap_k, B_k＋LL_k−T_{k+1})——系统框之间至少 gap（9×vs，框已按墨迹外扩 tx / bx，
      框不重叠时跨系统墨迹净空恒 ≥2×P5＋gap，起草稿的跨系统天际线 sl 删去）；且上系统末条谱线底 B → 下系统首条谱线顶 T ≥ LL＝max(8.5 sp, 两系统各自最大「折算」谱表间距＋1 sp)。
@@ -15612,31 +15653,28 @@ function renderCore(){
   const sysOff = si=>{ const o = sysM[si].h + M.gap; if(!P16 || si+1>=systems.length) return o;
     const A = P16[si], B = P16[si+1], LL = Math.max(SKYP.sys*7.5, Math.max(A.F, B.F) + SKYP.sysPlus*7.5);
     return Math.max(o, A.B + LL - B.T); };
-  const pgFlow = H=>{
-    const Y=[], N=[], Pg=[]; let pi=0, a=0, nat=top;
-    /* 第 k 行与第 k+1 行之间可压＝k 的行底留白＋行间距＋k+1 的行顶留白 − PG_SQZ_CLR（两行墨迹净距下限）；任一边量不了（0）就只算另一边 */
-    const qOf = k=>{ if(!H) return 0; const A = H.get(avKey(systems[k])), B = H.get(avKey(systems[k+1]));
-      const v = (A? A[0] : 0) + M.gap + (B? B[1] : 0) - PG_SQZ_CLR; return (A && A[0]>0) || (B && B[1]>0)? Math.max(0, v) : 0; };
+  /* 贪心分页（v70.9a 删去 v70.7 的「行间留白可压」：缺省关、从未启用，天际线已把行间留白收进行距，规格 §2.9.4；与它关着时的路径逐字节同） */
+  const pgFlow = ()=>{
+    const Y=[], Pg=[]; let pi=0, nat=top;
     systems.forEach((sys, si)=>{
       /* v70.9a sky≥1 且有五线谱声部：系统起点取到 0.5px 格上——补排各遍之间系统只挪 0.5px 的整数倍（换页也是），谱面坐标（toFixed）取舍一致，天际线 / 歌词净空量出的值不跳格（§2.4.3 取整）；
          没有五线谱声部的谱（纯简谱 / 六线谱 / 联排）不量天际线，照 HEAD */
       if(SKQ) nat = Math.ceil(nat*2-1e-6)/2;
       const pageBottom = pi*(PG_H+PG_GAP) + PG_H - padBot, h = sysM[si].h;
-      let sq = null;
-      if(!noPaging && si>0 && (nat + h > pageBottom || pbAt(si))){
-        if(H && !pbAt(si)){ const O = nat + h - pageBottom, q=[]; let Q=0;
-          for(let k=a; k<si; k++){ const v=qOf(k); q.push(v); Q+=v; }
-          if(Q > 0 && O <= Q) sq = {O, q, Q}; }
-        if(!sq){ pi++; nat = pi*(PG_H+PG_GAP) + pgTop(si); a = si; }   /* v68.5 收尾 ENG-1：顶部页码时按本行上冒下移 */
-      }
-      N[si] = Y[si] = nat; Pg[si] = pi;
-      if(sq){ let c=0; for(let k=a+1; k<=si; k++){ c += sq.q[k-1-a]; Y[k] = N[k] - Math.ceil(2*sq.O*c/sq.Q)/2; } }
+      if(!noPaging && si>0 && (nat + h > pageBottom || pbAt(si))){ pi++; nat = pi*(PG_H+PG_GAP) + pgTop(si); }   /* v68.5 收尾 ENG-1：顶部页码时按本行上冒下移 */
+      Y[si] = nat; Pg[si] = pi;
       nat += P16? sysOff(si) : h + M.gap;   /* v70.9a P16（sky≥1 且两侧边界都是五线谱行；下一行换页时 nat 另起，这一项不用） */
     });
     const L = systems.length-1;
     return {Y, Pg, n:pi+1, cur: L>=0? Y[L] + sysM[L].h + M.gap : top};
   };
-  const PF = pgFlow(SQH);
+  const PF = pgFlow();
+  /* v70.9a 竖向撑满（规格 §2.9.1；键 vjust、vjEd）：书写态＝编辑器里非离屏、非观看、非谱架、非打印的渲染（与 F5 豁免同口径）；vjEd＝0 时书写态不撑，观看 / 谱架 / 打印 / 离屏照撑。
+     读点依赖 sky（D-42；归因单开用 __v709Raw）；不分页长卷 / 不换行长带（noPaging）与手机重排（narrowRe）不撑（§2.7）。sysY 之后的一切都从改过的 Y / sysM 派生 */
+  const vjEdNow = !OFF && !viewerMode && !(document.body && document.body.classList.contains('stand')) && !PRINT_PAGING && !PRINTING_NOW;
+  const vjOn = !!(V709.vjust && (V709.vjEd || !vjEdNow) && (V709.sky || window.__v709Raw)) && !noPaging && !narrowRe;
+  const VJC = vjOn? vjustPlan(systems, sysM, PF, PG_H, PG_H+PG_GAP, padBot) : null;
+  if(!OFF) VJ_ED = {ed: vjEdNow? 1 : 0, on: vjOn? 1 : 0};
   const sysY = PF.Y; let pageIdx = PF.n-1; let cursorY = PF.cur;
   const sysPg = PF.Pg;   /* v67.5 每行所在页（离屏只画前 N 行时只铺到这些行所在的页） */
   /* v56.5 小节纵带：整谱播放光标覆盖本小节所在系统的全部声部行；
@@ -18396,17 +18434,6 @@ function renderCore(){
   });
   AV_SINK = null; AV_RV = null;
   /* v69.7 刻版避让：整份谱画完，按各行墨迹放占位的记号（avPlace）；挪出原有行距的按 avPads 补空后重排（同一份谱记下补空值，下次直接用） */
-  /* v70.7 B 组（§3.5 ④）各行行底留白（avPlace 之后量：避让挪过的记号已记进行墨迹）；用它分页与这一遍不同 → 记下、再排一遍（同避让补空的 AV_PASS 上限） */
-  let sqRe = null;
-  const pgSqzRe = ()=>{
-    if(sqRe!=null) return sqRe;
-    if(!PG_SQZ || noPaging || !AVsrc || systems.length<2) return (sqRe = false);
-    const H = pgSqzSlack(AV, p, systems, sysY, sysM);
-    if(!PGS_HINT) PGS_HINT = new WeakMap();
-    if(H.size) PGS_HINT.set(AVsrc, H); else PGS_HINT.delete(AVsrc);
-    const F = pgFlow(H.size? H : null);
-    return (sqRe = F.n!==PF.n || F.Y.some((y, i)=>Math.abs(y-sysY[i])>1e-6));
-  };
   if(AV.jobs.length || AV_VOC.some(Boolean) || (V709.sky && Object.keys(AV.rows).length)){
     if(AV_PC) for(const k in AV.rows) AV.rows[k].k = k;   /* v70.9a O1：行键（墨迹解析缓存按它查） */
     avPlace(AV, p);
@@ -18418,9 +18445,8 @@ function renderCore(){
     if(V709.sky && !same && AV_PASS>=2){ keep = new Map(need);
       for(const k of new Set([...(AVH? AVH.keys() : []), ...need.keys()])) if(!avPadEq(AVH && AVH.get(k), need.get(k))){ keep.delete(k); SKY_NC++; } }
     if(AVsrc){ if(!AV_HINT) AV_HINT = new WeakMap(); AV_HINT.set(AVsrc, keep); }
-    if((!same || pgSqzRe()) && AV_PASS<2){ AV_PASS++; try{ return renderCore(); } finally{ AV_PASS--; } }
+    if(!same && AV_PASS<2){ AV_PASS++; try{ return renderCore(); } finally{ AV_PASS--; } }
   }else if(AVH && AVsrc){ AV_HINT.delete(AVsrc); if(AVH.size && AV_PASS<2){ AV_PASS++; try{ return renderCore(); } finally{ AV_PASS--; } } }
-  if(pgSqzRe() && AV_PASS<2){ AV_PASS++; try{ return renderCore(); } finally{ AV_PASS--; } }
   CKB.push(p.length);
   if(!OFF){
   p.push(`<rect id="playhead" x="0" y="0" width="0" height="0" rx="4" fill="var(--play-band)" opacity="0" pointer-events="none"/>`);
@@ -18444,13 +18470,14 @@ function renderCore(){
       sysMea: systems.map(sy=>[sy.measures[0].mi, sy.measures[sy.measures.length-1].mi]),
       /* v70.9 第 0 步（规格 docs/spec-2026-12-v709.md §8.3 0a 第 2 项 / D-46）：只追加 vstat，geo / PV_GEO 不动、谱面零变化——竖向排版验收（geom_census 的 layoutStats）读：
          pgBox 每页 [内容顶＝本页首系统 y0, 内容底＝页顶＋PG_H−padBot]；aw / nat / rig 每行可用宽 / 自然宽和 / 刚杆和（layoutSystems 两端对齐前记的断行 DP 量；
-         不换行长带不走 DP，按本行现值）；fix 每行行首是强制断点（sysBrkBefore：此处换行 / 此处换页）或钉行（sysRowLocked）。撑满合入时再追加 capPg。
+         不换行长带不走 DP，按本行现值）；fix 每行行首是强制断点（sysBrkBefore：此处换行 / 此处换页）或钉行（sysRowLocked）。
+         v70.9a 撑满（规格 §2.9.1）：capPg 每页 0 / 1——1＝该页应撑、全部可撑间隙都到上限、余量留在页底（A5 / V4 的例外页）；没撑满（键为 0 / 不分页）全 0。
          v70.9a 分页断行组（第 0 步验收 F3 / N4）：单小节行的钉行只认本次会话点过「锁定此行」的记录（sysLockMemo 取编辑器当前窗口），离屏排的不是编辑器当前谱时那份记录不属于它——
          只在离屏谱就是编辑器当前谱（OFF.src＝OFF.ed）时认单小节钉行，其余只认 sysBrkBefore（只影响测试量，谱面不变） */
       vstat: (()=>{ const MS = song.measures || [], aw0 = PAGE_W - 2*MARGIN - STAFF_HEAD_W, pgBox = [];
         for(let pg=0; pg<nPages; pg++){ const si = sysPg.indexOf(pg); pgBox.push([si>=0? sysY[si] : null, pg*(PG_H+PG_GAP) + PG_H - padBot]); }
         const V = systems.map(sy=> sy.vstat || {aw: aw0 - (sy.ind||0), nat: sy.w - (sy.ind||0) + (sy.ksEnd||0), rig: sy.measures.reduce((a, lm)=>a + (lm.L.rigid||lm.L.w) + (lm.ksBefore||0), sy.ksEnd||0)});
-        return {pgBox, aw: V.map(v=>v.aw), nat: V.map(v=>v.nat), rig: V.map(v=>v.rig),
+        return {pgBox, capPg: VJC? VJC.slice() : pgBox.map(()=>0), aw: V.map(v=>v.aw), nat: V.map(v=>v.nat), rig: V.map(v=>v.rig),
           fix: systems.map(sy=>{ const m1 = sy.measures[0].mi, m2 = sy.measures[sy.measures.length-1].mi; return !!(sysBrkBefore(MS, m1) || ((m1!==m2 || OFF.src===OFF.ed) && sysRowLocked(m1, m2))); })}; })()};
   }else{
   /* v68.4 B2：值没变就不写——同值重写 viewBox / 宽高也会让整张谱面重新布局（长谱每笔白排一次）；属性值与原来逐字相同 */
