@@ -144,7 +144,8 @@ const FX_GRACE = sl => `<?xml version="1.0" encoding="UTF-8"?>
       const lib = ['lib-os-lc4985973', 'lib-os-lc6650166', 'lib-os-lc5100543', 'lib-os-lc6389103'].map(id => { const it = LIB.find(x => x.id === id); return { name: it.title, song: it.data, kind: 'lib' }; });
       const R = await GC.census(pg, [{ name: '接缝谱', song: seam, kind: 'stress' }].concat(lib), { paperW: 870, presets: false });
       const G = GC.groupCounts(R);
-      const bad = Object.keys(G).filter(k => k !== 'C17' && k !== 'M11' && G[k].n).map(k => k + ' ' + G[k].n + ' ' + J(G[k].ex || []).slice(0, 200));
+      const bad = Object.keys(G).filter(k => k !== 'C17' && k !== 'M11' && !G[k].info && G[k].n).map(   /* v70.9 第 0 步 0b：只报告的度量（info，如 M14–M20）不计 */
+        k => k + ' ' + G[k].n + ' ' + J(G[k].ex || []).slice(0, 200));
       const cnt = await EV(pg, x => { const o = {}; x.forEach(s => { const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); document.body.appendChild(svg); window.__pyqGeom = true;
         try { renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(s.song))), target: svg, paperW: 870, crop: true }); } finally { window.__pyqGeom = false; }
         const n = k => svg.querySelectorAll('[data-g="' + k + '"]').length; o[s.name] = { lyrhy: n('lyrhy'), lyrext: n('lyrext'), rowname: n('rowname'), tempo: n('tempo') }; svg.remove(); }); return o; }, [{ name: '接缝谱', song: seam }].concat(lib));

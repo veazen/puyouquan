@@ -53,7 +53,8 @@ const INK_PAIRS = {
 /* ---------------- 页面侧（page.evaluate(GC_PAGE) 注入 window.__gcRun） ---------------- */
 function GC_PAGE(CFG) {
   const NS = 'http://www.w3.org/2000/svg';
-  const MARK = new Set(CFG.MARK), INK = new Set(CFG.INK), INK_PAIRS = CFG.INK_PAIRS, AVM = new Set(CFG.AVM), XV = new Set(CFG.XV || []);
+  const MARK = new Set(CFG.MARK), INK = new Set(CFG.INK), INK_PAIRS = CFG.INK_PAIRS, AVM = new Set(CFG.AVM), XV = new Set(CFG.XV || []), JK = new Set(CFG.JINK || []);
+  const isJr = it => !it.tab && (it.jp || JK.has(it.cls));   /* v70.9 第 0 步 0b：简谱行的元素（纯简谱行、对照谱简谱行的数字类与带「:j」的弧） */
   const ORDER = CFG.MARK.concat(CFG.INK);
   const oi = c => { const i = ORDER.indexOf(c); return i < 0 ? 999 : i; };
   let cv = null;
@@ -78,7 +79,7 @@ function GC_PAGE(CFG) {
       const M = rootInv.multiply(el.getScreenCTM());
       /* v70.6 同谱表叠放：data-gst="宿主:小节:起拍"（谱表级标记；不叠放的谱没有这个属性） */
       const gst = el.getAttribute('data-gst') || '';
-      const it = { el, cls, key, vi, mi, ci, tag, gst, st: gst ? gst.split(':')[0] : null, tab };
+      const it = { el, cls, key, vi, mi, ci, tag, gst, st: gst ? gst.split(':')[0] : null, tab, gnv: el.getAttribute('data-gnv') || '' };   /* v70.9 第 0 步 0b：data-gnv＝nav 子类（volta / rptN / label / keyTo / segno / coda / navTxt） */
       if (tag === 'text') {
         const anchor = cs.textAnchor, txt = el.textContent || '';
         if (!txt.trim()) return;
@@ -129,7 +130,10 @@ function GC_PAGE(CFG) {
     const r = rule0(a, b);
     /* v70.7 纯简谱行（不是五线谱的声部）的元素：类别对另记 J/（先报告，不进五线谱各类的门） */
     if (r && (a.tab || b.tab)) return 'T/' + r;   /* v70.7 六线谱行：T/（先报告） */
-    if (r && (a.jp || b.jp)) return 'J/' + r;
+    /* v70.9 第 0 步 0b（规格 §3.12 ②）：两件都是简谱行的元素、且分属不同声部（不同的简谱行）→ 类别加 /x（跨行，J7） */
+    const xr = r && isJr(a) && isJr(b) && a.vi !== b.vi ? '/x' : '';
+    if (r && (a.jp || b.jp)) return 'J/' + r + xr;
+    if (xr) return r + xr;
     /* v70.6 同谱表不同声部（data-gst 谱表相同、声部不同）：跨声部类别对另记 /v（C21 起）；
        同一谱表同小节同起拍（data-gst 相同）的「设计上就相接」对按同列豁免——共用符头的另一声部符干（head × stem）、穿过另一声部符头的加线（head × ledger）；
        二度相贴的两个符头是 any 类（同列也计，与和弦二度同口径：错开量＝和弦 DX，墨迹相嵌面积 <0.2 不计） */
@@ -290,6 +294,72 @@ function GC_PAGE(CFG) {
   }
   const desc = it => it && { cls: it.cls, vi: it.vi, mi: it.mi, ci: it.ci, txt: it.txt, box: it.box.map(v => +v.toFixed(1)), tr: it.tr || undefined };
 
+  /* v70.9 第 0 步 0b（规格 §3.12 ⑤，只报告；b 合入时进门）度量 M14–M20。items＝本份谱全部带标记的叶子元素（含简谱 / 六线谱行），r＝离屏返回值（sysMea）。
+     M14 jpArcClr  简谱弧（连音线 / 连音弧：jp 的 tie / tup 路径，不含连音数字字形与纸色衬底）的墨迹框下沿 → 跨度内（横向重叠）同一行、中心在弧中心之下的其余简谱墨迹
+                   （歌词除外）框上沿，净空 <1.5px 记 1（每条弧取最小，v＝净空，负＝相交）；
+     M15 chordClr  和弦框（同列 chord 元素的并框）与 音符 / 加线 / 房子 / 排练号 / 段落记号 / 转调 / 速度 的框净空 <1.5px（框间距，相交为 0），
+                   每个和弦对每个子类记 1，v＝「子类 净空」；子类：音符＝其余墨迹类（数字、符头、符干…）、加线＝ledger、速度＝tempo，
+                   nav 按 data-gnv：volta / rptN→房子，label→排练号，segno / coda / navTxt→段落记号，keyTo→转调；
+     M16 chordBase 同一系统（sysMea）同一行（声部）里和弦文字基线（text 的 y，经 CTM）最高与最低差 >0.05px，每系统每行记 1，v＝高差；
+     M17 jpDotY    简谱附点（同列 jmark / jdash 圆点、左缘在主数字字墨右缘之右）圆心与主数字字墨中部纵向差 |Δy| >1px，v＝Δy（正＝偏下）；主数字＝同列 y 最大的 jnum；
+     M18 jpDashDot 同一列既有增时线（jdash 线段）又有附点（同 M17 判法；混写时点标 jdash），每列记 1，v＝增时线条数；
+     M19 jpRestBig x/8 拍（beats ∈ {6, 9, 12}）简谱行里时值 ≥2 大拍（≥6 个八分、整大拍）的休止列，印出的「0」个数或其右侧附点个数 ≠ 大拍数，每列记 1，v＝「0 个数 / 附点数 / 应为」；
+     M20 lyrAnchor 简谱歌词（text-anchor middle 的 lyr）锚点 x 与同列主数字锚点 x 差 >0.5px，v＝Δx；另记 lyrInk（只报告，不列入 METRICS）：字墨中心差 >0.5px */
+  function jpMetrics(items, song0, r) {
+    const out = { jpArcClr: [], chordClr: [], chordBase: [], jpDotY: [], jpDashDot: [], jpRestBig: [], lyrAnchor: [], lyrInk: [] };
+    if (!song0) return out;
+    const jp = items.filter(it => it.jp && !it.tab), byKey = new Map();
+    jp.forEach(it => { const k = it.vi + ':' + it.mi + ':' + it.ci; let L = byKey.get(k); if (!L) byKey.set(k, L = []); L.push(it); });
+    const cyOf = it => (it.box[1] + it.box[3]) / 2, cxOf = it => (it.box[0] + it.box[2]) / 2;
+    const xOv = (a, b) => a.box[0] < b.box[2] && b.box[0] < a.box[2];
+    const gap = (a, b) => { const dx = Math.max(0, b[0] - a[2], a[0] - b[2]), dy = Math.max(0, b[1] - a[3], a[1] - b[3]); return dx > 0 && dy > 0 ? Math.hypot(dx, dy) : Math.max(dx, dy); };
+    const ptOf = (it, x, y) => { const M = it.Minv ? it.Minv.inverse() : rootInvOf(it.el).multiply(it.el.getScreenCTM()); const q = new DOMPoint(x, y).matrixTransform(M); return [q.x, q.y]; };
+    const anchor = it => ptOf(it, +it.el.getAttribute('x') || 0, +it.el.getAttribute('y') || 0);
+    const mainNum = L => { const N = (L || []).filter(x => x.cls === 'jnum' && x.kind === 'text'); return N.length ? N.reduce((a, b) => (b.box[3] > a.box[3] ? b : a)) : null; };
+    const augDots = (L, n) => (L || []).filter(x => (x.cls === 'jmark' || x.cls === 'jdash') && x.tag === 'circle' && n && x.box[0] >= n.box[2] - 0.5);   /* 增时线后面的点（JP9 混写）标的是 jdash */
+    /* M14 */
+    const arcs = jp.filter(it => (it.cls === 'tie' || it.cls === 'tup') && it.kind === 'geom' && it.tag === 'path' && !it.el.hasAttribute('data-tupn'));
+    const below = jp.filter(it => it.cls !== 'tie' && it.cls !== 'tup' && !/^(lyr|lyrp|verse|lyrhy|lyrext)$/.test(it.cls) && !(it.kind === 'geom' && !it.strokeOn && /--paper/.test(it.el.getAttribute('fill') || '')));
+    arcs.forEach(a => { const cy = cyOf(a); let mn = Infinity, w = null;
+      below.forEach(b => { if (b.vi !== a.vi || !xOv(a, b) || cyOf(b) <= cy) return; const d = b.box[1] - a.box[3]; if (d < mn) { mn = d; w = b; } });
+      if (w && mn < 1.5) out.jpArcClr.push({ a, b: w, v: +mn.toFixed(2) }); });
+    /* M15 / M16：和弦（五线谱行与简谱行都算） */
+    const chG = new Map(); items.filter(it => it.cls === 'chord' && !it.tab).forEach(it => { let L = chG.get(it.key); if (!L) chG.set(it.key, L = []); L.push(it); });
+    const sub = it => { if (it.cls === 'ledger') return '加线'; if (it.cls === 'tempo') return '速度';
+      if (it.cls === 'nav') return /^(volta|rptN)$/.test(it.gnv) ? '房子' : it.gnv === 'label' ? '排练号' : it.gnv === 'keyTo' ? '转调' : '段落记号';
+      if (INK.has(it.cls)) return '音符'; return null; };
+    const others = items.filter(it => !it.tab && it.cls !== 'chord' && sub(it) && !(it.kind === 'geom' && !it.strokeOn && /--paper/.test(it.el.getAttribute('fill') || '')));
+    chG.forEach(L => { const bx = [Math.min(...L.map(x => x.box[0])), Math.min(...L.map(x => x.box[1])), Math.max(...L.map(x => x.box[2])), Math.max(...L.map(x => x.box[3]))];
+      const best = {};
+      others.forEach(o => { if (o.box[0] > bx[2] + 2 || o.box[2] < bx[0] - 2 || o.box[1] > bx[3] + 2 || o.box[3] < bx[1] - 2) return; const g = gap(bx, o.box); if (g >= 1.5) return;
+        const k = sub(o); if (!best[k] || g < best[k].g) best[k] = { g, o }; });
+      Object.entries(best).forEach(([k, z]) => out.chordClr.push({ a: L[0], b: z.o, v: k + ' ' + z.g.toFixed(2) })); });
+    { const SM = (r && r.sysMea) || window.__gcSysMea || [], sOf = mi => SM.findIndex(q => mi >= q[0] && mi <= q[1]), byS = new Map();
+      chG.forEach(L => { const t = L.find(x => x.kind === 'text'); if (!t) return; const y = anchor(t)[1], k = sOf(t.mi) + ':' + t.vi; let A = byS.get(k); if (!A) byS.set(k, A = []); A.push({ t, y }); });
+      byS.forEach(A => { if (A.length < 2) return; const ys = A.map(z => z.y), d = Math.max(...ys) - Math.min(...ys); if (d > 0.05) out.chordBase.push({ a: A[0].t, v: +d.toFixed(2) }); }); }
+    /* M17 / M18 */
+    byKey.forEach(L => { const n = mainNum(L); if (!n) return; const dots = augDots(L, n), my = cyOf(n);
+      dots.forEach(d => { const dy = cyOf(d) - my; if (Math.abs(dy) > 1) out.jpDotY.push({ a: d, b: n, v: +dy.toFixed(2) }); });
+      const dash = L.filter(x => x.cls === 'jdash' && x.tag === 'line');
+      if (dash.length && dots.length) out.jpDashDot.push({ a: n, v: dash.length }); });
+    /* M19 */
+    { const NT = song0.voxNotations || [];
+      (song0.measures || []).forEach((m, mi) => { let mt = null; try { const keep = song; song = song0; try { mt = meaMeter(mi); } finally { song = keep; } } catch (_) {}
+        if (!mt || mt.unit !== 8 || ![6, 9, 12].includes(mt.beats)) return;
+        (m.voxes || []).forEach((cs, vi) => { if (isStaffNota(NT[vi])) return;
+          (cs || []).forEach((c, ci) => { if (!c || c.deg || c.hid) return; let e8 = NaN; try { e8 = beatsOf(c, 8); } catch (_) {}
+            if (!(e8 >= 6) || Math.abs(e8 / 3 - Math.round(e8 / 3)) > 1e-6) return;
+            const L = byKey.get(vi + ':' + mi + ':' + ci) || [], zs = L.filter(x => x.kind === 'text' && (x.txt || '').trim() === '0');
+            const dots = L.filter(x => x.cls === 'jmark' && x.tag === 'circle' && zs.some(z => x.box[0] >= z.box[2] - 0.5 && Math.abs(cyOf(x) - cyOf(z)) < 8)), k = Math.round(e8 / 3);
+            if (zs.length !== k || dots.length < k) out.jpRestBig.push({ a: zs[0] || L[0] || { vi, mi, ci, box: [0, 0, 0, 0], el: null }, v: zs.length + '/' + dots.length + '/' + k }); }); }); }); }
+    /* M20 */
+    jp.filter(it => it.cls === 'lyr' && it.kind === 'text' && getComputedStyle(it.el).textAnchor === 'middle').forEach(l => {
+      const n = mainNum(byKey.get(l.vi + ':' + l.mi + ':' + l.ci)); if (!n) return;
+      const dA = anchor(l)[0] - anchor(n)[0], dI = cxOf(l) - cxOf(n);
+      if (Math.abs(dA) > 0.5) out.lyrAnchor.push({ a: l, b: n, v: +dA.toFixed(2) });
+      if (Math.abs(dI) > 0.5) out.lyrInk.push({ a: l, b: n, v: +dI.toFixed(2) }); });
+    return out;
+  }
   /* 排一份谱并普查：sample={name, song}（song 先经 migrate 规范化）；opt.svg＝直接普查已有的谱面 svg（如编辑器 #score，调用方先开 __pyqGeom 再 render） */
   window.__gcRun = (sample, opt) => {
     opt = opt || {};
@@ -335,11 +405,13 @@ function GC_PAGE(CFG) {
     /* v70.7：纯简谱行（声部不是五线谱）的元素标 jp——类别对记 J/、不进五线谱的度量（M7 段号「1.」等是五线谱口径）。
        opt.jp 不给（缺省）时把简谱行的元素（纯简谱行全部、对照谱简谱行的 jnum 等）整个拿掉——普查结果与 v70.6 相同（既有套件的「全部类别 0」不受影响）；J 段传 jp:true */
     const NT0 = (song0 && song0.voxNotations) || [], JS = new Set(CFG.JINK || []);
-    items.forEach(it => { it.jp = !it.tab && !!song0 && !isStaffNota(NT0[it.vi]); });
+    items.forEach(it => { it.jp = !it.tab && !!song0 && (!isStaffNota(NT0[it.vi]) || /:j$/.test(it.key)); });   /* v70.9 第 0 步 0b：data-gq 末尾「:j」＝对照谱简谱行的连音线 / 连音弧 */
+    const jpM = jpMetrics(items, song0, r);   /* v70.9 第 0 步 0b（规格 §3.12 ⑤）度量 M14–M20：按 jp 元素算（在拿掉简谱行之前） */
     if (!opt.jp) items = items.filter(it => !it.jp && !it.tab && !JS.has(it.cls));
     const P = pairs(items, opt.nearPad), Mx = metrics(svg, items.filter(it => !it.jp && !it.tab), song0, r);
     Mx.lyrHyMiss = hyMiss;
     Mx.jpStaccDot = jpStacc;
+    Object.assign(Mx, jpM);
     let lbl = null; try { lbl = meaNoBuild(song0).lbl; } catch (_) {}
     const mno = mi => lbl && lbl[mi] ? String(lbl[mi]) : (mi + 1) + '（不编号）';
     const cnt = {}; items.forEach(it => { cnt[it.cls] = (cnt[it.cls] || 0) + 1; });
@@ -652,6 +724,8 @@ async function inkNeed(page, svg, opt) {
 async function layoutStats(page, samples, opt) {
   opt = opt || {};
   const pws = Array.isArray(opt.pageW) ? opt.pageW : [opt.pageW || 870];
+  /* nat：有 tests/v709/keys.js（第 0 步 0a）就先注入它的页内 v709Set（install），页内找不到时退回直接改 V709.vjust＋清提示（与 v709Set 同口径） */
+  if (opt.nat) { try { const K = require('./v709/keys.js'); if (K && typeof K.install === 'function') await K.install(page); } catch (_) {} }
   const R = await page.evaluate(([L, pws, o]) => {
     const keepVj = (typeof V709 !== 'undefined' && V709 && 'vjust' in V709) ? V709.vjust : undefined;
     const setVj = v => { if (keepVj === undefined) return; if (typeof window.v709Set === 'function') window.v709Set('vjust', v); else { V709.vjust = v; AV_HINT = null; try { if (typeof PGS_HINT !== 'undefined') PGS_HINT = null; } catch (_) {} try { partDrop(); } catch (_) {} } };
@@ -703,9 +777,15 @@ const GROUPS = [
   /* v70.7 六线谱行（先报告；opt.jp 才统计）：T1 品位数字 / 泛音菱形互撞（相邻弦或相邻列）· T2 品位数字被节奏符干 / 符杠伸入 · T3 六线谱行其余 */
   { id: 'T1', what: '六线谱：品位数字 / 泛音菱形互相相撞（相邻弦、相邻列）', grp: 'J', test: (a, b) => /^T\//.test(a) && ['tfret', 'tharm'].includes(unJ(a)) && ['tfret', 'tharm'].includes(b) },
   { id: 'T2', what: '六线谱：品位数字 / 菱形被节奏符干 / 符杠伸入', grp: 'J', test: (a, b) => /^T\//.test(a) && (TSET.has(unJ(a)) && TSET.has(b)) },
+  /* v70.9 第 0 步 0b（规格 §3.12 ④）：六线谱首轨文字和弦 × 记号带（房子 / 段落 / 速度）；只报告，tv_v697col J_CAP 只降不升，b 合入时进门 */
+  { id: 'T4', what: '六线谱：文字和弦名 × 记号带（房子 / 排练号 / 转调 / 𝄋𝄌 / 速度）', grp: 'J', test: (a, b) => /^T\//.test(a) && ((unJ(a) === 'chord' && ['nav', 'tempo'].includes(b)) || (b === 'chord' && ['nav', 'tempo'].includes(unJ(a)))) },
   { id: 'T3', what: '六线谱行其余相撞', grp: 'J', test: (a, b) => /^T\//.test(a) },
   /* v70.7 B 组（§3.5 ⑦）普查扩面：简谱行（先报告；J3 对照谱 Ped. / 8vb 已修，进门）。放在最前面：带 J/ 前缀（纯简谱行）或有简谱墨迹的类别对先归到这里 */
   { id: 'J3', what: '对照谱：谱表下 Ped. / 8vb 压简谱行（数字 / 八度点 / 减时线…；v69.7 遗留，v70.7 简谱行墨迹记进避让）', grp: 'J', gate: true, test: (a, b) => ['ped', 'ott'].includes(unJ(a)) && JSET.has(b) },
+  /* v70.9 第 0 步 0b（规格 §3.12 ③）新组，插在 J3 后、J1 前（分组与标记同一提交改，否则简谱连音线的 J/tie×jnum 落进 J2）：
+     J7 跨行（两件分属不同的简谱行，类别带 /x）；J6 弧线（J/ 前缀且一端是连音线 / 连音弧）。只报告，tv_v697col J_CAP 只降不升，b 合入时进门 */
+  { id: 'J7', what: '简谱行跨行相撞（两件分属不同的简谱行：上一行的歌词 / 减时线 / 低音点 × 下一行的数字 / 和弦 / 弧…；类别带 /x）', grp: 'J', test: (a, b) => /\/x$/.test(b) },
+  { id: 'J6', what: '简谱弧线（连音线 / 连音弧）与简谱墨迹相撞（J/ 前缀且一端是 tie / tup）', grp: 'J', test: (a, b) => /^J\//.test(a) && (['tie', 'tup'].includes(unJ(a)) || ['tie', 'tup'].includes(b)) },
   { id: 'J1', what: '简谱墨迹互相相撞（不同列的数字 / 八度点 / 减时线 / 增时线 / 附点 / 震音杠）', grp: 'J', test: (a, b) => JSET.has(unJ(a)) && JSET.has(b) },
   { id: 'J2', what: '对照谱：五线谱墨迹压简谱行（低音加线 / 符头 / 符干 / 符杠 × 简谱数字…）', grp: 'J', test: (a, b) => (JSET.has(unJ(a)) && INKSET.has(b)) || (INKSET.has(unJ(a)) && JSET.has(b)) },
   { id: 'J4', what: '简谱行的其余相撞（力度 / 歌词 / 连音 / 和弦名 / 演奏法 / 𝄋… × 简谱墨迹或彼此）', grp: 'J', test: (a, b) => /^J\//.test(a) || JSET.has(b) || JSET.has(unJ(a)) },
@@ -752,6 +832,15 @@ const METRICS = [
   { id: 'M12', key: 'lyrHyMiss', what: '连字符缺失（同一词的音节之间没画连字符；五线谱与简谱行都算，v70.7 审核修）', grp: 'B' },
   { id: 'M13', key: 'jpStaccDot', what: '简谱跳音 × 八度点：简谱行演奏法记号是圆点（与高音点同形），或与同列八度点圆心纵距 <4px（v70.8 JP2 改楔形后进门；v＝纵距，-1＝同列无八度点）', grp: 'J' },
   { id: 'M11', key: 'stemShortBeamed', what: '（参考）符杠组内符干短于 2.75 线距', grp: 'B', info: true },
+  /* v70.9 第 0 步 0b（规格 §3.12 ⑤、D-31）：只报告——带 info（同 M11），按「非 info 类全 0」断言的套件（tv_v700ex E3b、tv_grace、tv_v706eng、tv_v698int I2）不计；
+     tv_v697col J 段逐项打印；b 合入时去掉 info 进门（JA1 / FN1 / FN2 / JG1–JG3 / JL1）。HEAD 上 M17 已非 0（送别三部合唱 2 处，tv_v700ex E3b 样本），所以不能不带 info。判法见 GC_PAGE 的 jpMetrics */
+  { id: 'M14', key: 'jpArcClr', what: '简谱弧线（连音线 / 连音弧）与跨度内下方墨迹净空 <1.5px（v＝净空）', grp: 'J', info: true },
+  { id: 'M15', key: 'chordClr', what: '和弦框与音符 / 加线 / 房子 / 排练号 / 段落记号 / 转调 / 速度净空 <1.5px（按子类；v＝子类 净空）', grp: 'J', info: true },
+  { id: 'M16', key: 'chordBase', what: '同系统同行和弦基线高差 >0.05px（每系统每行记 1；v＝高差）', grp: 'J', info: true },
+  { id: 'M17', key: 'jpDotY', what: '简谱附点与数字字墨中部纵向差 |Δy| >1px（v＝Δy）', grp: 'J', info: true },
+  { id: 'M18', key: 'jpDashDot', what: '简谱增时线＋附点混写（同一列两者都有）', grp: 'J', info: true },
+  { id: 'M19', key: 'jpRestBig', what: 'x/8 拍跨 ≥2 大拍的休止没按大拍写「0·」（v＝0 个数 / 附点数 / 应为）', grp: 'J', info: true },
+  { id: 'M20', key: 'lyrAnchor', what: '简谱歌词锚点与数字锚点横向差 >0.5px（字墨中心另报 lyrInk）', grp: 'J', info: true },
 ];
 function groupCounts(r) {
   const out = {};

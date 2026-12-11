@@ -48,6 +48,8 @@ const C17_MAX = 215;   /* v70.4 C17（圆滑线穿中间音）只降不升的阈
    v70.8 集成（基线前移，曲库按 v70.8 重导 P-8，PROJECT.md「v70.8 基线前移清单」签字）：210 → 215——只有《城市》103 → 108，钢琴右手第 19–22、24 小节各多 1 处 stem×tie：
    换低音谱号那一列的和弦带源谱印出的提示记号（accShow，重导前不印），列变宽、按连音线导入的长弧多穿一根符干；页面不变时旧种子仍是 210。later 组，独立圆滑线（v71.0）归零 */
 const GATE_W = 870;   /* v70.7 B 组（基石方案 §3.5 ③）：普查以编辑器固定版宽 870 为门（renderOffscreen pageW） */
+/* v70.9 第 0 步 0b（规格 §3.12、D-31）：简谱 / 六线谱普查新组只降不升的上限（写法同 C17_MAX；值取 0b 在 J 段样本上的实测；a 期间不许升，b 清零后改成门；降了就把这里改小） */
+const J_CAP = { J6: 656, J7: 193, T4: 7 };   /* 0b 实测（本机与模拟 CI 字体同值）：J6 tup×jnum 488 · tie×jnum 106 · artic×tie 42…；J7 lyr×jnum/x 101 · jnum×jnum/x 28…；T4 全在 tab_chord_marks */
 
 const HELP = () => {
   window.SF_PLAYWAIT = false;
@@ -60,7 +62,7 @@ const HELP = () => {
     window.__pyqGeom = !!geom; let h = null;
     try { renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(s))), target: svg, paperW: 870, crop: true }); h = svg.innerHTML; } finally { window.__pyqGeom = false; svg.remove(); }
     return h; };
-  window.__strip = h => String(h).replace(/ data-g="[^"]*" data-gq="[^"]*"/g, '');
+  window.__strip = h => String(h).replace(/ data-g="[^"]*" data-gq="[^"]*"/g, '').replace(/ data-gnv="[^"]*"/g, '');   /* v70.9 第 0 步 0b：nav 子类标记 data-gnv 同属调试标记 */
 };
 async function open(b, o) {
   o = o || {};
@@ -94,15 +96,17 @@ const refUrl = () => {
       const ALL = SAMPLES.map(s => ({ name: s.name, song: s.song })).concat(P);
       const offs = await EV(A.pg, L => L.map(s => ({ name: s.name, off: __off(s.song, false), on: __off(s.song, true) })), ALL);
       if (want('Z')) {
-        const stripN = h => String(h).replace(/ data-g="[^"]*" data-gq="[^"]*"/g, '');
+        const stripN = h => String(h).replace(/ data-g="[^"]*" data-gq="[^"]*"/g, '').replace(/ data-gnv="[^"]*"/g, '');   /* v70.9 第 0 步 0b（规格 §3.9 / D-31）：nav 子类 data-gnv 只在 GEOM_ON 打，同属调试标记一并抹掉 */
         const bad = offs.filter(x => !x.off || stripN(x.on) !== x.off).map(x => x.name);
         T(offs.length === ALL.length && !bad.length, 'Z2 调试标记开 / 关两次排版，抹掉 data-g / data-gq 后逐字节相同（' + ALL.length + ' 份：曲库 ' + LIB.length + ' · 压力 ' + SAMPLES.filter(s => s.kind === 'stress').length + ' · 预设 ' + (ALL.length - SAMPLES.length) + '）', bad.join('、') || ALL.length + ' / ' + ALL.length);
         const offTag = offs.filter(x => /data-g(q)?="/.test(x.off)).map(x => x.name);
         const jpOnly = offs.filter((x, i) => { const s = ALL[i].song; return !(s.voxNotations || []).some(n => n === 'staff' || n === 'bass' || n === 'alto'); });
         /* v70.7 B 组（§3.5 ⑦，有意迁移）：简谱行、六线谱行也打普查标记——纯简谱 / 六线谱谱面只许出现 GC.MARK ∪ 简谱类别（jnum…）∪ 六线谱类别（tfret / tharm / tstem / tbeam，data-gq 以 T 开头） */
         const JOK = new Set(GC.MARK.concat(GC.JINK, GC.TINK, ['tie', 'grace', 'trem']));
+        /* v70.9 第 0 步 0b（规格 §3.12 ④，有意迁移）：六线谱首轨的文字和弦、房子 / 段落、速度也打 T 开头的标记 */
+        const TMK = ['chord', 'nav', 'tempo'];
         const jpTag = jpOnly.filter(x => { const cs = (x.on.match(/ data-g="([^"]*)"/g) || []).map(t => t.slice(9, -1)), tq = (x.on.match(/ data-g="([^"]*)" data-gq="T/g) || []).map(t => t.slice(9, t.indexOf('"', 9)));
-          return cs.some(c => !JOK.has(c)) || tq.some(c => !GC.TINK.includes(c)); }).map(x => x.name);
+          return cs.some(c => !JOK.has(c)) || tq.some(c => !GC.TINK.includes(c) && !TMK.includes(c)); }).map(x => x.name);
         const nonLeaf = offs.filter(x => /<(g|title|svg|tspan)[^>]* data-g="/.test(x.on)).map(x => x.name);
         const nTag = offs.reduce((a, x) => a + ((x.on.match(/ data-g="/g) || []).length), 0);
         T(!offTag.length && !jpTag.length && !nonLeaf.length && nTag > 1000 && jpOnly.length >= 8,
@@ -472,12 +476,25 @@ const refUrl = () => {
     /* ================= J 普查扩面（v70.7 B 组，基石方案 §3.5 ⑦：geomTag 扩到简谱行，对照谱 Ped. / 8vb 纳入避让；先报告，已修的进门） =================
        样本：标准样本（曲库 / 压力 / 预设）＋曲库 10 首切到简谱＋对照谱压力小样 2 份（GC.jpStressSamples，五线谱＋谱表下简谱行、低音加线、每小节踏板、8vb）。
        J0 简谱行打上了标记（jnum / jmark / jdash / jbeam 都出现）；J1 / J2 / J4 只报告（各类计数与例子，见 geom_census J 组）；
+       v70.9 第 0 步 0b：样本加 EXAMPLES 16–20、fn_key（简 / 五）、fn_audit_chord / func、§3.12 的 b 夹具 12 份；新组 J6（简谱弧）/ J7（简谱跨行）/ T4（六线谱文字和弦 × 记号带）
+       只降不升（J_CAP），度量 M14–M20 只报告（规格 §3.12）；
        J3 对照谱谱表下 Ped. / 8vb × 简谱墨迹：普查 0 处、净空 ≥1.5（贴近 0）；J3b 同一判据不靠标记（DOM 几何：Ped. / 8vb 元素框外扩 1.5 × 单个数字的 <text> 字墨框）——修前 87e842b 上红。 */
     if (want('J')) {
       const A = await open(b);
       const toJp = s => { const c = JSON.parse(JSON.stringify(s)); c.voxNotations = (c.voxNotations || []).map(() => null); delete c.voxDual; delete c.voxClefOct; return c; };
       const JS = GC.jpStressSamples();
-      const SJ = SAMPLES.concat(LIB.filter(s => /^lib-os-/.test(s.id)).map(s => ({ name: s.name.replace(/（.*/, '') + '（切简谱）', song: toJp(s.song), kind: 'libjp' })), JS);
+      /* v70.9 第 0 步 0b（规格 §3.12「样本」）：再加 EXAMPLES 16–20（0–15＝预设，census 已含）、fn_key（简 / 五）、fn_audit_chord / fn_audit_func、
+         §3.12 列的 b 夹具 12 份（tests/fixtures/notation/，gen.js 生成；fn_upper_band 两个 case） */
+      const EX5 = await EV(A.pg, () => EXAMPLES.slice(16).map((p, i) => ({ name: 'EX' + (16 + i) + '·' + p.name, song: p.make() })));
+      const NOTA = path.join(__dirname, 'fixtures', 'notation'), rdJ = f => JSON.parse(fs.readFileSync(path.join(NOTA, f + '.json'), 'utf8'));
+      const FK = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'v708', 'fn_key.json'), 'utf8')).cases[0].song;
+      const FX = [{ name: 'fn_key（简）', song: FK }, { name: 'fn_key（五）', song: Object.assign(JSON.parse(JSON.stringify(FK)), { voxNotations: ['staff'] }) },
+        { name: 'fn_audit_chord', song: rdJ('fn_audit_chord') }, { name: 'fn_audit_func', song: rdJ('fn_audit_func') }]
+        .concat(['jp_arc_clear', 'jp_hairpin', 'jp_dots', 'jp_double_dot', 'jp_rest_compound', 'jp_choir_bracket', 'jp_anno_up', 'jp_plain_rows', 'fn_staff_high', 'tab_chord_marks', 'jp_dense_diag'].map(f => ({ name: f, song: rdJ(f) })))
+        .concat(rdJ('fn_upper_band').cases.map(c => ({ name: 'fn_upper_band#' + c.id, song: c.song })))
+        .map(x => Object.assign(x, { kind: 'jpfx' }));
+      const SJ = SAMPLES.concat(LIB.filter(s => /^lib-os-/.test(s.id)).map(s => ({ name: s.name.replace(/（.*/, '') + '（切简谱）', song: toJp(s.song), kind: 'libjp' })), JS,
+        (Array.isArray(EX5) ? EX5 : []).map(x => Object.assign(x, { kind: 'ex' })), FX);
       let RJ = null; try { RJ = await GC.census(A.pg, SJ, { pageW: GATE_W, jp: true }); } catch (e) { T(false, 'J 普查运行失败', String(e.message || e).slice(0, 300)); }
       if (RJ) {
         const G = GC.groupCounts(RJ), JS3 = RJ.per.filter(p => /^压力·对照谱/.test(p.name));
@@ -491,6 +508,14 @@ const refUrl = () => {
         T(tot.jnum > 500 && tot.jmark > 50 && tot.jdash > 10 && tot.jbeam > 50 && tT && tT.tfret > 100 && tT.tstem > 50 && tT.tbeam > 20,
           'J0 简谱行 / 六线谱行打上普查标记（曲库 10 首切简谱：数字 / 八度点·附点 / 增时线 / 成组减时线；带六线谱的样本：品位 / 符干 / 符杠）', J({ jp: tot, tab: tT }));
         ['J1', 'J2', 'J4', 'T1', 'T2', 'T3'].forEach(k => { const g = G[k]; console.log('ℹ️ ' + k + ' [J，先报告] ' + g.what + '：' + g.n + ' 处' + (g.n ? '｜' + Object.entries(g.cats).sort((p, q) => q[1] - p[1]).slice(0, 8).map(([c, v]) => c + ' ' + v).join(' · ') + '｜例：' + g.ex.slice(0, 3).join(' ／ ') : '')); });
+        /* v70.9 第 0 步 0b（规格 §3.12、D-31）：新组 J6 / J7 / T4 只降不升（J_CAP，值取第 0 步实测；a 期间不许升，b 清零后改成门）；度量 M14–M20 只报告 */
+        ['J6', 'J7', 'T4'].forEach(k => { const g = G[k];
+          T(g.n <= J_CAP[k], k + ' [J，只降不升 ≤' + J_CAP[k] + '] ' + g.what, g.n + ' 处' + (g.n ? '｜' + Object.entries(g.cats).sort((p, q) => q[1] - p[1]).slice(0, 8).map(([c, v]) => c + ' ' + v).join(' · ') + '｜例：' + g.ex.slice(0, 2).join(' ／ ') : '')); });
+        ['M14', 'M15', 'M16', 'M17', 'M18', 'M19', 'M20'].forEach(k => { const g = G[k];
+          let more = '';
+          if (k === 'M15') { const bySub = {}; RJ.per.forEach(p => (p.metrics.chordClr || []).forEach(x => { const sb = String(x.v).split(' ')[0]; bySub[sb] = (bySub[sb] || 0) + 1; })); more = '｜按子类 ' + (Object.entries(bySub).map(([a, v]) => a + ' ' + v).join(' · ') || '—'); }
+          if (k === 'M20') { const li = RJ.met.lyrInk || { n: 0 }; more = '｜字墨中心 >0.5px（只报告）' + li.n + ' 个'; }
+          console.log('ℹ️ ' + k + ' [J，0b 只报告] ' + g.what + '：' + g.n + ' 处' + more + (g.n ? '｜例：' + g.ex.slice(0, 2).join(' ／ ') : '')); });
         /* v70.7 审核修：「跳音 × 八度点」先报告不设门（JP2 跳音换楔形顺延 v70.8，见 PROJECT.md §9.0）。
            v70.8 有意迁移（规格 §2.9 / §4.3）：JP2 跳音改 SMuFL 楔、判据改为「不是圆点且与同列八度点纵距 ≥4」后进门（J5，曲库 10 首切简谱＋压力样本 0 处） */
         { const g = G.M13; T(g.n === 0, 'J5 M13 ' + g.what + '：0 处', g.n + ' 处' + (g.n ? '｜例：' + g.ex.slice(0, 3).join(' ／ ') : '')); }
