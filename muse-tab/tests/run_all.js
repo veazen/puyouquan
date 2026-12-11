@@ -206,6 +206,11 @@ const CORE = [
      tv_v708int（int 集成人 · int_a 记谱字段组）· tv_v708fn（fn 和弦引擎组 · io 互通并行线，包 b）。第 0 步空壳：tv_v708int 已有 I0 / N1 / N2（开一个页面，约 10 秒），
      其余 0 条断言、不开浏览器（约 1 秒）；tv_v708fn 属包 b，本轮不做也照样进 CORE（空壳零成本，包 b 加断言后自动进门禁） */
   'tv_v708mark', 'tv_v708rpt', 'tv_v708eng', 'tv_v708int', 'tv_v708fn',
+  /* v70.9（规格 docs/spec-2026-12-v709.md §7.1）四个新套件：主套件只加载 tests/v709/ 下的段文件并汇总（复用 tests/v708/harness.js 的 runSuite），断言按组写在各自的段文件里——
+     tv_v709eng（vert a 竖向组 · brk a 分页断行组 · tier c）· tv_v709jp（jp / fn / tab b 简谱组）· tv_v709int（int 集成人）· tv_v709io（io 互通线）。
+     翻门：tests/v709/keys.js 的 GATED（0a 预置不变量 B2 Z′ Z′b F5 V7 V8a V12 V14 B7 JL1；其余由各组合入的同一提交加），没翻门的断言打 ℹ️ 实测值、记绿。
+     第 0 步空壳：0 条断言、不开浏览器（约 1 秒）；各组第一个提交带断言，在第 0 步页上 V709_GATE=all 跑出修前红（§7.3）。CI 预算见规格 §7.6 */
+  'tv_v709eng', 'tv_v709jp', 'tv_v709int', 'tv_v709io',
 ];
 const suites = process.argv.slice(2).length ? process.argv.slice(2) : CORE;
 /* v68.2 收尾 ENG-7：个别套件单独放宽超时（只防挂死，不放宽断言）。tv_newpanel 44 项（v68.2 迁移后新外壳 + 旧外壳两段：T4 / T16 / T19 / T22 / T28 / T37 各跑两遍）
