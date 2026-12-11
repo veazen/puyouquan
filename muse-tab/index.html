@@ -8750,6 +8750,10 @@ function lyrScan(){
   LYR_PNO = [];
   try{ const r=accTexRows(song); if(r && r.acc){ LYR_PNO[r.rhVi]=1; LYR_PNO[r.lhVi]=1; } }catch(_){}
 }
+/* v70.9a lyrVl（规格 §2.6）多段歌词段距：此前留位用 (段数−1)×21×vl、画 / 选 / 点却写死 21，歌词行距或疏密 <1 时末段越出系统框、>1 时留了位却没拉开。
+   段距＝21×vl 取到 0.5px、最小 19（16 号字上伸 14.08＋西文下伸约 3.4＋1.5 净空）；vl＝疏密×歌词行距（同 sysMetrics）。vl＝1 时＝21，谱面逐字节不变。
+   读点在用处（键 V709.lyrVl 为 0 时各处回到原来的 21 / 21×vl） */
+function lyrStep(){ return Math.ceil(2*Math.max(19, 21*LAY_VS*LAY_RG.lyric))/2; }
 function lyrRowsOf(vi){
   const nL = song.lyricLines||0;
   if(nL && LYR_PNO[vi] && !LYR_ALL && !(LYR_USED[vi]>0)) return 0;
@@ -13598,7 +13602,7 @@ function sysMetrics(topExtra, botExtra, tabExtra, tabGap2, diagExtra, tabBotPad,
     const nt2 = (song.voxNotations||[])[i];
     const st = isStaffNota(nt2);
     if(LX && LX.lay(i)){ const h=i-1, sh=vlLyrShow(h, sysMis);   /* 层行：与宿主同一张谱表 */
-      VT[i]=VT[h]; DUAL_GAP[i]=DG[i]=0; voxYs.push(voxYs[h]); lyricY0.push(lyricY0[h] + (sh? lyrRowsOf(h)*21 : 0)); continue; }
+      VT[i]=VT[h]; DUAL_GAP[i]=DG[i]=0; voxYs.push(voxYs[h]); lyricY0.push(lyricY0[h] + (sh? lyrRowsOf(h)*(V709.lyrVl? lyrStep() : 21) : 0)); continue; }   /* v70.9a lyrVl：层词接在宿主各段之后，段距同画（§2.6） */
     const dual = st && (song.voxDual||[])[i];      // 谱表下附加简谱行
     let ledUp=0, ledDn=0, relDd=0;
     if(st && K3){
@@ -13671,7 +13675,7 @@ function sysMetrics(topExtra, botExtra, tabExtra, tabGap2, diagExtra, tabBotPad,
     const lyrDrop = (nxSt? 0 : botExtra) + LYR_CLEAR + LYR_ASC + dynBand + ((vp && vp.b && vp.b[i]) || 0);   /* v69.7 避让补空：谱表与歌词之间（缺省加 0，值不变） */
     const ledL = (dual || zD)? 0 : ledDn;
     voxYs.push(y); lyricY0.push(y + lyrDrop + ledL);
-    y += lyrDrop + ledL + (lyrRowsOf(i)+((lyP && vlLyrShow(i, sysMis))? lyrRowsOf(i+1) : 0)-1)*21*vl + 9*vv;   // v64.8 按本声部实际段数
+    y += lyrDrop + ledL + (lyrRowsOf(i)+((lyP && vlLyrShow(i, sysMis))? lyrRowsOf(i+1) : 0)-1)*(V709.lyrVl? lyrStep() : 21*vl) + 9*vv;   // v64.8 按本声部实际段数（v70.9a lyrVl：留位与画、选、点同用 lyrStep，§2.6）
     prevSt = st; pu = st? i : -1;
   }
   if(vp && vp.z) y += vp.z;   /* v69.7 避让补空：系统底 */
@@ -14484,7 +14488,7 @@ const SKYP = {clr:0.5, hx:0.25, brace:6.5, braceMax:8, other:6.5, lyrOwn:1, lyrN
 function skyFl0(u, l, mis){
   const g = AV_BRC[u]; if(g>=0 && AV_BRC[l]===g) return SKYP.brace*7.5;
   const X = vlCtx(), n = lyrRowsOf(u)+((X && X.hasL(u) && vlLyrShow(u, mis))? lyrRowsOf(u+1) : 0);
-  return n>0? SKYP.lyr*7.5 + (n-1)*21*LAY_VS*LAY_RG.lyric : SKYP.other*7.5;
+  return n>0? SKYP.lyr*7.5 + (n-1)*(V709.lyrVl? lyrStep() : 21*LAY_VS*LAY_RG.lyric) : SKYP.other*7.5;   /* P15 的每段增量同歌词段距（§2.6） */
 }
 function skyFl(u, l, mis){ return Math.ceil(2*skyFl0(u, l, mis))/2; }
 function avTxt(t, font){   /* 字墨框（按 100px 量，乘字号用）：{l 起笔左伸, r 起笔右伸, a 基线上, d 基线下, w 步进} */
@@ -15175,6 +15179,7 @@ function renderCore(){
   LAY_HS = cfg.density * cfg.noteGap;            // 横向 = 智能疏密 × 手动间距
   LAY_VS = cfg.density;                          // 纵向 = 智能疏密（行距细分见 LAY_RG）
   LAY_RG = cfg.rowGap;                           // 手动行距：吉他谱/简谱/歌词
+  const LST = V709.lyrVl? lyrStep() : 21;        /* v70.9a lyrVl（规格 §2.6）：多段歌词段距——段号、歌词字、选中框、点选热区、连字符 / 延长线、列框高同用 lyrStep()（与 sysMetrics 留位同值）；键为 0＝写死的 21 */
   const wmm = PAGE_MM[cfg.page][0];
   /* v61.1 body.nwrap 必须在量 #paper 宽**之前**同步：长带模式给 #paper 的
      width:max-content 会把 clientWidth 撑到内容宽，关闭后若类还挂着，
@@ -17033,7 +17038,7 @@ function renderCore(){
           if(sIdx!==0) continue;                                // 整段无词 → 首系统行首
           sx = oxH-14;
         }
-        const yy=oy+M.lyricY0[vi]+li*21, on=(!blurSel && li===activeLyr);   // 点空白隐藏光标时段序号也不高亮
+        const yy=oy+M.lyricY0[vi]+li*LST, on=(!blurSel && li===activeLyr);   // 点空白隐藏光标时段序号也不高亮
         GQ=p.length;
         if(isStaff || V708.jpVerse){ const nW = 11*0.62*String(li+1).length + 3.5, cx = sxR!=null? sxR-nW/2 : sx;
           /* v70.8 版面组 L2（规格 §2.11 / D-26）：同谱表第二声部（层）的歌词行不印段号文字——段号属于这一组歌词行、宿主那行已印；
@@ -17154,7 +17159,7 @@ function renderCore(){
           const srcV = song.measures[simileSrc(lm.mi)].voxes[vi]||[];
           const nC = Math.max(1, srcV.length);
           for(let k2=0;k2<nC;k2++)
-            colBoxes['v'+vi+':'+lm.mi+':'+k2] = {x:mx+lm.L.w*k2/nC, y:rowT-2, w:lm.L.w/nC, h:rowH+4+song.lyricLines*21+4};
+            colBoxes['v'+vi+':'+lm.mi+':'+k2] = {x:mx+lm.L.w*k2/nC, y:rowT-2, w:lm.L.w/nC, h:rowH+4+song.lyricLines*LST+4};
           p.push(`<rect x="${mx}" y="${rowT-2}" width="${lm.L.w}" height="${rowH+8}" fill="transparent" data-mi="${lm.mi}" data-ci="0" data-row="vox" data-vi="${vi}" style="cursor:pointer"><title>小节反复 𝄎：演奏同前${simV}小节（本小节数据仍保留，小节面板可取消）</title></rect>`);
         }
         const vGroups = beamGroups(cols, vlP? (c=>!vlHid(c)) : null, meaMeter(lm.mi).unit);   /* v70.6 叠放行的隐形休止处断开符杠 */
@@ -17292,7 +17297,7 @@ function renderCore(){
         if(!simV) cols.forEach((col,ci)=>{
           setClefCtx(ci);   // v45.6 该列生效谱号上下文
           const nx = mx+lx(ci), cw = lay.ws[ci], clx = mx+lay.ls[ci];
-          colBoxes['v'+vi+':'+lm.mi+':'+ci] = {x:clx, y:rowT-2, w:cw, h:rowH+4+song.lyricLines*21+4};
+          colBoxes['v'+vi+':'+lm.mi+':'+ci] = {x:clx, y:rowT-2, w:cw, h:rowH+4+song.lyricLines*LST+4};
           /* v45.6 小节内换谱号：换谱号列在音符前绘制小号谱号（Gould：中途谱号约 3/4 大小），
              音符 x 已在 measureLayout 右移 18px 让位 */
           if(isStaff && col.clef && CLEF_BOT[col.clef] && ci>0 && !vlL){   /* v69.7 首列换谱号画在小节线前（上一小节末尾 / 行首谱号）；v70.6 规则 13：层上的换谱号副本不画 */
@@ -17304,7 +17309,7 @@ function renderCore(){
           }
           const isSel = !blurSel && !selRange && sel.row==='vox'&&sel.vi===vi&&sel.mi===lm.mi&&sel.ci===ci;   /* v54.6 选区激活时不画光标列 */
           if(isSel)
-            p.push(`<rect x="${clx}" y="${rowT}" width="${cw}" height="${rowH+song.lyricLines*21}" rx="4" fill="var(--accent)" opacity="0.12"/>`);
+            p.push(`<rect x="${clx}" y="${rowT}" width="${cw}" height="${rowH+song.lyricLines*LST}" rx="4" fill="var(--accent)" opacity="0.12"/>`);
           /* v54.5 选区改整块色块（rangeSpan），不再逐列画 0.09 条带 */
           if(noteSel.some(q=>q.row==='vox'&&q.mi===lm.mi&&q.ci===ci&&q.vi===vi))
             p.push(`<circle cx="${nx}" cy="${isStaff&&col.deg? stepY(staffStep(col,K)) : voxY-5}" r="8.5" fill="none" stroke="var(--accent)" stroke-width="1.4"/>`);
@@ -17889,14 +17894,14 @@ function renderCore(){
           if(lyrSel && !blurSel && lyrSel.vi===vi && lyrSel.mi===lm.mi && lyrSel.ci===ci && lyrSel.li<song.lyricLines){
             const lv=((col.lyrics||[])[lyrSel.li])||'';
             const lw=Math.max(14, [...lv].reduce((a,ch)=>a+(/[\x00-\xff]/.test(ch)?7.75:15.5),0)+5);
-            p.push(`<rect x="${(nx-lw/2).toFixed(1)}" y="${(lyr0+lyrSel.li*21-14).toFixed(1)}" width="${lw.toFixed(1)}" height="19" rx="4" fill="var(--accent)" fill-opacity="0.13" stroke="var(--accent)" stroke-width="1"/>`);
+            p.push(`<rect x="${(nx-lw/2).toFixed(1)}" y="${(lyr0+lyrSel.li*LST-14).toFixed(1)}" width="${lw.toFixed(1)}" height="19" rx="4" fill="var(--accent)" fill-opacity="0.13" stroke="var(--accent)" stroke-width="1"/>`);
           }
           /* v69.8 A（复核 T10）本行音节登记：拖腔终点的符头右缘（五线谱）/ 数字右缘（简谱） */
           if(LYK && col.deg){ const hn = col.dur===1?'noteheadWhole': col.dur===2?'noteheadHalf':'noteheadBlack', PLh = AP && AP[ci];
             LYK.hd[lm.mi+':'+ci] = isStaff? nx+smw(hn)*SG/2+((PLh && PLh.anyR)? PLh.DX : 0) : nx+5.4; }
           (col.lyrics||[]).forEach((ly,li)=>{
             if(ly && li<song.lyricLines && vlLy){   /* v70.6 规则 10：层词与宿主相同时只印一行（宿主的） */
-              const yy=lyr0+li*21;
+              const yy=lyr0+li*LST;
               /* 标点旁挂：正文（字/词）对准音符居中，末尾标点挂在右侧不影响对齐 */
               const pm=/^([\s\S]*?)([，。！？、；：、·…—""''）)\]】》.,!?;:]+)$/.exec(ly);
               const base=pm?pm[1]:ly, punc=pm?pm[2]:'';
@@ -17927,7 +17932,7 @@ function renderCore(){
           }else
           p.push(`<rect x="${clx}" y="${rowT-2}" width="${cw}" height="${rowH+8}" fill="transparent" data-mi="${lm.mi}" data-ci="${ci}" data-row="vox" data-vi="${vi}"${isStaff?` data-staffb="${staffB.toFixed(1)}" data-sbot="${S_BOT}"`:''} style="cursor:pointer"${isStaff?`><title>点击选中；再次点击线/间可直接定音高</title></rect`:'/'}>`);
           for(let li=0;li<lyrRowsOf(vi);li++)
-            p.push(`<rect x="${clx}" y="${lyr0+li*21-15}" width="${cw}" height="20" fill="transparent" data-mi="${lm.mi}" data-ci="${ci}" data-row="vox" data-vi="${vi}" data-zone="lyric" data-line="${li}" style="cursor:pointer"/>`);
+            p.push(`<rect x="${clx}" y="${lyr0+li*LST-15}" width="${cw}" height="20" fill="transparent" data-mi="${lm.mi}" data-ci="${ci}" data-row="vox" data-vi="${vi}" data-zone="lyric" data-line="${li}" style="cursor:pointer"/>`);
           graceZones.forEach(z=>p.push(z));   // 倚音热区置顶层，保证可点击
           if(addsZone) p.push(addsZone);      // v53.3 和音纵列热区同置顶层
           if(dashZone) p.push(dashZone);      // v60.30 增时线拍位热区同置顶层
@@ -18314,7 +18319,7 @@ function renderCore(){
       /* v69.8 A（复核 T10）本行（系统 × 声部）的连字符 / 延长线：五线谱行记进避让的歌词层（avInk lyrhy / lyrext）、普查标记同其余歌词 */
       if(LYK && sys.measures.length){
         const lmA = sys.measures[0];
-        lyrConnSVG(LYK, {s:song, vi, mi0:lmA.mi, mi1:sys.measures[sys.measures.length-1].mi, x0:ox+lmA.x+((lmA.L && lmA.L.tsLead)||0)+2, x1:ox+sys.w, y:li=>lyr0+li*21})
+        lyrConnSVG(LYK, {s:song, vi, mi0:lmA.mi, mi1:sys.measures[sys.measures.length-1].mi, x0:ox+lmA.x+((lmA.L && lmA.L.tsLead)||0)+2, x1:ox+sys.w, y:li=>lyr0+li*LST})
           .forEach(it=>{ GQ=p.length; p.push(it.s); GTv&&GTv(it.k, it.mi, it.ci); });
       }
     });
