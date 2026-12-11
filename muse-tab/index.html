@@ -13479,6 +13479,10 @@ function sysMetrics(topExtra, botExtra, tabExtra, tabGap2, diagExtra, tabBotPad,
   topExtra = topExtra||0; botExtra = botExtra||0; tabExtra = tabExtra||0; tabGap2 = tabGap2||0; tabBotPad = tabBotPad||0;
   const vs = LAY_VS;                              // 纵向疏密系数：只缩放行间空白，不缩谱表/字号
   const vt = vs*LAY_RG.tab, vv = vs*LAY_RG.vox, vl = vs*LAY_RG.lyric;   // 手动行距：吉他谱/简谱/歌词
+  /* v70.9a 竖向组（规格 §2.2 / §2.3、D-45、D-42）：stEx（五线谱行不加简谱口径的 extras）只在 renderCore 调用时生效——传了 sysMis 且 vp.rc 为真（renderCore 恒传 vp）；
+     读点依赖 sky（sky 是 a 组总开关，置 0＝L3），归因单开用测试开关 window.__v709Raw（只测不发）。直调 sysMetrics（不传 vp / sysMis）一律 HEAD 路径 */
+  const v9rc = !!(sysMis && vp && vp.rc), v9on = !!(V709.sky || window.__v709Raw);
+  const stX = v9rc && v9on && !!V709.stEx;
   /* v56.4 diagExtra：本行段落括线/跳转标记与行内和弦图共存时图带加高（记号带让到图下方） */
   const diagH = ((diagMode==='inline' && diagOn!==false) ? 56 : 12) + (diagExtra||0);   // 行内和弦图区加高，避免与一弦数字重叠（v64.2 本行无图不预留）
   let y = diagH + 6*vs;
@@ -13569,6 +13573,9 @@ function sysMetrics(topExtra, botExtra, tabExtra, tabGap2, diagExtra, tabBotPad,
       if(RMEMO) RMEMO.set(kS, {s:song, v:S});
       }
       return S; };
+  /* v70.9a stEx：上一行（层行归宿主）是不是五线谱行——本系统首行（上面没有六线谱块）按「是」算；下一行用 NT9 查，不新写计数闸的三种行（规格 §0.4） */
+  const NT9 = song.voxNotations||[];
+  let prevSt = !nT;
   for(let i=0;i<nV;i++){
     const nt2 = (song.voxNotations||[])[i];
     const st = isStaffNota(nt2);
@@ -13609,8 +13616,11 @@ function sysMetrics(topExtra, botExtra, tabExtra, tabGap2, diagExtra, tabBotPad,
        出版口径），并同样不随行距系数缩小——topExtra（连音线/倚音等预留）在此之上叠加 */
     VT[i] = y;
     DUAL_GAP[i] = DG[i] = dual? (ledDn? 26 + ledDn + 8 : 26 + (relDd? relDd*3.75 + 4 : 0)) : 0;   // v64.9 B4c ④ 低音区加线落在谱表与简谱行之间（另留 8：最低符头下半 + 净距）；v67.5 第一、二条下加线之间的音同样让开（与更低的档连续）
-    y += (st? 48*vv + topExtra*1.8 + ledUp + (dual? DUAL_GAP[i] : 0) : (nT && i===0? Math.max(15*vv, 20) : 15*vv) + topExtra);
-    if(vp && vp.a[i]) y += vp.a[i];   /* v69.7 避让补空：谱表上方 */
+    /* v70.9a 五线谱 / 简谱两路拆开（规格 §8.2：a 先拆、b 的 jpSky 只改简谱那一路）。五线谱那一路 stEx：上一行也是五线谱行或本行是系统首行时不加简谱口径的 topExtra×1.8
+       （上一行是简谱 / 六线谱 / 联排行照加）；DUAL_GAP 不动（b 在 jpSky 下改）。键置 0 时算式与求值次序同原来的三元式 */
+    if(st) y += 48*vv + ((stX && prevSt)? 0 : topExtra*1.8) + ledUp + (dual? DUAL_GAP[i] : 0);
+    else y += (nT && i===0? Math.max(15*vv, 20) : 15*vv) + topExtra;
+    if(vp && vp.a && vp.a[i]) y += vp.a[i];   /* v69.7 避让补空：谱表上方（v70.9a：renderCore 恒传 vp，没有提示的系统 vp.a 不在，D-45） */
     /* v60.75 歌词基线 = 简谱行墨迹底 + 净空 + 歌词字的上伸高。
        旧写法是常数 25 + 分档 botExtra，既不认字号也不认真实墨迹深度。
        LYR_ASC 取 16 号中文字的上伸约 0.88em；LYR_CLEAR 取 7 —— 常见档
@@ -13623,10 +13633,14 @@ function sysMetrics(topExtra, botExtra, tabExtra, tabGap2, diagExtra, tabBotPad,
     const lyP = LX && LX.hasL(i);   /* v70.6 有叠放层的宿主：力度带、歌词行把层算进来 */
     const dynBand = (hD && hD.s===song)? hD.v : (!AV_VOC[i] && (song.measures||[]).some(m=>((m.voxes||[])[i]||[]).some(c=>c && c.dyn) || (lyP && ((m.voxes||[])[i+1]||[]).some(c=>c && c.dyn))))? 12 : 0;
     if(RMEMO && !(hD && hD.s===song)) RMEMO.set(kD, {s:song, v:dynBand});
-    const lyrDrop = botExtra + LYR_CLEAR + LYR_ASC + dynBand + ((vp && vp.b[i]) || 0);   /* v69.7 避让补空：谱表与歌词之间（缺省加 0，值不变） */
+    /* v70.9a stEx：五线谱行在下一行（层行跳过）也是五线谱行或本行是末行时，lyrDrop 不加简谱口径的 botExtra（行距由天际线按真墨迹定，规格 §2.2） */
+    let nxSt = false;
+    if(stX && st){ let j=i+1; while(j<nV && LX && LX.lay(j)) j++; nxSt = j>=nV || isStaffNota(NT9[j]); }
+    const lyrDrop = (nxSt? 0 : botExtra) + LYR_CLEAR + LYR_ASC + dynBand + ((vp && vp.b && vp.b[i]) || 0);   /* v69.7 避让补空：谱表与歌词之间（缺省加 0，值不变） */
     const ledL = dual? 0 : ledDn;
     voxYs.push(y); lyricY0.push(y + lyrDrop + ledL);
     y += lyrDrop + ledL + (lyrRowsOf(i)+((lyP && vlLyrShow(i, sysMis))? lyrRowsOf(i+1) : 0)-1)*21*vl + 9*vv;   // v64.8 按本声部实际段数
+    prevSt = st;
   }
   if(vp && vp.z) y += vp.z;   /* v69.7 避让补空：系统底 */
   return {diagH, tabTops, voxYs, lyricY0, tabStaffB, tabJpB, tabJpT, h:y+2, gap:9*vs, tabExtra, dg:DG, vtop:VT};
@@ -15065,7 +15079,9 @@ function renderCore(){
   /* 各系统按自身简谱内容决定纵向留白（倍高/倍低音、16·32分减时线才加空间） */
   /* v69.7 刻版避让：上一次排同一份谱时记下的各行补空（AV_HINT；没有＝不补，与此前逐字节相同） */
   const AVsrc = OFF? (OFF.src || null) : song, AVH = (AVsrc && AV_HINT)? (AV_HINT.get(AVsrc) || null) : null;
-  const sysM = systems.map(sys=>{ const e=systemExtras(sys); return sysMetrics(e.topExtra, e.botExtra, e.tabExtra, e.tabGap2, e.diagExtra, e.tabBotPad, e.diagOn, e.ringEx, e.jpEx, new Set(sys.measures.map(lm=>lm.mi)), AVH? AVH.get(avKey(sys)) || null : null); });
+  /* v70.9a（D-45）renderCore 恒传 vp：带标记 rc:1 与 sky（V709.sky），有提示的系统再并上 {a, b, z}；没有提示的系统也传（stEx / sysRes 只在 vp.rc 时生效）。
+     新对象，不改 AV_HINT 里存的提示；V709 全 0 时 sysMetrics 只读 vp.a / vp.b / vp.z，缺省都按 0，谱面逐字节同 */
+  const sysM = systems.map(sys=>{ const e=systemExtras(sys), h=AVH? AVH.get(avKey(sys)) || null : null; return sysMetrics(e.topExtra, e.botExtra, e.tabExtra, e.tabGap2, e.diagExtra, e.tabBotPad, e.diagOn, e.ringEx, e.jpEx, new Set(sys.measures.map(lm=>lm.mi)), Object.assign({rc:1, sky:V709.sky}, h)); });
   const M = sysMetrics();   // 基准（无额外留白），用于常量 gap 等
   const errs = beatErrors();
   const errSet = new Set(errs.map(e=>e.row+e.vi+':'+e.mi));
