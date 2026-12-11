@@ -13483,6 +13483,8 @@ function sysMetrics(topExtra, botExtra, tabExtra, tabGap2, diagExtra, tabBotPad,
      读点依赖 sky（sky 是 a 组总开关，置 0＝L3），归因单开用测试开关 window.__v709Raw（只测不发）。直调 sysMetrics（不传 vp / sysMis）一律 HEAD 路径 */
   const v9rc = !!(sysMis && vp && vp.rc), v9on = !!(V709.sky || window.__v709Raw);
   const stX = v9rc && v9on && !!V709.stEx;
+  /* v70.9a sysRes（规格 §2.3）：力度带、加线区、联排五线谱带按本系统小节（sysMis）取，不再看整曲；同 stEx 只在 renderCore 调用时生效、读点依赖 sky（D-42 / D-45） */
+  const srX = v9rc && v9on && !!V709.sysRes;
   /* v56.4 diagExtra：本行段落括线/跳转标记与行内和弦图共存时图带加高（记号带让到图下方） */
   const diagH = ((diagMode==='inline' && diagOn!==false) ? 56 : 12) + (diagExtra||0);   // 行内和弦图区加高，避免与一弦数字重叠（v64.2 本行无图不预留）
   let y = diagH + 6*vs;
@@ -13496,28 +13498,33 @@ function sysMetrics(topExtra, botExtra, tabExtra, tabGap2, diagExtra, tabBotPad,
      技法字母 / 逐音连音线弧（v67.0 tieIn）/ 推弦 / 文字和弦名 / 标注 / 房子括线 / 排练 / 转调 / 𝄋𝄌 各按实测墨迹顶给 band */
   const JX = tabJpAny()? (jpEx || jpRowExtras(null)) : null;
   if(song.tabStaff && nT){
-    let upPx=0, dnPx=0, decPx=0, tbUp=0;
+    let upPx=0, dnPx=0, decPx=0, tbUp=0, T9=null;   /* v70.9a sysRes：T9[mi]＝该小节 [上加线, 下加线, 技法带, 连音, 延长号]，整曲扫描时顺带记 */
     /* v68.4 B3：整曲扫描与本行无关——单次 render 内只扫一遍（RMEMO），算式不变 */
     const hT = RMEMO && RMEMO.get('smT');
-    if(hT && hT.s===song){ upPx=hT.v[0]; dnPx=hT.v[1]; decPx=hT.v[2]; tbUp=hT.v[3]||0; }
+    if(hT && hT.s===song){ upPx=hT.v[0]; dnPx=hT.v[1]; decPx=hT.v[2]; tbUp=hT.v[3]||0; T9=hT.m; }
     else{
+    T9=[]; const t9 = mi3=> T9[mi3] || (T9[mi3]=[0, 0, 0, 0, 0]);
     /* v70.8 TB1：联排五线谱画了连音标记 / 延长号（见 renderCore 联排五线谱段）的谱，谱表上方再留连音 10、延长号 14px；没有的谱逐字节不变 */
     if(V708.tabTup){ let hasT=false, hasF=false;
-      song.measures.forEach(m=>{ if(m.simile) return; (m.tabs||[]).forEach(cols=>(cols||[]).forEach(c=>{ if(c && c.tup) hasT=true; if(c && c.ferm) hasF=true; })); });
+      song.measures.forEach((m,mi3)=>{ if(m.simile) return; (m.tabs||[]).forEach(cols=>(cols||[]).forEach(c=>{ if(c && c.tup){ hasT=true; t9(mi3)[3]=1; } if(c && c.ferm){ hasF=true; t9(mi3)[4]=1; } })); });
       tbUp = (hasT? 10 : 0)+(hasF? 14 : 0); }
     const Kt = staffKeyInfo(), SNt = strN();
     const SBt = song.tabClef==='bass'? 25 : 37;
-    song.measures.forEach(m=>m.tabs.forEach(cols=>cols.forEach(c=>(c.notes||[]).forEach(n=>{
+    song.measures.forEach((m,mi3)=>m.tabs.forEach(cols=>cols.forEach(c=>(c.notes||[]).forEach(n=>{
       if(!(n.s>=1 && n.s<=SNt)) return;
-      const st2 = midiToStaff(tabStaffMidi(n.s, n.f), Kt).step;
-      if(st2>SBt+8) upPx=Math.max(upPx, (st2-(SBt+8))*3.75);
-      if(st2<SBt)   dnPx=Math.max(dnPx, (SBt-st2)*3.75);
+      const st2 = midiToStaff(tabStaffMidi(n.s, n.f), Kt).step, q9 = t9(mi3);
+      if(st2>SBt+8){ upPx=Math.max(upPx, (st2-(SBt+8))*3.75); q9[0]=Math.max(q9[0], (st2-(SBt+8))*3.75); }
+      if(st2<SBt){   dnPx=Math.max(dnPx, (SBt-st2)*3.75); q9[1]=Math.max(q9[1], (SBt-st2)*3.75); }
       /* v49.6 技法标注带统一锚定 TAB 顶线上方（不再随弦位折算）：推弦弧+幅度≈26、其余技法标注≈17 */
       const reach = (n.tech==='b'||n.tech==='bd'||n.bendType)? 26 : (n.hmT||n.tech||n.tk||n.bar||n.tieIn)? 17 : 0;   /* v67.0 tieIn 弧同纯连音线 */
-      if(reach) decPx=Math.max(decPx, reach);
+      if(reach){ decPx=Math.max(decPx, reach); q9[2]=Math.max(q9[2], reach); }
     }))));
-    if(RMEMO) RMEMO.set('smT', {s:song, v:[upPx, dnPx, decPx, tbUp]});
+    if(RMEMO) RMEMO.set('smT', {s:song, v:[upPx, dnPx, decPx, tbUp], m:T9});
     }
+    /* v70.9a sysRes：联排五线谱带按本系统小节取大（谱号 / 调号仍按整曲；连音 / 延长号的上方留位同样只看本系统） */
+    if(srX){ upPx=0; dnPx=0; decPx=0; let h3=0, h4=0;
+      for(const mi3 of sysMis){ const q9=T9[mi3]; if(!q9) continue; upPx=Math.max(upPx, q9[0]); dnPx=Math.max(dnPx, q9[1]); decPx=Math.max(decPx, q9[2]); if(q9[3]) h3=1; if(q9[4]) h4=1; }
+      tbUp = (h3? 10 : 0)+(h4? 14 : 0); }
     tLedUp = (upPx? upPx+6 : 0)+tbUp;
     tGapDn = Math.max(14*vs, (dnPx? dnPx+5 : 0) + (decPx>0? decPx+4 : 0) + 6);
   }
@@ -13560,16 +13567,16 @@ function sysMetrics(topExtra, botExtra, tabExtra, tabGap2, diagExtra, tabBotPad,
       const kS='smV'+i+':'+nt2+(stx? ':'+stx : ''), hS=RMEMO && RMEMO.get(kS);
       let S = hS && hS.s===song? hS.v : null;
       if(!S){
-      let clefC = nt2; const dd=[];
-      song.measures.forEach((m,mi3)=>{ const K3m=staffKeyInfoV(mi3, i); let dm=0; (m.voxes[i]||[]).forEach(c=>{
+      let clefC = nt2; const dd=[], du=[], dl=[];   /* v70.9a sysRes：du / dl＝每小节的上 / 下加线区（同 dd 的记法），本系统取大 */
+      song.measures.forEach((m,mi3)=>{ const K3m=staffKeyInfoV(mi3, i); let dm=0, u3=0, d3=0; (m.voxes[i]||[]).forEach(c=>{
         if(c.clef && CLEF_BOT[c.clef]) clefC = c.clef;
         if(!c.deg) return;
         const SBOT = (CLEF_BOT[clefC]||37)+(clefC!==nt2? (K3m.c8||0) : 0);
-        const chk = s2=>{ if(s2>SBOT+11) relU=Math.max(relU, s2-(SBOT+11)); if(s2<SBOT-5) relD=Math.max(relD, (SBOT-5)-s2); if(s2<SBOT-2) dm=Math.max(dm, (SBOT-2)-s2); };
+        const chk = s2=>{ if(s2>SBOT+11){ relU=Math.max(relU, s2-(SBOT+11)); u3=Math.max(u3, s2-(SBOT+11)); } if(s2<SBOT-5){ relD=Math.max(relD, (SBOT-5)-s2); d3=Math.max(d3, (SBOT-5)-s2); } if(s2<SBOT-2) dm=Math.max(dm, (SBOT-2)-s2); };
         const chs = s2=>{ chk(s2); if(stx && c.dur>=2) chk(s2+stx); };
         chs(K3m.step0+(c.deg-1)+(c.oct||0)*7);
-        (c.adds||[]).forEach(a=>{ if(a&&a.deg) chs(K3m.step0+(a.deg-1)+(a.oct||0)*7); }); }); dd[mi3]=dm; });
-      S={relU, relD, dd};
+        (c.adds||[]).forEach(a=>{ if(a&&a.deg) chs(K3m.step0+(a.deg-1)+(a.oct||0)*7); }); }); dd[mi3]=dm; du[mi3]=u3; dl[mi3]=d3; });
+      S={relU, relD, dd, du, dl};
       if(RMEMO) RMEMO.set(kS, {s:song, v:S});
       }
       return S; };
@@ -13590,23 +13597,24 @@ function sysMetrics(topExtra, botExtra, tabExtra, tabGap2, diagExtra, tabBotPad,
          本行的 relDd＝本行各小节贡献取大（与原来逐小节 inSys 判定后取大同一个值）；不在 render 里（RMEMO 空）照原样现算 */
       const kS=((LX && LX.hasL(i))? 'smVL' : 'smV')+i+':'+nt2, hS=RMEMO && RMEMO.get(kS);
       let S = hS && hS.s===song? hS.v : null;
-      if(!S && LX && LX.hasL(i)){ const A=smS(i, nt2, 7), B=smS(i+1, nt2, -7);   /* 生效层对的两行记谱法相同（voxLayerOk） */ S={relU:Math.max(A.relU, B.relU), relD:Math.max(A.relD, B.relD), dd:A.dd}; if(RMEMO) RMEMO.set(kS, {s:song, v:S}); }
+      if(!S && LX && LX.hasL(i)){ const A=smS(i, nt2, 7), B=smS(i+1, nt2, -7);   /* 生效层对的两行记谱法相同（voxLayerOk） */ S={relU:Math.max(A.relU, B.relU), relD:Math.max(A.relD, B.relD), dd:A.dd, du:A.du.map((v, k)=>Math.max(v, B.du[k]||0)), dl:A.dl.map((v, k)=>Math.max(v, B.dl[k]||0))}; if(RMEMO) RMEMO.set(kS, {s:song, v:S}); }
       if(!S){
-      let clefC = nt2; const dd=[];
-      song.measures.forEach((m,mi3)=>{ const K3m=staffKeyInfoV(mi3, i); let dm=0; (m.voxes[i]||[]).forEach(c=>{
+      let clefC = nt2; const dd=[], du=[], dl=[];   /* v70.9a sysRes：du / dl 同 smS */
+      song.measures.forEach((m,mi3)=>{ const K3m=staffKeyInfoV(mi3, i); let dm=0, u3=0, d3=0; (m.voxes[i]||[]).forEach(c=>{
         if(c.clef && CLEF_BOT[c.clef]) clefC = c.clef;
         if(!c.deg) return;
         const SBOT = (CLEF_BOT[clefC]||37)+(clefC!==nt2? (K3m.c8||0) : 0);   /* v69.8 C 组：八度谱号只在基本谱号段落里移位 */
         /* relDd：对照行（谱表下附简谱）专用——第一条下加线以下（高音谱号 B3 起）的符头就会压到简谱数字与高音点，
            不能沿用普通谱表「第二条加线以下才让」的门槛（v67.5 验收：低音区旋律做成教学对照谱时下加线音符与简谱行相撞） */
         /* 第二轮验收：relDd 只数本系统的小节（sysMis；基准调用 sysMis 缺省＝整曲）——此前整曲一个 B3 就让每一行简谱下移、长谱多出一页 */
-        const chk = s2=>{ if(s2>SBOT+11) relU=Math.max(relU, s2-(SBOT+11)); if(s2<SBOT-5) relD=Math.max(relD, (SBOT-5)-s2); if(s2<SBOT-2) dm=Math.max(dm, (SBOT-2)-s2); };
+        const chk = s2=>{ if(s2>SBOT+11){ relU=Math.max(relU, s2-(SBOT+11)); u3=Math.max(u3, s2-(SBOT+11)); } if(s2<SBOT-5){ relD=Math.max(relD, (SBOT-5)-s2); d3=Math.max(d3, (SBOT-5)-s2); } if(s2<SBOT-2) dm=Math.max(dm, (SBOT-2)-s2); };
         chk(K3m.step0+(c.deg-1)+(c.oct||0)*7);
-        (c.adds||[]).forEach(a=>{ if(a&&a.deg) chk(K3m.step0+(a.deg-1)+(a.oct||0)*7); }); }); dd[mi3]=dm; });
-      S={relU, relD, dd};
+        (c.adds||[]).forEach(a=>{ if(a&&a.deg) chk(K3m.step0+(a.deg-1)+(a.oct||0)*7); }); }); dd[mi3]=dm; du[mi3]=u3; dl[mi3]=d3; });
+      S={relU, relD, dd, du, dl};
       if(RMEMO) RMEMO.set(kS, {s:song, v:S});
       }
       relU=S.relU; relD=S.relD;
+      if(srX){ relU=0; relD=0; for(const mi3 of sysMis){ const u=S.du[mi3]||0, d=S.dl[mi3]||0; if(u>relU) relU=u; if(d>relD) relD=d; } }   /* v70.9a sysRes：加线区按本系统小节取大（谱号状态仍从曲首扫） */
       if(sysMis){ for(const mi3 of sysMis){ const d=S.dd[mi3]; if(d>relDd) relDd=d; } }
       else for(const d of S.dd) if(d>relDd) relDd=d;
       ledUp = relU*3.75 + (relU? 6:0);
@@ -13631,8 +13639,13 @@ function sysMetrics(topExtra, botExtra, tabExtra, tabGap2, diagExtra, tabBotPad,
     const kD='smD'+i, hD=RMEMO && RMEMO.get(kD);   /* v68.4 B3：整曲扫描，单次 render 内只做一遍 */
     /* v69.7（复核 E8）人声五线谱行的力度类画在谱表上方，谱表下不再留力度带 */
     const lyP = LX && LX.hasL(i);   /* v70.6 有叠放层的宿主：力度带、歌词行把层算进来 */
-    const dynBand = (hD && hD.s===song)? hD.v : (!AV_VOC[i] && (song.measures||[]).some(m=>((m.voxes||[])[i]||[]).some(c=>c && c.dyn) || (lyP && ((m.voxes||[])[i+1]||[]).some(c=>c && c.dyn))))? 12 : 0;
-    if(RMEMO && !(hD && hD.s===song)) RMEMO.set(kD, {s:song, v:dynBand});
+    /* v70.9a sysRes：RMEMO 'smD'＋i 改记每小节有没有力度（m），整曲值 v 照旧（＝任一小节有）；sysRes 时五线谱行的力度带只看本系统小节
+       （简谱行的整曲力度带由 b 的 jpSky 换掉，规格 §3.3；a 只动五线谱那一路，§8.2） */
+    let DM = (hD && hD.s===song)? hD : null;
+    if(!DM){ const m9 = (song.measures||[]).map(m=>((m.voxes||[])[i]||[]).some(c=>c && c.dyn) || !!(lyP && ((m.voxes||[])[i+1]||[]).some(c=>c && c.dyn)));
+      DM = {s:song, v:(!AV_VOC[i] && m9.some(Boolean))? 12 : 0, m:m9}; if(RMEMO) RMEMO.set(kD, DM); }
+    let dynBand = DM.v;
+    if(srX && st){ dynBand = 0; if(!AV_VOC[i]) for(const mi3 of sysMis) if(DM.m[mi3]){ dynBand = 12; break; } }
     /* v70.9a stEx：五线谱行在下一行（层行跳过）也是五线谱行或本行是末行时，lyrDrop 不加简谱口径的 botExtra（行距由天际线按真墨迹定，规格 §2.2） */
     let nxSt = false;
     if(stX && st){ let j=i+1; while(j<nV && LX && LX.lay(j)) j++; nxSt = j>=nV || isStaffNota(NT9[j]); }
