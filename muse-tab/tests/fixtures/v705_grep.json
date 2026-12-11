@@ -1,5 +1,5 @@
 {
-  "_": "v70.5 计数闸（规格 docs/spec-2026-11-v705.md §0.0 / §0.13）：三个主 grep 在 muse-tab/index.html 的命中行数上限。tv_v705data G0 断言实测 ≤ ref；增加了就红——新增的一行先在规格 §0 清单补结论，再把 ref 与 allow 一起改。shared＝@pq-kindname 共享段内的行数（index.html 与 api/kindname.js 两份必须相等）。初版＝A 组第 0 步（基线 a73fecc，代码与 c9882a4 相同：N 66 · B 28 · L 54，共享段 B 6 · L 3）；A 组其余（v705-A）：L 54→57，新增三行都在行空间、记进 allow；v70.5 集成合并后（e4e0917，四个 tag 依次 merge --no-ff）重数：N 66 · B 30 · L 57、共享段 N 0 · B 8 · L 3，与 v705-A 相同（B 组没有新增行）；v70.6 录入组（v706-I）：N 66→69、L 57→61，新增七行（新建第二声部 / 音轨 ⋯ / 孤立 hid / voxLayerDrop 删 hid）都在行空间、记进 allow；v70.6 集成：N 69→70，新增一行 vlLayClef（叠放的层按宿主换谱号让位：本行是不是五线谱，行空间），记进 allow；八行结论已补进规格 §0.13「v70.6 新增行」；v70.7 集成（版面组 B dc35c6f）：L 61→62，新增一行 pgSqzSlack（PG_SQZ 行间留白量取，缺省关；按行找最下面一条五线谱行，叠放的层经 vlCtx 归宿主，行空间），记进 allow",
+  "_": "v70.5 计数闸（规格 docs/spec-2026-11-v705.md §0.0 / §0.13）：三个主 grep 在 muse-tab/index.html 的命中行数上限。tv_v705data G0 断言实测 ≤ ref；增加了就红——新增的一行先在规格 §0 清单补结论，再把 ref 与 allow 一起改。shared＝@pq-kindname 共享段内的行数（index.html 与 api/kindname.js 两份必须相等）。初版＝A 组第 0 步（基线 a73fecc，代码与 c9882a4 相同：N 66 · B 28 · L 54，共享段 B 6 · L 3）；A 组其余（v705-A）：L 54→57，新增三行都在行空间、记进 allow；v70.5 集成合并后（e4e0917，四个 tag 依次 merge --no-ff）重数：N 66 · B 30 · L 57、共享段 N 0 · B 8 · L 3，与 v705-A 相同（B 组没有新增行）；v70.6 录入组（v706-I）：N 66→69、L 57→61，新增七行（新建第二声部 / 音轨 ⋯ / 孤立 hid / voxLayerDrop 删 hid）都在行空间、记进 allow；v70.6 集成：N 69→70，新增一行 vlLayClef（叠放的层按宿主换谱号让位：本行是不是五线谱，行空间），记进 allow；八行结论已补进规格 §0.13「v70.6 新增行」；v70.7 集成（版面组 B dc35c6f）：L 61→62，新增一行 pgSqzSlack（PG_SQZ 行间留白量取，缺省关；按行找最下面一条五线谱行，叠放的层经 vlCtx 归宿主，行空间），记进 allow；v70.9a 删 PG_SQZ，pgSqzSlack 随之删除（L 64→63，allow 去掉这一条）",
   "commit": "e4e0917",
   "base": "a73fecc",
   "patterns": {
@@ -9,7 +9,7 @@
   },
   "N": 73,
   "B": 30,
-  "L": 64,
+  "L": 63,
   "shared": {
     "N": 0,
     "B": 8,
@@ -100,11 +100,6 @@
         "fn": "voxLayNewWhy 上限",
         "anchor": "if((song.voxVoices||[]).length+(song.tabVoices||[]).length>=MAX_TRACKS) return '音轨最多 '+MAX_TRACKS+' 条';",
         "why": "§3.5 / D-7 总轨数含层（每行一个 MIDI 通道）：本来就数全部行，不是谱表数"
-      },
-      {
-        "fn": "pgSqzSlack",
-        "anchor": "const out = new Map(), nV = (song.voxVoices||[]).length; if(!nV) return out;",
-        "why": "v70.7 B 组 PG_SQZ 行间留白：nV 是行数，用来定位最下面一条五线谱行；叠放的层由 vlCtx().lay 判定后归宿主——行空间，不是「一行＝一张谱表」"
       },
       {
         "fn": "importMusicXML accShowFix",

@@ -557,9 +557,9 @@ const refUrl = () => {
       const LIBO = LIB.filter(s => /^lib-os-/.test(s.id));
       const PWS = [844, 870, 896];   /* v70.7 起直接给版宽（renderOffscreen pageW；此前 paperW 874 / 900 / 926） */
       /* v70.9 第 0 步 0b（规格 §8.3 0b 第 2 项）：版面统计抽进 geom_census.layoutStats（A6 / A8–A10 的共用量尺，读离屏返回值的 vstat；没有 vstat 的页按 PG_PAD_BOT 回落并注明）。
-         W2 本版新旧排满率并列打印（旧＝内容区页高减上 44 下 22、量到本页最低系统底；新＝A6 口径 vstat.pgBox），下一版删旧口径 */
-      const stat = sq => GC.layoutStats(A.pg, LIBO, { pageW: PWS, pgSqz: sq }).catch(e => ({ err: String(e && e.message || e).slice(0, 300) }));
-      const ST = await stat(0);
+         W2 本版新旧排满率并列打印（旧＝内容区页高减上 44 下 22、量到本页最低系统底；新＝A6 口径 vstat.pgBox），下一版删旧口径。
+         v70.9a 撑满（vjust）合入后，A6 自然排满率按规格量 vjust＝0 的排版（layoutStats nat）：撑满后的非末页排满率按构造≈1，不再是自然排满率；页数 / 系统数撑满前后相同，W0 / W3 不受影响 */
+      const ST = await GC.layoutStats(A.pg, LIBO, { pageW: PWS, nat: true }).catch(e => ({ err: String(e && e.message || e).slice(0, 300) }));
       if (!Array.isArray(ST)) T(false, 'W2 版面统计运行失败', J(ST));
       else {
         const f2 = v => v.toFixed(2), mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN;
@@ -590,10 +590,6 @@ const refUrl = () => {
         console.log('   超出口径：' + (flag.length ? flag.length + ' 首（' + flag.join('、') + '）' : '无'));
         T(!bad.length && ST.length === 10, 'W3a/b 版宽 ±3%：口径内的 ' + (10 - flag.length) + ' 首保持在口径内，超出口径的 ' + flag.length + ' 首只降不升（W3_CAP）', bad.join('；') || flag.map(n => n + ' 页' + rows3[n].dp + '/系统' + rows3[n].dn).join('、'));
         T(!!rows3['圣母颂'] && rows3['圣母颂'].ds <= 0.1 && rows3['圣母颂'].dp <= 1, 'W3c 圣母颂版宽 ±3% 系统数变化 ≤10%、页数变化 ≤1（v70.7 轻压上限 6%；修前 844 下 16 行 / 8 页）', J(rows3['圣母颂']));
-        /* 参考（不断言）：行间留白可压（PG_SQZ＝1）打开时的同一张表——v70.9 竖向排版定案用 */
-        const SQ = await stat(1);
-        if (Array.isArray(SQ)) console.log('ℹ️ W3 参考 PG_SQZ=1（行间留白可压，缺省关）：' + SQ.map(x => x.name.replace(/（.*/, '') + ' ' + PWS.map(pw => x.o[pw].pages).join('/') + '页').join('；')
-          + '｜870 总页数 ' + SQ.reduce((a, x) => a + x.o[870].pages, 0));
       }
       allErrs.push(...A.errs); await A.close();
     }
