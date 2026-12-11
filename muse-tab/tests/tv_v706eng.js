@@ -417,12 +417,19 @@ const BASE_SONGS = async pg => { const im = await EV(pg, xs => xs.map(x => JSON.
         const u6 = Array.isArray(p6) && p6.find(u => u[0] === 0), uc = Array.isArray(pc) && pc.find(u => u[0] === 0);
         T(C6.rown.includes('Women') && !C6.rown.some(t => /·2|\//.test(t)) && !!u6 && u6[1] === 'Women' && !/\/|·2/.test(u6[2]) && !!uc && uc[1] === '女高 / 女低' && uc[2] === '女高 / 女低',
           'G7b 层名是默认「宿主名·2」时只印宿主名（导入 F06：行名「Women」、简称不带「/」）；女高 / 女低名字不同照旧合并（全称与简称）', J({ rown: C6.rown, p6, pc })); }
-      /* G13 竖向 */
+      /* G13 竖向
+         v70.9a 有意迁移（规格 docs/spec-2026-12-v709.md §7.4 表 1「tv_v706eng G13 / G15 改期望签字」、§6.7 第 16 行；集成人签，留刻版审核复签 G-6）：
+         V709.sky≥1（天际线）时谱表间按墨迹定——层的 G3 不再按整曲加线区把间距撑大，间距停在下限（大谱表 P7＝6.5 sp），由「层符头与朝下的符干端离下一张谱表顶 ≥P5（0.5 sp）」保证不进谱表；
+         判「间距不小于没有 G3 时」＋净距 ≥P5−0.75px（同 vert.js V1 / V2 / V13 的下限容差，§1.0）。页面没有 V709 或 sky＝0（L3 回滚）照原期望（间距变大、净距 >1px） */
       { const Lw = await geo(P.pg, EFX.low), L0 = await geo(P.pg, EFX.low0);
         const tip = of(Lw, 'stem', 1, 0, 0).find(o => o.ln), hd = of(Lw, 'head', 1, 0, 0)[0], lhTop = Lw.sb['2:0'] - 4 * SG;
-        T(Lw.sb['1:0'] === Lw.sb['0:0'] && (Lw.sb['2:0'] - Lw.sb['0:0']) > (L0.sb['2:0'] - L0.sb['0:0']) && !!tip && Math.max(tip.ln[1], tip.ln[3]) < lhTop - 1 && !!hd && hd.box[3] < lhTop - 1,
-          'G13 竖向：层与宿主同 y（谱表底线相同）；宿主加线区覆盖层的最低音（层有 G3 时两张谱表间距变大、层符头与朝下的符干端不进下一张谱表）',
-          J({ sb: Lw.sb, sb0: L0.sb, tip: tip && tip.ln, hd: hd && hd.box, lhTop })); }
+        const sky9 = await EV(P.pg, () => (typeof V709 === 'object' && V709) ? +V709.sky || 0 : 0);
+        const gW = Lw.sb['2:0'] - Lw.sb['0:0'], g0 = L0.sb['2:0'] - L0.sb['0:0'], clrT = tip ? lhTop - Math.max(tip.ln[1], tip.ln[3]) : null, clrH = hd ? lhTop - hd.box[3] : null;
+        const ok13 = sky9 >= 1 ? (gW >= g0 && clrT != null && clrT >= 0.5 * SG - 0.75 && clrH != null && clrH >= 0.5 * SG - 0.75) : (gW > g0 && clrT != null && clrT > 1 && clrH != null && clrH > 1);
+        T(Lw.sb['1:0'] === Lw.sb['0:0'] && ok13,
+          sky9 >= 1 ? 'G13 竖向（V709.sky≥1，天际线按墨迹）：层与宿主同 y（谱表底线相同）；层有 G3 时两张谱表间距不小于没有 G3 时、层符头与朝下的符干端离下一张谱表顶 ≥0.5 sp（−0.75px 容差）'
+            : 'G13 竖向：层与宿主同 y（谱表底线相同）；宿主加线区覆盖层的最低音（层有 G3 时两张谱表间距变大、层符头与朝下的符干端不进下一张谱表）',
+          J({ sky: sky9, gap: [gW, g0], clr: [clrT, clrH], sb: Lw.sb, sb0: L0.sb, tip: tip && tip.ln, hd: hd && hd.box, lhTop })); }
       /* G14 括线 / G15 力度 */
       { const Dn = await geo(P.pg, EFX.dyn), Du = await geo(P.pg, EFX.duo), Dr = await gref('dyn', EFX.dyn);
         const br = Dn.items.find(o => o.g === 'brace'), span = Dn.sb['2:0'] - (Dn.sb['0:0'] - 4 * SG);
