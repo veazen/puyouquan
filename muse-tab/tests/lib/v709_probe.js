@@ -24,8 +24,9 @@
    读数（window.*）：__pmNC 不收敛系统数 · __pmPassMax 最大遍号（0 起）· __pmDrop 量 ll 时丢弃的框数 · __skyMs / __skyN / __skyPairs / __skyRows（__SKYP）
    口径：FAB＝{__PM, __PMF, __PMA, __PMZ, AV_LCLR:7.5, __PMONLY, __PMPAD, __PMO2, __PMP}（≈L0：竖向＋页框＋断行，探针 A / revgeo）；
          FINAL＝FAB＋{__TXBX, __TXA0, __P16L, __NOSL}（定稿口径；§1.0 inkNeed 自测、§2.12 性能检查①、§3.12 / A15 C17 先量、撑满原型都在它上面做）。
-   用法：node tests/lib/v709_probe.js [--src 文件] [--out 文件] [--selftest | --inkneed | --perf [--rounds N] | --c17]
-         （--inkneed＝geom_census.inkNeed 自测，§1.0；--perf＝性能检查①，§2.12；--c17＝普查 C17 先量，§8.3 0b 第 7 项）
+   用法：node tests/lib/v709_probe.js [--src 文件] [--out 文件] [--selftest | --inkneed | --perf [--rounds N] | --c17 | --vjust [--shots 目录] [--strokes N]]
+         （--inkneed＝geom_census.inkNeed 自测，§1.0；--perf＝性能检查①，§2.12；--c17＝普查 C17 先量，§8.3 0b 第 7 项；
+          --vjust＝撑满原型，§8.3 0b 第 6 项：探针页加第 5 步 __VJ，量 A5 达成率与例外页、P17 / P20 灵敏度、每笔换段数，--shots 出撑满前后样张）
          const VP = require('./lib/v709_probe'); const f = VP.build().file; await page.goto('file://' + f); await VP.setSwitches(page, VP.FINAL);
    env：CHROMIUM_PATH（--selftest）。 */
 const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
@@ -39,7 +40,7 @@ const FAB = { __PM: 1, __PMF: 1, __PMA: 1, __PMZ: 1, AV_LCLR: 7.5, __PMONLY: 1, 
 const FINAL = Object.assign({}, FAB, { __TXBX: 1, __TXA0: 1, __P16L: 1, __NOSL: 1 });
 /* 全部开关名（setSwitches 先逐个删掉再赋值；AV_LCLR 另外复位到 HEAD 值 2） */
 const SW_KEYS = ['__PM', '__PMZ', '__PMPAD', '__PMF', '__PMA', '__PMONLY', '__PMO', '__PMOL', '__PMOP', '__PMO2', '__PMP', '__SKYP', '__PMLY', '__PMV',
-  '__TXBX', '__TXA0', '__P16L', '__NOSL'];
+  '__TXBX', '__TXA0', '__P16L', '__NOSL', '__VJ', '__VJP', '__VJED'];
 const AV_LCLR_HEAD = 2;
 
 /* 补丁：第 1–4 步（锚点必须恰 1 处，否则抛错；替换按字面插入） */
@@ -187,6 +188,118 @@ function patch(src) {
   return s;
 }
 
+/* ===== 第 5 步（可选，build({vj:true})；撑满原型，规格 §8.3 0b 第 6 项、§2.9.1、§2.1「撑满上限」；分页断行组第 1 天，工程审核 eng-M4） =====
+   开关 __VJ：贪心分页（pgFlow）之后、sysY 定下之前，把非末页按 §2.9.1 撑满——只往 Y 上加、给被撑开的谱表间以下各行的 voxYs / lyricY0 / vtop 与系统 h 加增量（同 §2.9.2）。
+     哪些页撑：分页（非 noPaging、非手机重排）、后面还有页、本页 ≥2 个系统、自然排满率 f＝(末系统框底−内容顶)÷(内容底−内容顶) ≥P18（0.65）。
+     间隙与权重（P19）：同页相邻系统间 2.5；五线谱↔五线谱、非花括号组的谱表间（含有词行→下一行）1；花括号组内 0；挨着简谱 / 六线谱 / 对照行的 0（a 不撑）。
+     上限（§2.1 撑满上限，唯一定义）：有词行→下一行 ≤max(P15′＝11＋s(n−1), 撑满前)；其余非花括号谱表间 ≤撑满前＋P20（3 sp）；系统间 ≤max(min(2×撑满前, P17＝20 sp), 撑满前)；
+       夹紧：谱表间的折算值（减 stFloor−6.5）撑后 ≤相邻（同页）系统间 −1 sp。注水＝按权重求 λ（二分）；全部到上限仍不满则余量留页底（capped）。
+     取整：每个增量取到 0.5px，未冻结的间隙从后往前吸收余数，末系统框底与内容底差 <0.5px。末页不撑：沿用上一页的 λ（不超上限），放不下按比例缩到恰好放下。
+   参数可由 window.__VJP 覆盖（灵敏度：sysCap / sysK / stCap / lyrMax / fill / wSys / wSt）；__VJED＝0 时编辑器书写态不撑（≈vjEd＝0）。
+   读数：window.__vjRec＝最后一遍的逐页记录 [{p, n, f, S, C, lam, capped, last, did, gaps}]（S 余量、C 可撑总量，px）。
+   系统边界不是五线谱行（简谱 / 六线谱 / 对照）时系统间按系统框量（参照线＝框底 / 框顶），这是原型的保守近似——五线谱边界以外由 b 的 jpSky 再定（§8.2）。 */
+function vjPlan(C) {
+  const SG = 7.5, sysM = C.sysM, systems = C.systems, Y = C.PF.Y, Pg = C.PF.Pg, nP = C.PF.n, step = C.PG_H + C.PG_GAP;
+  const P = Object.assign({ sysCap: 20, sysK: 2, stCap: 3, lyrMax: 11, fill: 0.65, wSys: 2.5, wSt: 1 }, window.__VJP || {});
+  const NT = song.voxNotations || [], DU = song.voxDual || [], LX = vlCtx(), nV = (song.voxVoices || []).length, hasTab = !!(song.tabVoices || []).length;
+  const G = voxGroupsOf(song) || [], br = (a, b) => G.some(g => g.type === 'brace' && g.from <= a && g.to >= b);
+  const vl = LAY_VS * LAY_RG.lyric, s = Math.ceil(2 * Math.max(19, 21 * vl)) / 2 / SG;
+  const isSt = vi => isStaffNota(NT[vi]) && !DU[vi] && !(LX && LX.lay(vi));
+  const rows = []; for (let vi = 0; vi < nV; vi++) if (!(LX && LX.lay(vi))) rows.push(vi);
+  const fl0 = (a, b) => br(a, b) ? 6.5 : (lyrRowsOf(a) > 0 ? 8 + s * (lyrRowsOf(a) - 1) : 6.5);
+  const stGaps = si => { const M2 = sysM[si], out = [];
+    for (let k = 1; k < rows.length; k++) { const a = rows[k - 1], b = rows[k]; if (!isSt(a) || !isSt(b)) continue;
+      const n0 = (M2.voxYs[b] - 36) - (M2.voxYs[a] - 6), nl = lyrRowsOf(a), B = br(a, b);
+      const capV = B ? n0 : (nl > 0 ? Math.max((P.lyrMax + s * (nl - 1)) * SG, n0) : n0 + P.stCap * SG);
+      out.push({ kind: B ? 'brace' : (nl > 0 ? 'lyr' : 'st'), si, a, b, n0, w: B ? 0 : P.wSt, capV, fl: fl0(a, b) }); }
+    return out; };
+  const botRef = si => { const vi = rows[rows.length - 1]; return (vi != null && isSt(vi)) ? sysM[si].voxYs[vi] - 6 : sysM[si].h; };
+  const topRef = si => { const vi = rows[0]; return (vi != null && isSt(vi) && !hasTab) ? sysM[si].voxYs[vi] - 36 : 0; };
+  const pageSys = p => systems.map((_, i) => i).filter(i => Pg[i] === p);
+  const build = idx => {
+    const sg = [], st = [];
+    for (let j = 0; j + 1 < idx.length; j++) { const k = idx[j], k2 = idx[j + 1], n0 = (Y[k2] + topRef(k2)) - (Y[k] + botRef(k));
+      sg.push({ kind: 'sys', j, n0, w: P.wSys, capV: Math.max(Math.min(P.sysK * n0, P.sysCap * SG), n0) }); }
+    idx.forEach((si, j) => stGaps(si).forEach(g => { g.j = j; st.push(g); }));
+    const incOf = lam => {
+      const is = sg.map(g => Math.max(0, Math.min(g.w * lam, g.capV - g.n0)));
+      const it = st.map(g => { if (!g.w) return 0; let v = Math.min(g.w * lam, g.capV - g.n0);
+        const adj = []; if (g.j > 0) adj.push(sg[g.j - 1].n0 + is[g.j - 1]); if (g.j < sg.length) adj.push(sg[g.j].n0 + is[g.j]);
+        if (adj.length) v = Math.min(v, Math.min(...adj) - SG + (g.fl - 6.5) * SG - g.n0);
+        return Math.max(0, v); });
+      let tot = 0; is.forEach(v => { tot += v; }); it.forEach(v => { tot += v; });
+      return { is, it, tot }; };
+    let lmax = 0; sg.concat(st).forEach(g => { if (g.w > 0) lmax = Math.max(lmax, (g.capV - g.n0) / g.w); });
+    return { sg, st, incOf, lmax };
+  };
+  /* λ 使总增量＝S（不超上限）；S ≥ 可撑总量时取上限（capped） */
+  const solve = (B, S, lamMax) => {
+    const hi0 = lamMax != null ? Math.min(lamMax, B.lmax) : B.lmax, top = B.incOf(hi0);
+    if (top.tot <= S + 1e-9) return { lam: hi0, r: top, capped: lamMax == null || hi0 >= B.lmax - 1e-9 };
+    let lo = 0, hi = hi0; for (let k = 0; k < 60; k++) { const m = (lo + hi) / 2; if (B.incOf(m).tot > S) hi = m; else lo = m; }
+    return { lam: lo, r: B.incOf(lo), capped: false };
+  };
+  /* 取整到 0.5px：先四舍五入，余数从后往前给还没到上限的间隙（只按 0.5 步），总和不超 S */
+  const round = (B, r, S, fill) => {
+    const G2 = B.sg.map((g, q) => ({ g, v: r.is[q], kind: 'is', q })).concat(B.st.map((g, q) => ({ g, v: r.it[q], kind: 'it', q })));
+    G2.forEach(x => { x.v = Math.round(2 * x.v) / 2; x.room = Math.floor(2 * Math.max(0, x.g.capV - x.g.n0 - x.v)) / 2; });
+    let sum = 0; G2.forEach(x => { sum += x.v; });
+    let res = S - sum;
+    const order = G2.filter(x => x.g.w > 0).sort((a, b) => b.g.j - a.g.j || (a.kind === 'is' ? -1 : 1));
+    if (res < 0) { for (const x of order) { if (res >= 0) break; const d = Math.min(x.v, Math.ceil(-2 * res) / 2); x.v -= d; res += d; } }
+    else if (fill) { for (const x of order) { if (res < 0.5) break; const d = Math.min(x.room, Math.floor(2 * res) / 2); x.v += d; res -= d; x.room -= d; } }
+    r.is = r.is.map((_, q) => G2.find(x => x.kind === 'is' && x.q === q).v); r.it = r.it.map((_, q) => G2.find(x => x.kind === 'it' && x.q === q).v);
+    r.tot = 0; r.is.forEach(v => { r.tot += v; }); r.it.forEach(v => { r.tot += v; });
+    return r;
+  };
+  const apply = (idx, B, r) => {
+    let acc = 0;
+    idx.forEach((si, j) => {
+      if (j > 0) acc += r.is[j - 1];
+      let inner = 0;
+      B.st.forEach((g, q) => { const d = r.it[q]; if (g.j !== j || !d) return;
+        const M2 = sysM[si]; for (let vi = g.b; vi < nV; vi++) { M2.voxYs[vi] += d; M2.lyricY0[vi] += d; if (M2.vtop && M2.vtop[vi] != null) M2.vtop[vi] += d; }
+        inner += d; });
+      sysM[si].h += inner;
+      Y[si] += acc;
+      acc += inner;
+    });
+  };
+  const rec = []; let lamPrev = null;
+  for (let p = 0; p < nP; p++) {
+    const idx = pageSys(p), last = p === nP - 1; if (!idx.length) continue;
+    const cTop = Y[idx[0]], cBot = p * step + C.PG_H - C.padBot, lastBot = Y[idx[idx.length - 1]] + sysM[idx[idx.length - 1]].h;
+    const f = (lastBot - cTop) / (cBot - cTop), S = cBot - lastBot, R0 = { p, n: idx.length, f: +f.toFixed(4), S: +S.toFixed(2), last, did: false };
+    if (idx.length < 2 || S <= 0) { rec.push(Object.assign(R0, { why: idx.length < 2 ? '单系统' : '无余量' })); if (!last) lamPrev = null; continue; }
+    if (!last) {
+      if (f < P.fill) { rec.push(Object.assign(R0, { why: 'f<' + P.fill })); lamPrev = null; continue; }
+      const B = build(idx), sol = solve(B, S), r = round(B, sol.r, S, !sol.capped);
+      apply(idx, B, r);
+      rec.push(Object.assign(R0, { did: true, C: +B.incOf(B.lmax).tot.toFixed(2), lam: +sol.lam.toFixed(4), capped: sol.capped, tot: +r.tot.toFixed(2),
+        gaps: B.sg.map((g, q) => ({ k: 'sys', j: g.j, n0: +(g.n0 / SG).toFixed(3), d: +(r.is[q] / SG).toFixed(3), cap: +(g.capV / SG).toFixed(3) }))
+          .concat(B.st.map((g, q) => ({ k: g.kind, j: g.j, a: g.a, b: g.b, n0: +(g.n0 / SG).toFixed(3), d: +(r.it[q] / SG).toFixed(3), cap: +(g.capV / SG).toFixed(3), fl: g.fl }))) }));
+      lamPrev = sol.lam;
+    } else {
+      if (lamPrev == null || !(lamPrev > 0)) { rec.push(Object.assign(R0, { why: '上一页没撑' })); continue; }
+      const B = build(idx), sol = solve(B, S, lamPrev), r = round(B, sol.r, S, false);
+      apply(idx, B, r);
+      rec.push(Object.assign(R0, { did: true, lam: +sol.lam.toFixed(4), lamPrev: +lamPrev.toFixed(4), tot: +r.tot.toFixed(2) }));
+    }
+  }
+  const L = systems.length - 1; if (L >= 0) C.PF.cur = Y[L] + sysM[L].h + C.gap;
+  window.__vjRec = rec;
+  return rec;
+}
+function patchVj(src) {
+  let s = src;
+  const rep = (a, b) => { const n = s.split(a).length - 1; if (n !== 1) throw new Error('锚点出现 ' + n + ' 次：' + a.slice(0, 80)); s = s.replace(a, () => b); };
+  rep('function sysMetrics(topExtra, botExtra,', vjPlan.toString().replace(/^function vjPlan\(/, 'function __vjPlan(') + '\nfunction sysMetrics(topExtra, botExtra,');
+  rep('  const sysY = PF.Y; let pageIdx = PF.n-1; let cursorY = PF.cur;',
+    "  if(window.__VJ && !noPaging && !narrowRe && !(window.__VJED===0 && !OFF && !viewerMode && !PRINT_PAGING && !PRINTING_NOW && !(document.body && document.body.classList.contains('stand')))) __vjPlan({systems, sysM, PF, PG_H, PG_GAP, padBot, gap:M.gap});\n" +
+    '  const sysY = PF.Y; let pageIdx = PF.n-1; let cursorY = PF.cur;');
+  return s;
+}
+
 /* e828b57 的 index.html（git show；取不到就抛错——本脚本只在本机跑，不进 CI） */
 function baseSource() {
   return execFileSync('git', ['-C', ROOT, 'show', BASE_COMMIT + ':muse-tab/index.html'], { encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -198,12 +311,12 @@ function baseFile(o) {
   if (!fs.existsSync(f) || sha(fs.readFileSync(f, 'utf8')) !== sha(src)) fs.writeFileSync(f, src);
   return f;
 }
-/* 生成探针页：{src 文件, out 文件} → {file, sha256, srcSha256, fromBase} */
+/* 生成探针页：{src 文件, out 文件, vj 加第 5 步撑满开关} → {file, sha256, srcSha256, fromBase}（vj 时输出不再等于规格探针页 pm_nosl.html，S1 只核不带 vj 的输出） */
 function build(o) {
   o = o || {};
   const src = o.src ? fs.readFileSync(o.src, 'utf8') : baseSource();
-  const out = patch(src), h = sha(out);
-  const f = o.out || path.join(os.tmpdir(), 'pyq_v709probe_' + h.slice(0, 8) + '.html');
+  const out = o.vj ? patchVj(patch(src)) : patch(src), h = sha(out);
+  const f = o.out || path.join(os.tmpdir(), 'pyq_v709probe_' + (o.vj ? 'vj_' : '') + h.slice(0, 8) + '.html');
   if (!fs.existsSync(f) || sha(fs.readFileSync(f, 'utf8')) !== h) fs.writeFileSync(f, out);
   return { file: f, sha256: h, srcSha256: sha(src), fromBase: !o.src };
 }
@@ -556,6 +669,186 @@ async function c17Check(o) {
   return { head: h.n, final: f.n, fab: a.n, diff: d, others: f.others, errs };
 }
 
+/* ---------- 撑满原型（--vjust；规格 §8.3 0b 第 6 项、§2.9.1、§1.1 A5 / V4、§2.12「每笔换段数」、G-2 样张；分页断行组第 1 天） ----------
+   探针页带第 5 步（build({vj:true})），定稿口径 FINAL 对 FINAL＋__VJ，离屏 870 / paperW 900：
+   ① SEED29（lib- 前缀 29 首；LIB10 单列）逐页判 A5 / V4：应撑页（非末页、≥2 系统、自然排满率 ≥0.65，排满率按 FINAL 量）二选一——(a) |末系统框底−内容底| ≤1px，
+      (b) 本页全部可撑间隙都到 §2.1 上限（从 DOM 谱线独立量：撑后值与按 FINAL 自然值算的上限差 ≤0.5px，夹紧同式）；其余非末页各系统 y0 与 FINAL 逐值同；末页不越内容底；
+      分页（页数、断行、每页系统）与 FINAL 相同；不收敛 0。(b) 类＝例外页，逐页列名与原因（余量、可撑总量、各间隙到上限的情况）。
+   ② 灵敏度（LIB10）：P20（stCap）、P17（sysCap / 系统间倍数 sysK）几组取值下例外页数与最大间距，供 §2.1 定值。
+   ③ 每笔换段数（编辑器书写态，1440 新外壳，探针页 FINAL 对 FINAL＋撑满各开一页、收同一串按键）：《侏儒》与 P6c 钢琴，svgIncSet 每笔换掉的段数（含多次 render 合计）与同步 render() 耗时的逐笔配对差。
+   ④ 样张（o.shots＝目录）：撑满前后并排、deviceScaleFactor 2，文件名写曲名与页码；虚线＝内容底（版心底）。 */
+async function vjCheck(o) {
+  o = o || {};
+  const { chromium } = require('playwright');
+  const B = build(Object.assign({}, o, { vj: true }));
+  const br = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/opt/pw-browsers/chromium' });
+  const errs = [];
+  const open = async (dsf) => { const ctx = await br.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: dsf || 1 }); const pg = await ctx.newPage();
+    await pg.addInitScript(() => { window.SF_PLAYWAIT = false; try { localStorage.setItem('musetab-humanize', 'off'); } catch (_) {} });
+    pg.on('pageerror', e => errs.push(e.message)); pg.on('dialog', d => d.dismiss().catch(() => {}));
+    await pg.goto('file://' + B.file); await pg.waitForTimeout(2000); await pg.evaluate(() => document.fonts.ready); return { ctx, pg }; };
+  const SEED = JSON.parse(fs.readFileSync(path.join(ROOT, 'api', 'seed-library.json'), 'utf8')).filter(x => /^lib-/.test(x.id));
+  const L10 = lib10().map(x => x.id);
+  const VJ = Object.assign({}, FINAL, { __VJ: 1 });
+  const X = await open(1);
+  const meas = async (fl, L, vjp) => { await setSwitches(X.pg, fl); await X.pg.evaluate(v => { if (v) window.__VJP = v; else delete window.__VJP; }, vjp || null);
+    return X.pg.evaluate(L => L.map(x => {
+      AV_HINT = null; window.__vjRec = null; window.__pmNC = 0; window.__pmPassMax = 0;
+      const svg = document.body.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'svg'));
+      const m = migrate(JSON.parse(JSON.stringify(x.data)));
+      const r = renderOffscreen({ song: m, target: svg, pageW: 870, paperW: 900, crop: false });
+      const st = [], seen = new Set();
+      svg.querySelectorAll('rect[data-row="vox"][data-staffb]').forEach(q => { const vi = +q.getAttribute('data-vi'), mi = +q.getAttribute('data-mi'), sb = +q.getAttribute('data-staffb');
+        const si = r.sysMea.findIndex(z => mi >= z[0] && mi <= z[1]), k = si + ':' + vi; if (si < 0 || seen.has(k)) return; seen.add(k); st.push([si, vi, sb]); });
+      svg.remove();
+      const ks = song; song = m; lyrScan(); const lyr = (m.voxVoices || []).map((_, vi) => lyrRowsOf(vi)); const G = (voxGroupsOf(m) || []).map(g => ({ type: g.type, from: g.from, to: g.to }));
+      const NT = m.voxNotations || [], DU = m.voxDual || [], LXo = vlCtx(); const lay = (m.voxVoices || []).map((_, vi) => !!(LXo && LXo.lay(vi)));
+      const staff = (m.voxVoices || []).map((_, vi) => isStaffNota(NT[vi]) && !DU[vi] && !lay[vi]); const vl = LAY_VS * LAY_RG.lyric;
+      song = ks; lyrScan();
+      return { id: x.id, t: x.title, pages: r.pages, geo: r.geo, sysPg: r.sysPg, sysMea: r.sysMea, sg: r.sysGeo.map(g => [g.y0, g.y1]), rec: window.__vjRec, nc: window.__pmNC || 0, pm: window.__pmPassMax || 0,
+        st, lyr, G, lay, staff, tab: (m.tabVoices || []).length, s: Math.ceil(2 * Math.max(19, 21 * vl)) / 2 / 7.5 };
+    }), L); };
+  const PADB = 42, SG = 7.5, f2 = v => (+v).toFixed(2);
+  /* 逐页判 V4（独立于 __vjRec：谱线从 DOM 量，上限照 §2.1 表算） */
+  const judge = (F, V, P) => {
+    P = Object.assign({ sysCap: 20, sysK: 2, stCap: 3, lyrMax: 11, fill: 0.65 }, P || {});
+    const out = { should: 0, a: 0, b: 0, bad: [], exc: [], same: 0, sameBad: [], lastBad: [], pgBad: [], maxSys: 0, maxSt: 0 };
+    for (let i = 0; i < F.length; i++) {
+      const f = F[i], v = V[i], step = f.geo.pgH + f.geo.gap, rowsOf = (R, si) => R.st.filter(q => q[0] === si).sort((a, b) => a[1] - b[1]);
+      if (f.pages !== v.pages || JSON.stringify(f.sysMea) !== JSON.stringify(v.sysMea) || JSON.stringify(f.sysPg) !== JSON.stringify(v.sysPg)) { out.pgBad.push(f.t); continue; }
+      const br = (a, c) => f.G.some(g => g.type === 'brace' && g.from <= a && g.to >= c), fl0 = (a, c) => br(a, c) ? 6.5 : (f.lyr[a] > 0 ? 8 + f.s * (f.lyr[a] - 1) : 6.5);
+      const rows = f.lay.map((l, vi) => l ? -1 : vi).filter(vi => vi >= 0);
+      for (let p = 0; p < f.pages; p++) {
+        const idx = f.sysPg.map((q, si) => q === p ? si : -1).filter(si => si >= 0); if (!idx.length) continue;
+        const cTop = f.sg[idx[0]][0], cBot = p * step + f.geo.pgH - PADB, lastF = f.sg[idx[idx.length - 1]][1], lastV = v.sg[idx[idx.length - 1]][1];
+        const fill = (lastF - cTop) / (cBot - cTop), nm = f.t.replace(/（.*$/, '') + ' p' + (p + 1);
+        if (p === f.pages - 1) { if (lastV > cBot + 0.5) out.lastBad.push(nm + ' 末系统框底越内容底 ' + f2(lastV - cBot) + 'px'); continue; }
+        if (idx.length < 2 || fill < P.fill) { out.same++; if (idx.some(si => Math.abs(v.sg[si][0] - f.sg[si][0]) > 1e-6)) out.sameBad.push(nm); continue; }
+        out.should++;
+        /* 间隙：同页相邻系统间（两侧五线谱行才按谱线；否则按框）、系统内五线谱↔五线谱谱表间 */
+        const ref = (R, si, top) => { const Q = rowsOf(R, si); if (!Q.length) return null; const q = top ? Q[0] : Q[Q.length - 1]; const ok = f.staff[q[1]] && (top ? (q[1] === rows[0] && !f.tab) : q[1] === rows[rows.length - 1]); return ok ? (top ? q[2] - 30 : q[2]) : null; };
+        const gaps = [];
+        for (let j = 0; j + 1 < idx.length; j++) { const k = idx[j], k2 = idx[j + 1];
+          const bF = ref(f, k, false), tF = ref(f, k2, true), bV = ref(v, k, false), tV = ref(v, k2, true);
+          const nF = (bF != null && tF != null) ? tF - bF : f.sg[k2][0] - f.sg[k][1], nV = (bV != null && tV != null) ? tV - bV : v.sg[k2][0] - v.sg[k][1];
+          gaps.push({ k: 'sys', j, nF, nV, cap: Math.max(Math.min(P.sysK * nF, P.sysCap * SG), nF) }); }
+        idx.forEach((si, j) => { const QF = rowsOf(f, si), QV = rowsOf(v, si);
+          for (let q = 1; q < QF.length; q++) { const a = QF[q - 1][1], c = QF[q][1]; if (!f.staff[a] || !f.staff[c]) continue;
+            const qv1 = QV.find(z => z[1] === a), qv2 = QV.find(z => z[1] === c); if (!qv1 || !qv2) continue;
+            const nF = (QF[q][2] - 30) - QF[q - 1][2], nV = (qv2[2] - 30) - qv1[2], B = br(a, c), nl = f.lyr[a] || 0;
+            const cap = B ? nF : (nl > 0 ? Math.max((P.lyrMax + f.s * (nl - 1)) * SG, nF) : nF + P.stCap * SG);
+            gaps.push({ k: B ? 'brace' : (nl > 0 ? 'lyr' : 'st'), j, a, c, nF, nV, cap, fl: fl0(a, c) }); } });
+        /* 夹紧（撑后值）：谱表间折算值 ≤ 相邻系统间（撑后）−1 sp */
+        gaps.forEach(g => { if (g.k === 'sys' || g.k === 'brace') return; const adj = gaps.filter(h => h.k === 'sys' && (h.j === g.j - 1 || h.j === g.j)).map(h => h.nV);
+          if (adj.length) g.cap = Math.max(g.nF, Math.min(g.cap, Math.min(...adj) - SG + (g.fl - 6.5) * SG)); });
+        gaps.forEach(g => { if (g.k === 'sys') out.maxSys = Math.max(out.maxSys, g.nV / SG); else out.maxSt = Math.max(out.maxSt, (g.nV - (g.fl - 6.5) * SG) / SG); });
+        const over = gaps.filter(g => g.nV > g.cap + 0.5 || (g.k === 'brace' && Math.abs(g.nV - g.nF) > 0.5));
+        if (over.length) out.bad.push(nm + ' 有间隙超上限：' + over.map(g => g.k + '@' + g.j + ' ' + f2(g.nV / SG) + '>' + f2(g.cap / SG)).join('、'));
+        const okA = Math.abs(lastV - cBot) <= 1, stretch = gaps.filter(g => g.k !== 'brace'), okB = stretch.every(g => Math.abs(g.nV - g.cap) <= 0.5);
+        if (okA) out.a++;
+        else if (okB) { out.b++; const cap = stretch.reduce((x, g) => x + g.cap - g.nF, 0);
+          const cnt = {}; gaps.forEach(g => { cnt[g.k] = (cnt[g.k] || 0) + 1; });
+          out.exc.push({ nm, f: fill, S: (cBot - lastF) / SG, C: cap / SG, left: (cBot - lastV) / SG, n: idx.length, cnt,
+            why: '系统间 ' + (cnt.sys || 0) + ' 处到 ' + gaps.filter(g => g.k === 'sys').map(g => f2(g.nV / SG)).join(' / ') + ' sp（上限 2×自然值或 20）；可撑谱表间 ' + ((cnt.st || 0) + (cnt.lyr || 0)) + ' 处（有词 ' + (cnt.lyr || 0) + '，+3 或到 11＋s(n−1)），花括号组内 ' + (cnt.brace || 0) + ' 处不撑' }); }
+        else out.bad.push(nm + ' 既没撑到底（差 ' + f2(lastV - cBot) + 'px）也没全到上限');
+      }
+    }
+    return out;
+  };
+  const NC = R => R.reduce((a, r) => a + r.nc, 0), PM = R => Math.max(...R.map(r => r.pm));
+  /* ① SEED29 */
+  const F29 = await meas(FINAL, SEED), V29 = await meas(VJ, SEED), J29 = judge(F29, V29);
+  const isL = r => L10.includes(r.id), F10 = F29.filter(isL), V10 = V29.filter(isL), J10 = judge(F10, V10);
+  const pages29 = F29.reduce((a, r) => a + r.pages, 0);
+  console.log('撑满原型（探针页 ' + B.file + '；定稿口径 FINAL 对 FINAL＋撑满 __VJ；离屏 870）');
+  console.log('① A5 / V4  SEED29（' + SEED.length + ' 首 ' + pages29 + ' 页）：应撑 ' + J29.should + ' 页，(a) 撑到底 ' + J29.a + '，(b) 到上限留白 ' + J29.b + '，都不是 ' + J29.bad.length + '；达成率 (a)/应撑＝' + (100 * J29.a / J29.should).toFixed(1) + '%，(a)+(b)＝' + (100 * (J29.a + J29.b) / J29.should).toFixed(1) + '%');
+  console.log('   LIB10：应撑 ' + J10.should + ' 页，(a) ' + J10.a + '，(b) ' + J10.b + '（' + J10.exc.map(e => e.nm).join('、') + '）');
+  J29.exc.forEach(e => console.log('   例外 ' + e.nm + '：自然排满率 ' + f2(e.f) + '，余量 ' + e.S.toFixed(1) + ' sp，可撑总量 ' + e.C.toFixed(1) + ' sp，撑后页底留白 ' + e.left.toFixed(1) + ' sp；' + e.n + ' 个系统；' + e.why));
+  if (J29.bad.length) console.log('   ❌ ' + J29.bad.join('；'));
+  console.log('   不撑的非末页 ' + J29.same + ' 页 y0 与 FINAL 逐值同：' + (J29.sameBad.length ? '❌ ' + J29.sameBad.join('、') : '✅') + '；末页越内容底：' + (J29.lastBad.length ? '❌ ' + J29.lastBad.join('、') : '0 ✅') +
+    '；分页与 FINAL 相同：' + (J29.pgBad.length ? '❌ ' + J29.pgBad.join('、') : '✅') + '；不收敛 FINAL ' + NC(F29) + ' / 撑满 ' + NC(V29) + '，最大遍号 ' + PM(F29) + ' / ' + PM(V29));
+  console.log('   撑后最大：系统间 ' + J29.maxSys.toFixed(2) + ' sp、谱表间（折算）' + J29.maxSt.toFixed(2) + ' sp');
+  /* ② 灵敏度（LIB10） */
+  const GRID = o.grid || [{}, { stCap: 4 }, { stCap: 5 }, { sysCap: 24 }, { sysK: 2.5 }, { sysK: 2.5, sysCap: 24 }, { stCap: 4, sysK: 2.5, sysCap: 24 }];
+  const sens = [];
+  for (const P of GRID) { const Vg = await meas(VJ, SEED.filter(isL), P), Jg = judge(F10, Vg, P);
+    sens.push({ P, b: Jg.b, exc: Jg.exc.map(e => e.nm + ' 留 ' + e.left.toFixed(1)), maxSys: Jg.maxSys, maxSt: Jg.maxSt, bad: Jg.bad.length });
+    console.log('② ' + (JSON.stringify(P) === '{}' ? '规格值 P20 +3 / P17 2× 且 ≤20' : JSON.stringify(P)) + '：例外 ' + Jg.b + ' 页' + (Jg.exc.length ? '（' + Jg.exc.map(e => e.nm + ' 留 ' + e.left.toFixed(1) + ' sp').join('、') + '）' : '') + '；撑后最大系统间 ' + Jg.maxSys.toFixed(2) + ' sp、谱表间 ' + Jg.maxSt.toFixed(2) + ' sp' + (Jg.bad.length ? '；❌ ' + Jg.bad.length : '')); }
+  /* ③ 每笔换段数（编辑器书写态） */
+  const Vn = (d, du, x) => Object.assign({ dur: du, dotted: false, deg: d, acc: '', oct: 0, lyrics: [], tie: false }, x || {});
+  const PS = { v: 3, title: '双声部长谱', key: 'C', beats: 4, unit: 4, tempo: 90, lyricLines: 0, instKey: 'piano', capo: 0, customChords: {}, tabVoices: [],
+    voxVoices: ['右手', '右手·2', '左手', '左手·2'], voxNotations: ['staff', 'staff', 'bass', 'bass'], voxLayer: [null, 1, null, 1], voxGroups: [{ type: 'brace', from: 0, to: 3 }],
+    mixer: { 'vox:0': { on: true, solo: false, inst: 'piano', vol: 1, pan: null }, 'vox:1': { on: true, solo: false, inst: 'piano', vol: 1, pan: null, lay: 1 },
+      'vox:2': { on: true, solo: false, inst: 'piano', vol: 1, pan: null }, 'vox:3': { on: true, solo: false, inst: 'piano', vol: 1, pan: null, lay: 1 } },
+    measures: Array.from({ length: 120 }, (_, mi) => ({ tabs: [], repeatStart: false, repeatEnd: false, voxes: [
+      [Vn(5, 8), Vn(6, 8), Vn(5, 8), Vn(3, 8), Vn(1, 4, { oct: 1 }), Vn(7, 4)], [Vn(3, 2), Vn(1, 2)],
+      [Vn(1, 4, { oct: -1 }), Vn(5, 4, { oct: -1 }), Vn(3, 4, { oct: -1 }), Vn(5, 4, { oct: -1 })],
+      mi % 2 ? [Vn(0, 2, { hid: 1 }), Vn(1, 2, { oct: -2 })] : [Vn(1, 1, { oct: -2 })]] })) };
+  const ZW = SEED.find(x => x.id === 'lib-os-lc6838113');
+  const strokeRun = async (s0, mi, n) => {
+    const A = await open(1), Bp = await open(1);
+    for (const [Q, fl] of [[A, FINAL], [Bp, VJ]]) { await setSwitches(Q.pg, fl);
+      await Q.pg.evaluate(([s0, mi]) => { window.guardReplace = p => p(); try { hideStartPad(); } catch (_) {} try { const t = document.querySelector('#flw-tour'); if (t) t.remove(); } catch (_) {}
+        loadSong(JSON.parse(JSON.stringify(s0))); sel = { mi, row: 'vox', vi: 0, ci: 0, si: 1 }; clampSel(); render(); render(); try { document.activeElement.blur(); } catch (_) {}
+        const o0 = svgIncSet; window.__seg = [];
+        window.svgIncSet = function (svg, strs, make) { if (svg && svg.id === 'score' && !make) { const st = svg.__pqInc; let c = null;
+          if (st && !st.bad) { const old = st.cks, N0 = old.length, N1 = strs.length, same = (x, y) => x.s === y && !x.dirty;
+            if (N0 === N1) { c = 0; for (let i = 0; i < N1; i++) if (!same(old[i], strs[i])) c++; }
+            else { let a = 0; while (a < N0 && a < N1 && same(old[a], strs[a])) a++; let z = 0; while (z < N0 - a && z < N1 - a && same(old[N0 - 1 - z], strs[N1 - 1 - z])) z++; c = Math.max(N1 - z - a, N0 - z - a); } }
+          window.__seg.push({ c, n: strs.length }); } return o0.apply(this, arguments); };
+        const oR = render; window.render = function () { const t0 = performance.now(); try { return oR.apply(this, arguments); } finally { window.__rMs = (window.__rMs || 0) + performance.now() - t0; } };
+        const oV = __vjPlan; window.__vjPlan = function () { const t0 = performance.now(); try { return oV.apply(this, arguments); } finally { window.__vjMs = (window.__vjMs || 0) + performance.now() - t0; } };
+      }, [s0, mi]); }
+    const res = { F: [], V: [] };
+    for (let i = 0; i < n; i++) for (const [Q, k] of [[A, 'F'], [Bp, 'V']]) {
+      await Q.pg.evaluate(() => { window.__seg = []; window.__rMs = 0; window.__vjMs = 0; });
+      await Q.pg.keyboard.press(String(i % 5 + 1)); await Q.pg.waitForTimeout(500);
+      res[k].push(await Q.pg.evaluate(() => ({ c: window.__seg.reduce((a, x) => a + (x.c || 0), 0), calls: window.__seg.length, n: window.__seg.length ? window.__seg[window.__seg.length - 1].n : 0, ms: window.__rMs || 0, vjMs: window.__vjMs || 0,
+        pages: PV_GEO && PV_GEO.n, rec: (window.__vjRec || []).filter(r => r.did).length }))); }
+    for (const Q of [A, Bp]) await Q.ctx.close();
+    const q = a => { const s = a.slice().sort((x, y) => x - y); const at = t => s[Math.min(s.length - 1, Math.floor(t * (s.length - 1)))]; return s.length ? { med: at(0.5), p90: at(0.9), max: s[s.length - 1] } : {}; };
+    const F = res.F.slice(1), V = res.V.slice(1);
+    return { F: q(F.map(x => x.c)), V: q(V.map(x => x.c)), segs: (V[0] || {}).n, pages: (V[0] || {}).pages, did: (V[0] || {}).rec, calls: q(V.map(x => x.calls)),
+      msF: q(F.map(x => +x.ms.toFixed(1))), msV: q(V.map(x => +x.ms.toFixed(1))), dms: q(V.map((x, j) => +(x.ms - F[j].ms).toFixed(1))), vjMs: q(V.map(x => +x.vjMs.toFixed(2))), seqF: F.map(x => x.c).join(','), seqV: V.map(x => x.c).join(',') };
+  };
+  const nS = o.strokes || 13, segR = {};
+  for (const [nm, s0, mi] of [['侏儒', ZW.data, 60], ['P6c 钢琴', PS, 60]]) { const r = await strokeRun(s0, mi, nS); segR[nm] = r;
+    console.log('③ 每笔换段数 ' + nm + '（编辑器 1440，' + (nS - 1) + ' 笔，#score ' + r.segs + ' 段，' + r.pages + ' 页，撑了 ' + r.did + ' 页）：中位 / P90 / 最大 FINAL ' + [r.F.med, r.F.p90, r.F.max].join(' / ') + '，撑满 ' + [r.V.med, r.V.p90, r.V.max].join(' / ') +
+      '（逐笔 FINAL ' + r.seqF + ' ｜ 撑满 ' + r.seqV + '）；同步 render() 每笔中位 FINAL ' + r.msF.med + ' / 撑满 ' + r.msV.med + 'ms，配对差中位 ' + r.dms.med + 'ms（两页各敲各的，噪声大）；撑满计算本身（__vjPlan，每笔合计含各遍）中位 / P90 / 最大 ' + [r.vjMs.med, r.vjMs.p90, r.vjMs.max].join(' / ') + 'ms'); }
+  /* ④ 样张 */
+  const shots = [];
+  if (o.shots) {
+    fs.mkdirSync(o.shots, { recursive: true });
+    const W = await open(2);
+    const want = o.shotList || [['lib-os-lc6389103', 1], ['lib-os-lc6650166', 1], ['lib-os-lc4985985', 2]];
+    for (const [id, p] of want) {
+      const x = SEED.find(z => z.id === id); if (!x) continue;
+      const two = [];
+      for (const fl of [FINAL, VJ]) { await setSwitches(W.pg, fl);
+        two.push(await W.pg.evaluate(([d, p]) => { AV_HINT = null; const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); document.body.appendChild(svg);
+          const r = renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(d))), target: svg, pageW: 870, paperW: 900, crop: false });
+          const h = svg.outerHTML; svg.remove(); return { h, pgH: r.geo.pgH, gap: r.geo.gap, w: r.w, p }; }, [x.data, p])); }
+      const nm = x.title.replace(/（.*$/, '') + '_p' + (p + 1) + '_撑满前后.png', file = path.join(o.shots, nm);
+      await W.pg.evaluate(([two, labels]) => {
+        const old = document.getElementById('vjshot'); if (old) old.remove();
+        const box = document.createElement('div'); box.id = 'vjshot'; box.style.cssText = 'position:fixed;left:0;top:0;z-index:99999;background:#fff;display:flex;gap:16px;padding:12px;font:14px sans-serif;color:#222';
+        two.forEach((t, k) => { const col = document.createElement('div'); col.innerHTML = '<div style="margin:0 0 6px">' + labels[k] + '</div>' + t.h;
+          const s = col.querySelector('svg'); const y0 = t.p * (t.pgH + t.gap); s.setAttribute('viewBox', '0 ' + y0 + ' ' + t.w + ' ' + t.pgH); s.setAttribute('width', Math.round(t.w * 0.62)); s.setAttribute('height', Math.round(t.pgH * 0.62)); s.style.border = '1px solid #ccc'; s.style.background = '#fff';
+          const ln = document.createElementNS('http://www.w3.org/2000/svg', 'line'); const yb = y0 + t.pgH - 42; ln.setAttribute('x1', 0); ln.setAttribute('x2', t.w); ln.setAttribute('y1', yb); ln.setAttribute('y2', yb); ln.setAttribute('stroke', '#d33'); ln.setAttribute('stroke-dasharray', '6 4'); ln.setAttribute('stroke-width', '1'); s.appendChild(ln);
+          box.appendChild(col); });
+        document.body.appendChild(box); }, [two, ['撑满前（定稿口径探针 FINAL）', '撑满后（FINAL＋撑满原型；红虚线＝内容底）']]);
+      await W.pg.waitForTimeout(300);
+      await (await W.pg.$('#vjshot')).screenshot({ path: file });
+      shots.push(file); console.log('④ 样张 ' + file);
+    }
+    await W.ctx.close();
+  }
+  await br.close();
+  if (errs.length) console.log('pageerror：' + errs.slice(0, 3).join(' | '));
+  return { J29, J10, sens, segR, shots, errs, pages29 };
+}
+
+module.exports.vjCheck = vjCheck;
 module.exports.c17Check = c17Check;
 module.exports.perfCheck = perfCheck;
 module.exports.inkSelftest = inkSelftest;
@@ -568,6 +861,7 @@ if (require.main === module) {
   if (A.includes('--selftest')) selftest(o).then(ok => process.exit(ok ? 0 : 1)).catch(e => { console.error(e); process.exit(2); });
   else if (A.includes('--inkneed')) inkSelftest(o).then(r => process.exit(r.ok ? 0 : 1)).catch(e => { console.error(e); process.exit(2); });
   else if (A.includes('--c17')) c17Check(o).then(r => process.exit(r.final <= 215 && !r.errs.length ? 0 : 1)).catch(e => { console.error(e); process.exit(2); });
+  else if (A.includes('--vjust')) vjCheck(Object.assign(o, { shots: arg('--shots'), strokes: +arg('--strokes') || 13 })).then(r => process.exit(r.errs.length || r.J29.bad.length || r.J29.sameBad.length || r.J29.lastBad.length || r.J29.pgBad.length ? 1 : 0)).catch(e => { console.error(e); process.exit(2); });
   else if (A.includes('--perf')) perfCheck(Object.assign(o, { rounds: +arg('--rounds') || 4 })).then(r => process.exit(r.errs.length ? 1 : 0)).catch(e => { console.error(e); process.exit(2); });
   else { const B = build(o); console.log(B.file + '\nsha256 ' + B.sha256 + (B.fromBase ? (B.sha256 === OUT_SHA256 ? '（＝规格探针页 pm_nosl.html）' : '（≠规格探针页 pm_nosl.html！）') : '')); }
 }
