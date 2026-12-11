@@ -14479,12 +14479,14 @@ var AV_TRIG = 1.5, AV_CLR = 3, AV_LCLR = 2; /* 净空不足 1.5 才挪；挪到�
 const SKYP = {clr:0.5, hx:0.25, brace:6.5, braceMax:8, other:6.5, lyrOwn:1, lyrNext:1.5, lyr:8, lyrMax:11, sys:8.5, sysPlus:1, sysCap:20, fill:0.65, wSys:2.5, wSt:1, stCap:3, jLyr:1, jTop:0.5};
 /* v70.9a 下限 stFloor（规格 §2.1；px）：相邻两条五线谱行 u（上）、l（下）同在一个花括号组取 P7；上一行有词取 P15＝8 sp＋(n−1)×段距（n＝lyrRowsOf，
    宿主的层词在本系统另起行时加层段数，同 sysMetrics）；其余 P9。mis＝本系统小节。段距暂按 21×vl（同 sysMetrics 的歌词行，第三段 lyrVl 换成 lyrStep()）。
-   同「所需净距一律向上取到 0.5px」（§2.1 末行）：6.5 sp＝48.75 → 49——行距在各遍之间只差 0.5px 的整数倍，谱面坐标（toFixed）取舍一致，量出的值不跳格 */
-function skyFl(u, l, mis){
-  const g = AV_BRC[u]; if(g>=0 && AV_BRC[l]===g) return Math.ceil(2*SKYP.brace*7.5)/2;
+   同「所需净距一律向上取到 0.5px」（§2.1 末行）：6.5 sp＝48.75 → 49——行距在各遍之间只差 0.5px 的整数倍，谱面坐标（toFixed）取舍一致，量出的值不跳格。
+   skyFl0＝不取整的下限（P16 折算「谱表间距 −（stFloor − 6.5 sp）」用它，§2.1 P16、geo-m5） */
+function skyFl0(u, l, mis){
+  const g = AV_BRC[u]; if(g>=0 && AV_BRC[l]===g) return SKYP.brace*7.5;
   const X = vlCtx(), n = lyrRowsOf(u)+((X && X.hasL(u) && vlLyrShow(u, mis))? lyrRowsOf(u+1) : 0);
-  return Math.ceil(2*(n>0? SKYP.lyr*7.5 + (n-1)*21*LAY_VS*LAY_RG.lyric : SKYP.other*7.5))/2;
+  return n>0? SKYP.lyr*7.5 + (n-1)*21*LAY_VS*LAY_RG.lyric : SKYP.other*7.5;
 }
+function skyFl(u, l, mis){ return Math.ceil(2*skyFl0(u, l, mis))/2; }
 function avTxt(t, font){   /* 字墨框（按 100px 量，乘字号用）：{l 起笔左伸, r 起笔右伸, a 基线上, d 基线下, w 步进} */
   const k = font+'|'+t, T = AV_TM || (AV_TM = {}); let m = T[k];
   if(m) return m;
@@ -15534,6 +15536,24 @@ function renderCore(){
      q＝max(0, 行底留白＋行间距 − PG_SQZ_CLR)，合计够补差 O 就收进本页：第 k 行上移 O×(a..k−1 的可压量之和)/总可压量（向上取到 0.5），末行底恰好落在版心底 */
   const SQH = (PG_SQZ && !noPaging && AVsrc && PGS_HINT)? (PGS_HINT.get(AVsrc) || null) : null;
   const SKQ = !!V709.sky && (song.voxNotations||[]).some(isStaffNota);
+  /* v70.9a P16 系统间距（规格 §2.5、§2.1 P16；sky 管）：sysOff(k)＝max(h_k＋gap_k, B_k＋LL_k−T_{k+1})——系统框之间至少 gap（9×vs，框已按墨迹外扩 tx / bx，
+     框不重叠时跨系统墨迹净空恒 ≥2×P5＋gap，起草稿的跨系统天际线 sl 删去）；且上系统末条谱线底 B → 下系统首条谱线顶 T ≥ LL＝max(8.5 sp, 两系统各自最大「折算」谱表间距＋1 sp)。
+     折算＝谱表间距 −（stFloor − 6.5 sp）：有词行→下一行先扣 1.5＋(n−1)×段距，花括号组内 / 其余不扣（geo-m5）；谱表间距按 sysM 的自然值（撑满前）。
+     只在两侧边界行都是五线谱行（不是对照谱、上面没有六线谱行；层归宿主）时生效，边界挨着简谱 / 六线谱 / 对照谱的照 HEAD（b 接管）；换页处不用（换页后从页顶重排）。sky＝0 照 HEAD */
+  const P16 = (()=>{
+    if(!V709.sky) return null;
+    const NT = song.voxNotations||[], DU = song.voxDual||[], X = vlCtx(), rows = [];
+    for(let vi=0; vi<song.voxVoices.length; vi++) if(!(X && X.lay(vi))) rows.push(vi);
+    const sR = vi=> isStaffNota(NT[vi]) && !DU[vi] && !(X && X.lay(vi+1) && DU[vi+1]), v0 = rows[0], vb = rows[rows.length-1];
+    if(!rows.length || song.tabVoices.length || !sR(v0) || !sR(vb)) return null;
+    return systems.map((sys, si)=>{ const S = sysM[si], mis = sys.measures.map(lm=>lm.mi); let F = -Infinity;
+      for(let k=1; k<rows.length; k++){ const u = rows[k-1], l = rows[k]; if(!sR(u) || !sR(l)) continue;
+        const f = (S.voxYs[l]-36) - (S.voxYs[u]-6) - (skyFl0(u, l, mis) - SKYP.other*7.5); if(f>F) F = f; }
+      return {B: S.voxYs[vb]-6, T: S.voxYs[v0]-36, F}; });
+  })();
+  const sysOff = si=>{ const o = sysM[si].h + M.gap; if(!P16 || si+1>=systems.length) return o;
+    const A = P16[si], B = P16[si+1], LL = Math.max(SKYP.sys*7.5, Math.max(A.F, B.F) + SKYP.sysPlus*7.5);
+    return Math.max(o, A.B + LL - B.T); };
   const pgFlow = H=>{
     const Y=[], N=[], Pg=[]; let pi=0, a=0, nat=top;
     /* 第 k 行与第 k+1 行之间可压＝k 的行底留白＋行间距＋k+1 的行顶留白 − PG_SQZ_CLR（两行墨迹净距下限）；任一边量不了（0）就只算另一边 */
@@ -15553,7 +15573,7 @@ function renderCore(){
       }
       N[si] = Y[si] = nat; Pg[si] = pi;
       if(sq){ let c=0; for(let k=a+1; k<=si; k++){ c += sq.q[k-1-a]; Y[k] = N[k] - Math.ceil(2*sq.O*c/sq.Q)/2; } }
-      nat += h + M.gap;
+      nat += P16? sysOff(si) : h + M.gap;   /* v70.9a P16（sky≥1 且两侧边界都是五线谱行；下一行换页时 nat 另起，这一项不用） */
     });
     const L = systems.length-1;
     return {Y, Pg, n:pi+1, cur: L>=0? Y[L] + sysM[L].h + M.gap : top};
