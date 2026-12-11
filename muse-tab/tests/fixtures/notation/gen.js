@@ -767,7 +767,7 @@ putJson(NOTA, 'fn_audit_chord.json', makeChordAudit());
       return { ex: x.ex, name: x.name, seedId: x.seedId || null, src: x.seedId ? 'seed' : 'make:' + x.make, song: x.seedId ? sd.data : vm.runInNewContext(fnSrc(x.make) + '\n' + x.make + '()', {}) };
     });
     putJson(NOTA, 'jp_phrase_breaks.json', { fixture: 'jp_phrase_breaks', spec: 'docs/spec-2026-12-v709.md §2.10.4（D-17）、§1.1 A19 / §7.2 B3',
-      note: '9 首简谱示例的数据拷贝；断言 B3：行首全在 4 小节边界（弱起扣 1、段落起点重新计数）、每行小节数是 4 的倍数、末行孤小节 0；v70.8.1 现状：送别 5+5+5+1，5 份 5+3（§1.1 A19）',
+      note: '9 首简谱示例的数据拷贝；断言 B3：行首全在 4 小节边界（弱起扣 1、段落起点重新计数）、每行小节数是 4 的倍数、末行孤小节 0；v70.8.1 现状：送别 5+5+5+1，4 份 5+3（EX11 / 13 / 15 / 17），EX18 4+4（§1.1 A19）',
       list });
   }
 

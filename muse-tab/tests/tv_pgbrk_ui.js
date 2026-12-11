@@ -33,9 +33,15 @@
        右栏「版式」页撤「本行」区与「页头…」行（区名「页码」）、行 2 无「页头与页码…」（右栏竖条 / 页签「版式」进页码区，命令面板 lay:meta 照旧聚焦页码开关）、
        输出 #flw-out-pnw 搬左栏（短读数 + 「改 A4」）——U1–U6 / U9 / U10 / U15 / U16 两种形态各跑（?next=0＝原断言）
    RL  数据红线：song 新增字段 ⊆ {M.pgbrk, L.pgno}（外加排版动作本来就写的现有字段 brk / pull / wf）；不新增 musetab-* 本机键
+   v70.9a 有意迁移（规格 docs/spec-2026-12-v709.md §6.4「写死几何 / 行结构」、§7.4 表 1）：夹具 L45 的「每行 4 小节、行首 0 4 8 12 16 …」在 V5c（jpPhrase）下变了，
+       规格表只点了 U1b / U1c / U2 / U2e（R5 只扰动了末行孤小节），实跑写死第 13 / 17 小节行首的各条都同因红——打开的每一页先把 V709.orphan、jpPhrase 置 0
+       （tests/v709/keys.js set；页面没有 V709 时什么也不做）跑原期望；
+   U20 V709＝1（照页面现值）：L45 的第 4 行行首从 layoutSystems() 取（不写死 13），选中该行「本行换页」悬停读数＝「第 N 小节起」、真实点击写 measures[N−1].pgbrk、
+       toast「已从第 N 小节起另起一页」、版面检查里那一行是第 2 页首行（规格 §7.4「行首改从 layoutSystems() 取」）
    env：MUSETAB_URL 被测页（缺省 ../index.html）· ONLY=U1,U9 · SHOTS=目录 存截图 · NEED_ENGINE=0（不要求引擎在场；缺省要求） */
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
+const K9 = require('./v709/keys.js');   /* v70.9a：断行两键置 0 跑原期望（§7.4 表 1） */
 const URL0 = process.env.MUSETAB_URL || 'file://' + path.resolve(__dirname, '../index.html');
 const withQ = (u, q) => { const i = u.indexOf('#'), base = i >= 0 ? u.slice(0, i) : u, h = i >= 0 ? u.slice(i) : ''; return base + (base.includes('?') ? '&' : '?') + q + h; };
 const CLASSICU = withQ(URL0, 'shell=classic'), NX0U = withQ(URL0, 'next=0');   /* v69.1 B：?next=0＝v69.0 形态 */
@@ -109,6 +115,7 @@ function INIT() {
     pg.on('pageerror', e => errs.push((o.tag || (w + 'x' + h)) + ' PAGEERR:' + e.message));
     await pg.goto(o.url || URL0); await pg.waitForTimeout(o.wait || 1200);
     await prep(pg);
+    if (!o.v709) await K9.set(pg, { orphan: 0, jpPhrase: 0 });   /* v70.9a 有意迁移：L45 按 v70.8.1 断行（每行 4 小节）跑原期望；o.v709＝照页面现值（U20） */
     pg.__ctx = ctx; return pg;
   };
   const close = pg => pg.__ctx.close();
@@ -641,9 +648,28 @@ function INIT() {
     await close(pg);
   }));
 
+  /* ===== U20（v70.9a）V709＝1：行首从 layoutSystems() 取 ===== */
+  if (want('U20')) for (const nx0 of [true, false]) jobs.push(() => SAFE('U20', 'U20' + (nx0 ? ' ?next=0' : ''), async () => {
+    const pg = await open(1440, 900, { tag: 'U20' + (nx0 ? '-nx0' : ''), url: nx0 ? NX0U : URL0, v709: true });
+    const X = nx0 ? '（?next=0）' : '（新形态）';
+    await L45(pg, 0);
+    const v = await EV(pg, () => (typeof V709 === 'object' && V709) ? { orphan: V709.orphan, jpPhrase: V709.jpPhrase } : null);
+    const rows = await EV(pg, () => { const pp = PRINT_PAGING; PRINT_PAGING = true; try { return layoutSystems().map(s => [s.measures[0].mi, s.measures[s.measures.length - 1].mi]); } finally { PRINT_PAGING = pp; } });
+    const r4 = rows[3], m = r4 ? r4[0] : -1;
+    await mode(pg, 'engrave');
+    await pick(pg, m + 1 <= (r4 ? r4[1] : m) ? m + 1 : m);
+    const a = await EV(pg, () => __tb());
+    await pg.click('#flw-eng-pbrk'); await settle(pg);
+    const b1 = await EV(pg, m => ({ pbs: __pbs(), toast: __toasts.slice(-1)[0], rep: (() => { const R = FLOW.lay.report(); if (!R) return null; const r = R.rows.find(x => x.m1 === m); const p1 = R.pageRanges[1]; return { pg: r ? r.pg : null, p1a: p1 ? p1.a : null }; })() }), m);
+    T('U20', !!v && !!r4 && a && a.title === '本行换页 · 第 ' + (m + 1) + ' 小节起' && J(b1.pbs) === J([m]) && b1.toast === '已从第 ' + (m + 1) + ' 小节起另起一页（Ctrl+Z 撤销）' && !!b1.rep && b1.rep.pg === 1 && b1.rep.p1a === m,
+      'U20 ' + X + 'V709＝1（' + J(v) + '）：L45 第 4 行行首从 layoutSystems() 取（第 ' + (m + 1) + ' 小节；行 ' + rows.slice(0, 5).map(r => (r[0] + 1) + '–' + (r[1] + 1)).join(' ') + ' …），选中该行悬停「本行换页 · 第 ' + (m + 1) + ' 小节起」、真实点击写换页、toast 与版面检查（第 2 页首行）同一小节',
+      J({ a, b1 }));
+    await close(pg);
+  }));
+
   await pool(jobs, 2);
   await b.close();
-  const order = ['U1', 'U2', 'U3', 'U4', 'U5', 'U6', 'U7', 'U8', 'U9', 'U10', 'U11', 'U12', 'U13', 'U14', 'U15', 'U16', 'U17', 'U18', 'U19'];
+  const order = ['U1', 'U2', 'U3', 'U4', 'U5', 'U6', 'U7', 'U8', 'U9', 'U10', 'U11', 'U12', 'U13', 'U14', 'U15', 'U16', 'U17', 'U18', 'U19', 'U20'];
   order.forEach(k => (OUT[k] || []).forEach(l => console.log(l)));
   Object.keys(OUT).filter(k => !order.includes(k)).forEach(k => OUT[k].forEach(l => console.log(l)));
   if (RL.length) { const bad = RL.filter(x => !x.ok); total++; if (!bad.length) pass++;

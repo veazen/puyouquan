@@ -26,11 +26,16 @@
    L12 打印媒体 / FLOW.snapHTML 里没有 #flw-rowt / .flw-pvfix / .flw-pvshort / .flw-pvhov；书写 #score 在进出排版前后逐字节相同
    L13 命令面板 lay:brk / lay:pull / lay:lock：Enter 执行与工具条同效（song JSON 对拍）；描边目标由 C 轨迁移表定（集成后判，ℹ️）
    RL  数据红线：本机键集合差 0；song 字段只多 brk / pull（排版动作本来就写）
+   v70.9a 有意迁移（规格 docs/spec-2026-12-v709.md §6.4 / §7.4 表 1「写死几何 / 行结构」）：以上各条都以《送别》v70.8.1 的 5+5+5+1（末行 1 小节）为前提，
+       打开的每一页先把 V709.orphan、jpPhrase 置 0（tests/v709/keys.js set；页面没有 V709 时什么也不做）跑原期望——规格表只点了 L4 / L5 / L9，
+       实跑 L1（主按钮「修 N 处」）、L8（与 v69.0 同名键对拍）、L11（行首 5 / 10）、L12（预览框 / 角标在场）同因红，一并迁移；
+   L14 （规格写「加 L10」，L10 已是「去重」，改号）V709 全 1：《送别》断行 4+4+4+4、版面检查没有问题、主按钮「输出」（修 N 处＝0）、无末行短角标
    env：MUSETAB_URL 被测页 · MUSETAB_BASE 基线页（缺省 git show 658d425:muse-tab/index.html；none＝本地显式跳过 L8）· ONLY=L1,L5 · SHOTS=目录 */
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), os = require('os');
 const { execFileSync } = require('child_process');
 const { runState } = require('./lib/textaudit/states.js');
+const K9 = require('./v709/keys.js');   /* v70.9a：断行两键置 0 跑原期望（§7.4 表 1） */
 const M = require('./lib/textaudit/metrics.js');
 const toUrl = u => /^file:/.test(u) ? u : 'file://' + path.resolve(u);
 const URL0 = process.env.MUSETAB_URL ? toUrl(process.env.MUSETAB_URL) : 'file://' + path.resolve(__dirname, '../index.html');
@@ -93,6 +98,7 @@ function INIT() {
     await pg.goto(o.url || URL0); await pg.waitForTimeout(1000);
     await pg.evaluate(() => { window.guardReplace = p => p(); window.SF_PLAYWAIT = false;
       try { const ot = toast; toast = function (m) { __toasts.push(String(m)); try { return ot.apply(this, arguments); } catch (_) {} }; } catch (_) {} });
+    if (!o.v709) await K9.set(pg, { orphan: 0, jpPhrase: 0 });   /* v70.9a 有意迁移：《送别》按 v70.8.1 断行（5+5+5+1）跑原期望；o.v709＝照页面现值（L14） */
     return pg; };
   const close = pg => pg._ctx.close().catch(() => {});
   const EV = (pg, f, a) => pg.evaluate(f, a);
@@ -399,6 +405,17 @@ function INIT() {
     const same = res[0].map((x, i) => x.m === res[1][i].m);
     T('L13', same.every(Boolean) && res[0].every(x => x.mode === 'engrave'), 'L13 命令面板「此处换行 / 并入上一行 / 锁定此行」Enter：先进排版，结果与行工具条同名键逐字节同', J({ same, modes: res[0].map(x => x.mode) }));
     NOTE('L13', '↑↓ 描边落在悬浮条 / 行工具条的真实控件：命令面板的描边表（FLOW.cmd AT）由 C 轨按规格 §5 C3 迁移表改，集成后在 tv_uicmd / 本条复核');
+  });
+
+  /* ================= L14 V709 全 1：《送别》断行 4+4+4+4、修 N 处＝0（v70.9a，规格 §7.4 表 1「加 L10」改号） ================= */
+  if (want('L14')) await SAFE('L14', async () => {
+    const pg = await open(1440, 900, { tag: 'L14', v709: true });
+    const v = await EV(pg, () => (typeof V709 === 'object' && V709) ? { orphan: V709.orphan, jpPhrase: V709.jpPhrase, sky: V709.sky } : null);
+    await EV(pg, () => __one(__P('送别'))); await eng(pg);
+    const a = await EV(pg, () => ({ rows: __rows(), btn: (document.querySelector('#flw-sb-go .flw-sb-l') || {}).textContent, plan: FLOW.lay.fixPlan().length, iss: FLOW.lay.report().issues.map(x => x.k), short: document.querySelectorAll('.flw-pvshort').length, dd: !!document.querySelector('#flw-sb-dd') && __vis('#flw-sb-dd') }));
+    T('L14', !!v && J(a.rows) === J([[0, 3], [4, 7], [8, 11], [12, 15]]) && a.btn === '输出' && a.plan === 0 && !a.iss.length && a.short === 0 && !a.dd,
+      'L14 V709 全 1（' + J(v) + '）：《送别》断行 4+4+4+4（两遍断行＋V5c）、版面检查没有问题、主按钮「输出」（修 N 处＝0）、无末行短角标与 ▾', J({ v, a }));
+    await close(pg);
   });
 
   /* ================= RL 数据红线 ================= */

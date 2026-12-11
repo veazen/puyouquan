@@ -12657,6 +12657,26 @@ function measureLayout(mea){
              tabs:mea.tabs.map(c=>fit(c)), voxes:mea.voxes.map((c, vi2)=>fit(c, isStaffNota((song.voxNotations||[])[vi2]), vi2))};
   return L;
 }
+/* v70.9a（规格 §2.10.2，键 jpPhrase）V5c 乐句断行的门（签名定死：W＝各小节自然宽、R＝刚杆宽、aw＝本谱可用行宽，同断行 DP 扣缩进）：
+   从曲首起每 4 小节一个完整窗口，「自然宽和 ≤1.15×aw 且 刚杆和 ≤aw」的窗口占 ≥75%，或纯和弦谱（song.chordOnly），则开门。不按记谱法、不按有无歌词判。
+   不传参（测试用，如 tv_layout T4）＝读 PHR_GATE 里当前 song、当前 PAGE_W 的结果；没有就先在 PRINT_PAGING 下跑一次 layoutSystems() 再读。
+   读点 V709.jpPhrase && (V709.sky || window.__v709Raw)：键为 0 时恒假。PHR_GATE＝WeakMap(song → Map(PAGE_W → 门))，layoutSystems 每次算好宽度后记一次。
+   var：render 可能早于此行求值（同 RENDER_OFF），layoutSystems 里用到时才建 */
+var PHR_GATE = null;
+function phrGate(W, R, aw){
+  if(!(V709.jpPhrase && (V709.sky || window.__v709Raw))) return false;
+  if(!arguments.length){
+    const s = song; if(!s) return false;
+    const look = ()=>{ const m = PHR_GATE && PHR_GATE.get(s); return (m && m.has(PAGE_W))? m.get(PAGE_W) : undefined; };
+    let v = look();
+    if(v===undefined){ const pp = PRINT_PAGING; PRINT_PAGING = true; try{ layoutSystems(); }catch(_){} finally{ PRINT_PAGING = pp; } v = look(); }
+    return !!v;
+  }
+  if(song && song.chordOnly) return true;
+  let ok = 0, tot = 0;
+  for(let a=0; a+3<W.length; a+=4){ let W4 = 0, R4 = 0; for(let k=a; k<a+4; k++){ W4 += W[k]; R4 += R[k]; } tot++; if(W4 <= 1.15*aw && R4 <= aw) ok++; }
+  return tot>0 && ok/tot >= 0.75;
+}
 function layoutSystems(){
   /* v70.8b FN1：本次排版的「小节→调」表（全谱无 keyTo 时 k 为 null＝快路径，和弦框照谱首调量宽，逐字节不变）；measureLayout 查表，量完还原 */
   if(!FN_KT || FN_KT.s!==song){ const f0=FN_KT; FN_KT=fnKeyTab(); try{ return layoutSystems(); } finally{ FN_KT=f0; } }
@@ -12734,13 +12754,22 @@ function layoutSystems(){
        一行跨过段落起点（起点落在行中间）另记 120 */
     const secSt = song.measures.map((m,k)=>{ if(k===0) return true; const pm=song.measures[k-1];
       return !!(m.repeatStart || m.label || m.volta || m.pgbrk===1 || (pm && (pm.repeatEnd || pm.sectionBar || pm.finalBar))); });   /* v68.5 换页处也是段落起点（乐句从这里重新数） */
+    /* v70.9a（规格 §2.10.2，键 jpPhrase）V5c 乐句断行：「4 小节能自然排进一行」的谱开门（phrGate：每个完整 4 小节窗口自然宽和 ≤1.15×行宽且刚杆和 ≤行宽的占 ≥75%，或纯和弦谱），
+       开门的谱照纯和弦谱的乐句罚分（行尾不在 4 小节边界 120、在 2 小节边界 35，段落起点重新数；一行跨段落起点 +120），另加压缩上限：多小节行自然宽 >1.25×行宽不可行。
+       门按本谱可用行宽（同 DP 的 aw，扣续行缩进）算一次，按 song 对象＋PAGE_W 记进 PHR_GATE（不传参的 phrGate() 读它）；键为 0 时门恒关，与 v70.8.1 逐字节相同 */
+    const phrOn = phrGate(W, R, availW - IND1);
+    { if(!PHR_GATE) PHR_GATE = new WeakMap(); let pm = PHR_GATE.get(song); if(!pm){ pm = new Map(); PHR_GATE.set(song, pm); } pm.set(PAGE_W, phrOn); }
     const phrPen = j=>{                       // 乐句计数从最近一个段落起点重新起算
-      if(!song.chordOnly || j>=n || secSt[j]) return 0;
+      if(!(song.chordOnly || phrOn) || j>=n || secSt[j]) return 0;
       let a=j; while(a>0 && !secSt[a]) a--;
       const k = j - a - ((a===0 && song.pickup)? 1 : 0);
       return k%4===0? 0 : k%2===0? 35 : 120;
     };
     const clsOf = (w, aw)=> w>aw? 0 : (w>=aw*0.87? 1 : (w>=aw*0.70? 2 : 3));
+    /* v70.9a（规格 §2.10.1，键 orphan）末行孤小节两遍断行：第一遍原代价（＝v70.8.1，开门的谱带乐句罚分）；末行是孤小节（只有 1 小节，或自然宽和 < 本行可用宽÷3；
+       行首是强制断点的不算）才排第二遍——孤小节罚 100（写在整条代价 if/else 之后、pull 罚分之前：插在 if/else 中间会断开链、键关着也改末行），
+       任一多小节行压缩比 (w−aw)/(w−rg) >0.5 不可行（continue：再往左可能刚杆更紧但不一定更压）；第二遍系统数不多于第一遍才采用（Verovio breaksNoWidow 同思路） */
+    const dpCuts = second=>{
     const cost = Array.from({length:n+1},()=>new Array(NC).fill(Infinity));
     const prev = Array.from({length:n+1},()=>new Array(NC).fill(null));
     cost[0][1] = 0;                          // 虚拟起点；i===0 时不计相邻惩罚，档位无所谓
@@ -12753,6 +12782,8 @@ function layoutSystems(){
         { const kb=(i<j-1 && KSW[i+1])||0; w += W[i]+kb; rg += R[i]+kb; rg2 += R2[i]+kb; }   // v64.9 行内换调号间隙
         const aw = availW - indOf(i);   /* v69.8 本行可用宽（首行声部名缩进；关着时＝availW） */
         if(i < j-1 && rg > aw && (rg > aw*SQZ || rg2 > aw)) break;    // 刚杆放不下＝排出来必然把字压重叠，再往左只会更挤（验收 L1：超 ≤2% 且真墨迹底放得下的除外）
+        if(phrOn && i < j-1 && w > aw*1.25) break;                     // v70.9a V5c 开门的谱：多小节行自然宽 >1.25×行宽不可行
+        if(second && i < j-1 && w > aw && (w-aw)/Math.max(1, w-rg) > 0.5) continue;   // v70.9a 两遍断行第二遍：多小节行压缩比 >0.5 不可行
         if(P[j-1] - P[i] > 0) continue;      // 区间内部跨了强制断点
         const lastFree = (j===n && w <= aw);   // 末行不拉伸，不计代价、不计相邻惩罚
         let pen;
@@ -12761,8 +12792,9 @@ function layoutSystems(){
           pen = 100*f*f*f; }
         else { const f = (w-aw)/Math.max(1, w-rg);                // 压缩：要吃掉的弹簧 / 可吃的弹簧
           pen = 100*Math.pow(Math.min(1.5, f), 3); }
+        if(second && j===n && i>0 && !fb[i] && (j-i===1 || w < aw/3)) pen += 100;   // v70.9a 两遍断行第二遍：末行孤小节罚 100
         if(i > 0 && song.measures[i].pull === 1 && song.measures[i].pgbrk !== 1) pen += PULL_PEN;    // 违反 pull：能不违反就不违反（v68.5 换页压过 pull：那里必然断开，不记罚分）
-        pen += pPen + (song.chordOnly && innerSec? 120 : 0);          // v64.7 纯和弦谱乐句断行
+        pen += pPen + ((song.chordOnly || phrOn) && innerSec? 120 : 0);          // v64.7 纯和弦谱乐句断行（v70.9a V5c 开门的谱同）
         const cj = clsOf(w, aw);
         for(let ci=0;ci<NC;ci++){
           if(cost[i][ci]===Infinity) continue;
@@ -12785,6 +12817,14 @@ function layoutSystems(){
       while(j>0){ const pr=prev[j][c]; cuts.unshift(pr.i); c=pr.ci; j=pr.i; }
     }
     cuts.push(n);
+    return cuts;
+    };
+    let cuts = dpCuts(false);
+    if(V709.orphan && (V709.sky || window.__v709Raw) && cuts.length>2){
+      const a0 = cuts[cuts.length-2]; let w0 = 0;
+      for(let k=a0;k<n;k++) w0 += W[k] + ((k>a0 && KSW[k])||0);
+      if((n-a0===1 || w0 < (availW-indOf(a0))/3) && !fb[a0]){ const c2 = dpCuts(true); if(c2.length <= cuts.length) cuts = c2; }
+    }
     for(let c=0;c<cuts.length-1;c++){
       const ind=indOf(cuts[c]), sys={measures:[], w:ind, ksEnd:(cuts[c+1]<n && KSE[cuts[c+1]])||0};
       if(RNP) sys.ind=ind;

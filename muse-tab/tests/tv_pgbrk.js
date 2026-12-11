@@ -21,6 +21,10 @@
    K  旧版兼容（PB22，需基线页）：v68.4 打开带新字段的谱不报错、改纸张不丢 pgno。
    Q  收尾回归：PN16 顶部页码与页首行真实上冒 ≥2mm（ENG-1）· PN17 跨页行那一页不印页码（ENG-3）· PB23 互动谱快照摘换页标记（ENG-5）· PB24 预览卡不显示页码（REG-4）。
    收尾另改：PN2 / PN3 / PN8 印页码时屏幕页码照画（UX-7）；R7 每行 − 遇下一行换页拒绝（UX-3 / REG-2）；拿不到基线时 CI 判红（REG-1，基线 SHA 见 pgbrk_ref.json）。
+   v70.9a 有意迁移（规格 docs/spec-2026-12-v709.md §6.4「写死几何 / 行结构：对应键置 0 跑原期望」、§7.4 表 1）：G / N / O 三段以夹具 L60 v70.8.1 的分页
+       （3 页、各页首小节 0 / 20 / 44、@12＋@16 → 4 页）与行（每行 4 小节）为前提，打开的页先把 V709 整行置 0（keys.js set(pg, '*', 0)；页面没有 V709 时什么也不做）跑原期望——
+       规格表点了 G0 / PB2–PB4 / PB10b / PB12 / PB14 / PN2 / PN4，实跑 PB5 / PB9 / PB13 / PB18b / PB20 / PB21 / PN9 / PN15 同因红（L60 的页数与行变了），一并迁移；
+       不变量 PN5 / PN7（N 段）与 Q 段 PN16 / PN17 / PN17b 仍在 V709＝1（页面现值）下跑（§6.4「不变量 V709＝1 必绿」）。
    env：MUSETAB_URL 被测页（缺省 ../index.html）· PGBRK_REF 基线页（文件路径或 file:// URL）· ONLY=Z,G 只跑部分。
    修前红修后绿：MUSETAB_URL 指向基线 71c9cce 复跑，Z 段全绿、其余各段红（见交付报告）。 */
 const { chromium } = require('playwright');
@@ -170,6 +174,7 @@ async function open(b, o) {
   let u = o.url || URL0; if (o.shell === 'classic') u = withQ(u, 'shell=classic');
   await pg.goto(u); await pg.waitForTimeout(1200);
   await pg.evaluate(() => { window.guardReplace = p => p(); try { hideStartPad(); } catch (_) {} });
+  if (o.v709off) await K9.set(pg, '*', 0);   /* v70.9a 有意迁移（§6.4）：V709 整行置 0 跑 v70.8.1 原期望（页面没有 V709 时 v709Set 直接返回） */
   return { ctx, pg, errs, close: () => ctx.close() };
 }
 const EV = (pg, fn, arg) => pg.evaluate(fn, arg).catch(e => ({ err: String(e.message || e).slice(0, 300) }));
@@ -271,7 +276,7 @@ const pdfPages = buf => buf ? (buf.toString('latin1').match(/\/Type\s*\/Page[^s]
 
     /* ================= G 分页几何 ================= */
     if (want('G')) {
-      const A = await open(b);
+      const A = await open(b, { v709off: true });
       const g = await EV(A.pg, () => { const run = f => { const s = __L60(); if (f) f(s); __ld(s); const o = __geo(); o.score = __h(__sc().innerHTML); o.mkW = __sc().querySelectorAll('.pgbrk-mk').length; return o; };
         const R = {};
         R.base = run(); R.pb12 = run(s => { s.measures[12].pgbrk = 1; }); R.pb14 = run(s => { s.measures[14].pgbrk = 1; });
@@ -328,7 +333,7 @@ const pdfPages = buf => buf ? (buf.toString('latin1').match(/\/Type\s*\/Page[^s]
       /* PB21 两种外壳一致 */
       { const fn = () => { const s = __L60(); s.measures[12].pgbrk = 1; s.measures[36].pgbrk = 1; s.layout.pgno = { on: true, pos: 'bo', start: 1, first: true }; __ld(s);
           const mkW = __sc().querySelectorAll('.pgbrk-mk').length; const o = __geo(); return { n: o.n, rows: __rows(o), sys: o.sys, fol: o.fol.map(f => [f.t, f.x, f.y, f.an]), mkW, pv: JSON.stringify(PV_GEO) }; };
-        const F = await open(b), C = await open(b, { shell: 'classic' });
+        const F = await open(b, { v709off: true }), C = await open(b, { shell: 'classic', v709off: true });
         const x = await EV(F.pg, fn), y = await EV(C.pg, fn);
         T(!x.err && !y.err && J(x) === J(y) && x.n === 3 && x.fol.length === 3 && x.mkW === 2, 'PB21 两种外壳一致（默认 / ?shell=classic）：同一份谱（换页 + 页码）的 PV_GEO / SYS_GEO / 每页首末小节 / 页码文字与坐标 / 标记个数全部相等',
           J({ same: J(x) === J(y), n: x.n, fol: x.fol, mk: x.mkW, err: x.err || y.err }));
@@ -337,7 +342,7 @@ const pdfPages = buf => buf ? (buf.toString('latin1').match(/\/Type\s*\/Page[^s]
 
     /* ================= N 页码 ================= */
     if (want('N')) {
-      const A = await open(b);
+      const A = await open(b, { v709off: true }), A1 = await open(b);   /* A1：不变量 PN5 / PN7 在 V709＝1（页面现值）下跑 */
       const r = await EV(A.pg, () => { const run = (pn, f) => { const s = __L60(); if (pn) s.layout.pgno = pn; if (f) f(s); __ld(s); return __geo(); };
         const R = {};
         R.off = run(null); R.bc = run({ on: true, pos: 'bc', start: 1, first: false }); R.bo1 = run({ on: true, pos: 'bo', start: 1, first: true });
@@ -384,7 +389,7 @@ const pdfPages = buf => buf ? (buf.toString('latin1').match(/\/Type\s*\/Page[^s]
             'PN8 打开再关上页码：开着时 .pageno 照画（3 个）、关上后 #score 与从未开过逐字节相同、song JSON 回到原样（layout 原样）；各一步撤销', J(p)); }
       }
       /* PN7 底部避让 + n_on ≥ n_off（L60 与另两份长谱，底部居中 / 底部外侧；顶部外侧另查首行） */
-      { const res = await EV(A.pg, () => { const out = [];
+      { const res = await EV(A1.pg, () => { const out = [];
           const mk = [['L60', () => __L60()], ['送别×4', () => { const s = __rep(PRESETS[10].make(), 4); s.layout = { fixed: true }; return s; }], ['钢琴×5', () => { const s = __rep(PRESETS[8].make(), 5); s.layout = { fixed: true }; return s; }],
             ['四部合唱×5', () => { const s = __rep(PRESETS[11].make(), 5); return s; }]];
           for (const [nm, f] of mk) {
@@ -412,7 +417,7 @@ const pdfPages = buf => buf ? (buf.toString('latin1').match(/\/Type\s*\/Page[^s]
             if (hit.length) res.push(pos + ':与页头相交 ' + hit.join('/')); }
           return { res, PAGE_W, MARGIN }; }, tag);
         const F = await open(b, { vp: { width: 390, height: 844 } });
-        const a = await one(A.pg, 'l60'), c = await one(A.pg, 'long'), d = await one(F.pg, 'long');
+        const a = await one(A1.pg, 'l60'), c = await one(A1.pg, 'long'), d = await one(F.pg, 'long');
         T(!a.err && !c.err && !d.err && !a.res.length && !c.res.length && !d.res.length, 'PN5 首页印页码（顶部外侧 / 底部外侧 / 底部居中）不与页头任何文字（曲名、演唱、署名、1=X、速度、变调夹）相交、不出纸——L60、长曲名长署名（1440 与 390 手机编辑）',
           J({ l60: a.res || a.err, long: c.res || c.err, phone: d.res || d.err, phoneW: d.PAGE_W + '/' + d.MARGIN }));
         allErrs.push(...F.errs); await F.close(); }
@@ -446,12 +451,12 @@ const pdfPages = buf => buf ? (buf.toString('latin1').match(/\/Type\s*\/Page[^s]
           t.remove(); pv.remove();
           return { pages: o && o.pages, fol, mk, mk2, same: __h(__sc().innerHTML) === h0 && JSON.stringify(PV_GEO) === g0 && JSON.stringify(SYS_GEO) === sy0 }; });
         T(!r3.err && r3.pages === 3 && r3.fol === '3,2,1' && r3.mk === 0 && r3.mk2 === 0 && r3.same, 'PN15 离屏渲染（renderOffscreen 全部行、不裁切；renderPreview）：带页码的谱离屏 svg 里每页一个页码、没有换页标记；#score / PV_GEO / SYS_GEO 不变', J(r3)); }
-      allErrs.push(...A.errs); await A.close();
+      allErrs.push(...A.errs, ...A1.errs); await A.close(); await A1.close();
     }
 
     /* ================= O 成品 ================= */
     if (want('O')) {
-      const A = await open(b);
+      const A = await open(b, { v709off: true });
       const SETUP = () => { const s = __L60(); s.measures[0].pgbrk = 1; s.measures[12].pgbrk = 1; s.measures[36].pgbrk = 1; s.layout.pgno = { on: true, pos: 'bo', start: 1, first: false }; __ld(s); };
       /* PB12 打印切片 · PB18（打印） · PN9（打印的页码） */
       const r = await EV(A.pg, SETUP => { (new Function(SETUP))();
@@ -506,7 +511,7 @@ const pdfPages = buf => buf ? (buf.toString('latin1').match(/\/Type\s*\/Page[^s]
       }
       allErrs.push(...A.errs); await A.close();
       /* PB18（观看态）· PB11 窄屏观看长卷 */
-      const viewer = async (vp, tag) => { const P = await open(b, { vp });
+      const viewer = async (vp, tag) => { const P = await open(b, { vp, v709off: true });
         const v = await EV(P.pg, async () => { const s = __L60(); s.measures[12].pgbrk = 1; s.measures[36].pgbrk = 1; s.layout.pgno = { on: true, pos: 'bc', start: 1, first: false };
           const oa = apiCall; apiCall = async p => { if (/^\/pub\/scores\//.test(p)) return { score: { id: 'tvpgbrk01', title: '换页测试', data: s, author: 'x' } }; return {}; };
           try { await openRemotePub('tvpgbrk01'); } finally { apiCall = oa; }

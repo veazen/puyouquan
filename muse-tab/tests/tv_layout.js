@@ -98,14 +98,19 @@ const F = process.env.MUSETAB_URL || 'file://' + path.resolve(__dirname, '../ind
     'T3 同弦十六分连奏：双位数品位相邻净距仍 ≥2.5px（旧口径一律 13 的列距下必然粘连）', JSON.stringify(r));
 
   // T4 DP 断行优于贪心（真实预设曲谱）
-  r = await pg.evaluate(`(()=>{
+  /* v70.9a 有意迁移（规格 docs/spec-2026-12-v709.md §2.10.2 / §6.4 / §7.4 表 1）：V5c 开门的谱按乐句断行、两遍断行为躲末行孤小节宁可多罚——都不再只看宽度。
+     原期望（不劣于贪心、行数不增、至少一首严格改进）在 V709.orphan＝jpPhrase＝0 下照跑（T4）；V709＝1 时照纯和弦谱先例排除开门的谱（规格 :108 那一行），
+     剩下的谱（只剩门关的）仍须不劣于贪心、行数不增（T4b；只剩一两首、不再要求严格改进）。页面没有 V709 时两遍同口径 */
+  const K9 = require('./v709/keys.js');
+  const T4RUN = `(()=>{
     /* DP 优化的是「各行拉伸比偏离 1 的平方和」，不是方差——用同一目标函数比才有意义 */
     const st=a=>{const x=a.slice(0,-1); if(!x.length) return null;
       return +x.reduce((s,v)=>s+(v-1)*(v-1),0).toFixed(4);};
     const res=[];
     PRESETS.forEach((P,i)=>{
       loadSong(P.make()); blurSel=true; render();
-      if(song.chordOnly) return;   /* v64.7 B8 ③ 纯和弦谱按乐句断行（4/2 小节）优先于拉伸均匀度，不参与「DP 不劣于贪心」的纯宽度比较 */
+      if(song.chordOnly || (typeof phrGate==='function' && phrGate())) return;   /* v64.7 B8 ③ 纯和弦谱按乐句断行（4/2 小节）优先于拉伸均匀度，不参与「DP 不劣于贪心」的纯宽度比较；
+         v70.9a（规格 §2.10.2 / §7.4 有意迁移）V5c 开门的谱同理排除（phrGate() 不传参＝读 PHR_GATE 里当前谱、当前版宽的门；键置 0 / 页面没有 phrGate 时门恒关＝v70.8.1） */
       const AV=PAGE_W-2*MARGIN-STAFF_HEAD_W;
       const nat=song.measures.map(m=>measureLayout(m).w);
       if(nat.length<4) return;
@@ -124,9 +129,15 @@ const F = process.env.MUSETAB_URL || 'file://' + path.resolve(__dirname, '../ind
       行数不增:cmp.every(x=>x.dp行<=x.g行),
       有严格改进:cmp.some(x=>x.dp代价<x.g代价-1e-4 || x.dp行<x.g行),
       明细:cmp.slice(0,4)};
-  })()`);
+  })()`;
+  const k0 = await K9.set(pg, { orphan: 0, jpPhrase: 0 });
+  r = await pg.evaluate(T4RUN);
   T(r.DP不差于贪心 && r.行数不增 && r.有严格改进,
-    'T4 DP 断行：预设曲谱上「拉伸比偏离 1 的平方和」不劣于贪心、行数不增、且至少一首严格改进', JSON.stringify(r));
+    'T4 DP 断行：预设曲谱上「拉伸比偏离 1 的平方和」不劣于贪心、行数不增、且至少一首严格改进（V709.orphan＝jpPhrase＝0，v70.8.1 口径）', JSON.stringify(r));
+  await K9.set(pg, k0);
+  r = await pg.evaluate(T4RUN);
+  T(r.DP不差于贪心 && r.行数不增,
+    'T4b V709＝1：排除纯和弦谱与 V5c 开门的谱后，其余预设「拉伸比偏离 1 的平方和」仍不劣于贪心、行数不增（参与 ' + r.n + ' 首）', JSON.stringify(r));
 
   // T5 压缩行里刚杆仍在（净距为正）
   r = await pg.evaluate(HELP + `(()=>{
