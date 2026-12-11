@@ -24,7 +24,8 @@
    读数（window.*）：__pmNC 不收敛系统数 · __pmPassMax 最大遍号（0 起）· __pmDrop 量 ll 时丢弃的框数 · __skyMs / __skyN / __skyPairs / __skyRows（__SKYP）
    口径：FAB＝{__PM, __PMF, __PMA, __PMZ, AV_LCLR:7.5, __PMONLY, __PMPAD, __PMO2, __PMP}（≈L0：竖向＋页框＋断行，探针 A / revgeo）；
          FINAL＝FAB＋{__TXBX, __TXA0, __P16L, __NOSL}（定稿口径；§1.0 inkNeed 自测、§2.12 性能检查①、§3.12 / A15 C17 先量、撑满原型都在它上面做）。
-   用法：node tests/lib/v709_probe.js [--src 文件] [--out 文件] [--selftest | --inkneed]（--inkneed＝geom_census.inkNeed 自测，§1.0）
+   用法：node tests/lib/v709_probe.js [--src 文件] [--out 文件] [--selftest | --inkneed | --perf [--rounds N] | --c17]
+         （--inkneed＝geom_census.inkNeed 自测，§1.0；--perf＝性能检查①，§2.12；--c17＝普查 C17 先量，§8.3 0b 第 7 项）
          const VP = require('./lib/v709_probe'); const f = VP.build().file; await page.goto('file://' + f); await VP.setSwitches(page, VP.FINAL);
    env：CHROMIUM_PATH（--selftest）。 */
 const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
@@ -424,6 +425,134 @@ async function inkSelftest(o) {
   return { rows, ok: !errs.length };
 }
 
+/* ---------- 性能检查①（--perf；规格 §2.12 检查①、§8.3 0b 第 5 项）：天际线的门口径耗时，复核「超 ½ 余量 → O1 必做」并记基数 ----------
+   P6c 口径（tv_perf2 同一测法）：120 小节分层钢琴，真实按键，帧时间＝事件时间戳→rAF→setTimeout0，每块 4 笔去首笔、交替成块 o.rounds 轮（缺省 4；四档各一页、每轮轮换先后、块前静置 1.5s）；
+   另记每笔同步 render() 合计耗时（不含等 rAF 的帧对齐，噪声小，用来读「天际线加了多少」）；
+   四个页面 / 档位交替：v70.2（7ec1273，门的基准）、e828b57（HEAD）、探针页开关全关（≈HEAD）、探针页定稿口径 FINAL（近似天际线，无 O1 缓存、无撑满）。
+   门＝v70.2 中位 ×1.15＋20；内部预算（§2.12）＝HEAD＋½×(门−HEAD)；另记多排一遍的笔数（__pmPassMax>0）与 avPads（探针的天际线测量在其中）每笔耗时。
+   T4 口径（tv_offscreen 同一量法）：EXAMPLES 21 份只排首行（maxSystems 1）引擎耗时 out.ms，各 5 次取中位，探针页全关 vs FINAL */
+async function perfCheck(o) {
+  o = o || {};
+  const { chromium } = require('playwright');
+  const B = build(o), H = baseFile();
+  const R702 = (() => { const t = path.join(os.tmpdir(), 'perf2_ref_7ec127359276.html');
+    if (!fs.existsSync(t) || fs.statSync(t).size < 1e5) fs.writeFileSync(t, execFileSync('git', ['-C', ROOT, 'show', '7ec1273592762925a8d13478a3fb406a4bfe0370:muse-tab/index.html'], { maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] }));
+    return t; })();
+  const Vn = (d, du, x) => Object.assign({ dur: du, dotted: false, deg: d, acc: '', oct: 0, lyrics: [], tie: false }, x || {});
+  const PS = { v: 3, title: '双声部长谱', key: 'C', beats: 4, unit: 4, tempo: 90, lyricLines: 0, instKey: 'piano', capo: 0, customChords: {}, tabVoices: [],
+    voxVoices: ['右手', '右手·2', '左手', '左手·2'], voxNotations: ['staff', 'staff', 'bass', 'bass'], voxLayer: [null, 1, null, 1], voxGroups: [{ type: 'brace', from: 0, to: 3 }],
+    mixer: { 'vox:0': { on: true, solo: false, inst: 'piano', vol: 1, pan: null }, 'vox:1': { on: true, solo: false, inst: 'piano', vol: 1, pan: null, lay: 1 },
+      'vox:2': { on: true, solo: false, inst: 'piano', vol: 1, pan: null }, 'vox:3': { on: true, solo: false, inst: 'piano', vol: 1, pan: null, lay: 1 } },
+    measures: Array.from({ length: 120 }, (_, mi) => ({ tabs: [], repeatStart: false, repeatEnd: false, voxes: [
+      [Vn(5, 8), Vn(6, 8), Vn(5, 8), Vn(3, 8), Vn(1, 4, { oct: 1 }), Vn(7, 4)], [Vn(3, 2), Vn(1, 2)],
+      [Vn(1, 4, { oct: -1 }), Vn(5, 4, { oct: -1 }), Vn(3, 4, { oct: -1 }), Vn(5, 4, { oct: -1 })],
+      mi % 2 ? [Vn(0, 2, { hid: 1 }), Vn(1, 2, { oct: -2 })] : [Vn(1, 1, { oct: -2 })]] })) };
+  const q = a => { const s = a.filter(x => x != null && !isNaN(x)).sort((x, y) => x - y); if (!s.length) return { med: NaN, q1: NaN, q3: NaN, n: 0 };
+    const at = p => { const i = (s.length - 1) * p, lo = Math.floor(i), hi = Math.ceil(i); return s[lo] + (s[hi] - s[lo]) * (i - lo); };
+    return { med: +at(0.5).toFixed(1), q1: +at(0.25).toFixed(1), q3: +at(0.75).toFixed(1), n: s.length }; };
+  const br = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/opt/pw-browsers/chromium' });
+  const errs = [];
+  const open = async f => { const ctx = await br.newContext({ viewport: { width: 1440, height: 900 } }); const pg = await ctx.newPage();
+    await pg.addInitScript(() => { window.SF_PLAYWAIT = false; try { localStorage.setItem('musetab-humanize', 'off'); } catch (_) {} });
+    pg.on('pageerror', e => errs.push(e.message)); pg.on('dialog', d => d.dismiss().catch(() => {}));
+    await pg.goto('file://' + f); await pg.waitForTimeout(1500); await pg.evaluate(() => document.fonts.ready);
+    await pg.evaluate(s0 => { window.guardReplace = p => p(); try { hideStartPad(); } catch (_) {} loadSong(JSON.parse(JSON.stringify(s0)));
+      sel = { mi: 60, row: 'vox', vi: 0, ci: 0, si: 1 }; clampSel(); render(); try { document.activeElement.blur(); } catch (_) {} }, PS);
+    return { ctx, pg }; };
+  /* 每笔另记同步 render() 合计耗时（__rMs，不含等 rAF 的帧对齐，噪声小得多；全局函数可经 window 换包装，同 avPads） */
+  const strokes = async (pg, n) => { const fr = [], ex = [], pm = [], rm = [];
+    await pg.waitForTimeout(1500);   /* 块前静置：上一块（可能是另一页）的延后工作做完再量 */
+    for (let i = 0; i < n; i++) {
+      await pg.evaluate(() => { window.__pf = null; window.__pmPassMax = 0; window.__padsMs = 0; window.__rMs = 0; const st = e => { window.removeEventListener('keydown', st, true); const t0 = e.timeStamp;
+        requestAnimationFrame(() => setTimeout(() => { window.__pf = performance.now() - t0; }, 0)); }; window.addEventListener('keydown', st, true); });
+      await pg.keyboard.press(String(i % 5 + 1)); await pg.waitForTimeout(950);
+      const r = await pg.evaluate(() => [window.__pf, window.__pmPassMax || 0, window.__padsMs || 0, window.__rMs || 0]); fr.push(r[0]); ex.push(r[1]); pm.push(r[2]); rm.push(r[3]);
+    }
+    return { fr: fr.slice(1), ex: ex.slice(1), pm: pm.slice(1), rm: rm.slice(1) }; };
+  /* 四档各开一页（探针全关 / FINAL 也分两页、开关只在打开时设一次）：四页收到同一串按键、谱面同步演进，与 P6c「两页各敲各的」对称
+     （同一页来回切开关会让这一页多敲一倍、光标走到别处，两档不可比） */
+  const Z = await open(R702), HH = await open(H), P0 = await open(B.file), PF = await open(B.file);
+  for (const [X, fl] of [[P0, {}], [PF, FINAL]]) { await setSwitches(X.pg, fl); await X.pg.evaluate(() => { render(); render(); render(); }); }
+  const wrapR = pg => pg.evaluate(() => { const o = render; window.render = function () { const t0 = performance.now(); try { return o.apply(this, arguments); } finally { window.__rMs = (window.__rMs || 0) + performance.now() - t0; } }; });
+  for (const X of [Z, HH, P0, PF]) await wrapR(X.pg);
+  for (const X of [P0, PF]) await X.pg.evaluate(() => { const o = avPads; window.avPads = function () { const t0 = performance.now(); try { return o.apply(this, arguments); } finally { window.__padsMs = (window.__padsMs || 0) + performance.now() - t0; } }; });
+  const P = PF;
+  const z = [], h = [], ph = [], pf = []; let exH = 0, exF = 0, nH = 0, nF = 0; const pmH = [], pmF = [], rz = [], rh = [], rph = [], rpf = [];
+  const rounds = o.rounds || 4;
+  /* 四档每轮轮换先后（第 r 轮从第 r 档起），先后次序的偏差摊平（tv_perf2 P6c 固定「v70.2 先、本版后」） */
+  const ARMS = [
+    async () => { const s = await strokes(Z.pg, 4); z.push(...s.fr); rz.push(...s.rm); },
+    async () => { const s = await strokes(HH.pg, 4); h.push(...s.fr); rh.push(...s.rm); },
+    async () => { const s = await strokes(P0.pg, 4); ph.push(...s.fr); rph.push(...s.rm); pmH.push(...s.pm); exH += s.ex.filter(x => x > 0).length; nH += s.ex.length; },
+    async () => { const s = await strokes(PF.pg, 4); pf.push(...s.fr); rpf.push(...s.rm); pmF.push(...s.pm); exF += s.ex.filter(x => x > 0).length; nF += s.ex.length; }];
+  for (let r = 0; r < rounds; r++) for (let k = 0; k < ARMS.length; k++) await ARMS[(r + k) % ARMS.length]();
+  const pages = await P.pg.evaluate(() => PV_GEO && PV_GEO.n);
+  const qz = q(z), qh = q(h), qph = q(ph), qpf = q(pf), gate = +(qz.med * 1.15 + 20).toFixed(1), bud = +(qh.med + (gate - qh.med) / 2).toFixed(1), budP = +(qph.med + (gate - qph.med) / 2).toFixed(1);
+  /* T4：只排首行引擎耗时 */
+  const t4 = async fl => { await setSwitches(P.pg, fl); return P.pg.evaluate(() => { const ms = [];
+    for (let i = 0; i < EXAMPLES.length; i++) { const L = []; for (let k = 0; k < 5; k++) { const svg = document.body.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'svg'));
+      const r = renderOffscreen({ song: migrate(EXAMPLES[i].make()), target: svg, maxSystems: 1, paperW: 660 }); L.push(r ? r.ms : NaN); svg.remove(); } L.sort((a, b) => a - b); ms.push(L[2]); }
+    const s = ms.slice().sort((a, b) => a - b); return { med: +s[Math.floor(s.length / 2)].toFixed(2), p95: +s[Math.min(s.length - 1, Math.floor(s.length * 0.95))].toFixed(2), max: +s[s.length - 1].toFixed(2) }; }); };
+  const T4h = await t4({}), T4f = await t4(FINAL);
+  await br.close();
+  const qrz = q(rz), qrh = q(rh), qrph = q(rph), qrpf = q(rpf);
+  /* 配对差：四页收到同一串按键，第 j 笔在四页上是同一处改动——逐笔相减再取中位，去掉「哪一笔改哪里」的笔间差（噪声主来源） */
+  const pd = (A, Bv) => q(A.map((x, j) => x - Bv[j]));
+  const PD = { frame: { finalMinusOff: pd(pf, ph), headMinusOff: pd(h, ph), headMinusV702: pd(h, z) }, render: { finalMinusOff: pd(rpf, rph), headMinusOff: pd(rh, rph), headMinusV702: pd(rh, rz) } };
+  const R = { v702: qz, head: qh, probeOff: qph, probeFinal: qpf, gate, headMargin: +(gate - qh.med).toFixed(1), budget: bud, budgetProbeOff: budP,
+    renderMs: { v702: qrz, head: qrh, probeOff: qrph, probeFinal: qrpf, finalMinusOff: +(qrpf.med - qrph.med).toFixed(1) }, paired: PD, skyAvPads: pd(pmF, pmH),
+    finalMinusOff: +(qpf.med - qph.med).toFixed(1), halfMargin: +((gate - qph.med) / 2).toFixed(1), overBudget: +(qpf.med - budP).toFixed(1),
+    extraPassOff: exH + '/' + nH, extraPassFinal: exF + '/' + nF, avPadsMsOff: q(pmH), avPadsMsFinal: q(pmF), pagesFinal: pages, T4off: T4h, T4final: T4f, errs: errs.slice(0, 3) };
+  console.log('性能检查①（定稿口径探针页，' + rounds + ' 轮交替成块，每块 4 笔去首笔）');
+  console.log('  P6c 帧时间中位 [IQR]：v70.2 ' + qz.med + ' [' + qz.q1 + '–' + qz.q3 + '] · HEAD ' + qh.med + ' [' + qh.q1 + '–' + qh.q3 + '] · 探针全关 ' + qph.med + ' [' + qph.q1 + '–' + qph.q3 + '] · 探针 FINAL ' + qpf.med + ' [' + qpf.q1 + '–' + qpf.q3 + '] ms');
+  console.log('  门＝v70.2×1.15＋20＝' + gate + 'ms；HEAD 余量 ' + R.headMargin + 'ms；内部预算（HEAD＋½ 余量）' + bud + 'ms；以探针全关为 HEAD 时 ½ 余量 ' + R.halfMargin + 'ms、预算 ' + budP + 'ms');
+  console.log('  同步 render() 每笔中位 [IQR]（不含帧对齐）：v70.2 ' + qrz.med + ' [' + qrz.q1 + '–' + qrz.q3 + '] · HEAD ' + qrh.med + ' [' + qrh.q1 + '–' + qrh.q3 + '] · 探针全关 ' + qrph.med + ' [' + qrph.q1 + '–' + qrph.q3 + '] · 探针 FINAL ' + qrpf.med + ' [' + qrpf.q1 + '–' + qrpf.q3 + '] ms；FINAL−全关 ＋' + R.renderMs.finalMinusOff + 'ms');
+  const fP = x => x.med + ' [' + x.q1 + '–' + x.q3 + ']';
+  console.log('  逐笔配对差中位 [IQR]：帧时间 FINAL−全关 ' + fP(PD.frame.finalMinusOff) + '、HEAD−全关（应≈0，噪声）' + fP(PD.frame.headMinusOff) + '、HEAD−v70.2 ' + fP(PD.frame.headMinusV702)
+    + '｜render() FINAL−全关 ' + fP(PD.render.finalMinusOff) + '、HEAD−全关 ' + fP(PD.render.headMinusOff) + '、HEAD−v70.2 ' + fP(PD.render.headMinusV702) + ' ms');
+  /* 判读：帧时间逐笔噪声 ±15ms（配对差的 IQR，HEAD−全关同一谱面也一样宽），所以天际线增量的主读数用 avPads 逐笔配对差（天际线测量就在 avPads 里，噪声 ±1.5ms）；
+     ½ 余量两种：本机这一次（gate−HEAD）/2，与规格 §2.12 的 CI 口径（HEAD 余量约 7ms → ½≈3.6ms，集成人从 CI 日志取实数） */
+  const sky = R.skyAvPads.med, CI_HALF = 3.6;
+  console.log('  天际线增量：avPads 逐笔配对差 ＋' + sky + 'ms [' + R.skyAvPads.q1 + '–' + R.skyAvPads.q3 + ']（主读数）· 帧时间配对差中位 ＋' + PD.frame.finalMinusOff.med + ' · 两档中位差 ＋' + R.finalMinusOff + 'ms');
+  console.log('  ½ 余量：本机本次 ' + R.halfMargin + 'ms → ' + (sky > R.halfMargin ? '超' : '未超') + '；规格 CI 口径约 ' + CI_HALF + 'ms → ' + (sky > CI_HALF ? '超（O1 必做，复核成立）' : '未超（O1 仍按规格必做）'));
+  console.log('  多排一遍：全关 ' + R.extraPassOff + '、FINAL ' + R.extraPassFinal + '；avPads 每笔中位 全关 ' + R.avPadsMsOff.med + 'ms、FINAL ' + R.avPadsMsFinal.med + 'ms（FINAL 占帧时间 ' + (100 * R.avPadsMsFinal.med / qpf.med).toFixed(1) + '%）；FINAL 页数 ' + pages);
+  console.log('  T4 只排首行引擎耗时（EXAMPLES 21 份，中位 / P95 / 最大 ms）：全关 ' + T4h.med + ' / ' + T4h.p95 + ' / ' + T4h.max + ' · FINAL ' + T4f.med + ' / ' + T4f.p95 + ' / ' + T4f.max + '（门中位 ≤10，内部预算 ≤8）');
+  if (errs.length) console.log('  pageerror：' + errs.slice(0, 3).join(' | '));
+  console.log(JSON.stringify(R));
+  return R;
+}
+
+/* ---------- C17 先量（--c17；规格 §8.3 0b 第 7 项、审核② geo-m12、§1.1 A15）：定稿口径探针页上普查 C17（tv_v697col G 段同口径：allSamples＋预设 16，pageW 870），
+   与 e828b57（HEAD）、FAB（无 tx/bx）并列；>215（C17_MAX）就按曲列出差额，供按键归因（不升门） ---------- */
+async function c17Check(o) {
+  o = o || {};
+  const GC = require('../geom_census');
+  const { chromium } = require('playwright');
+  const B = build(o), H = baseFile();
+  const br = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/opt/pw-browsers/chromium' });
+  const run = async (f, fl) => {
+    const pg = await (await br.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); const errs = []; pg.on('pageerror', e => errs.push(e.message));
+    await pg.goto('file://' + f); await pg.waitForTimeout(2000); await pg.evaluate(() => document.fonts.ready);
+    if (fl) await setSwitches(pg, fl);
+    const R = await GC.census(pg, GC.allSamples(), { pageW: 870 }), G = GC.groupCounts(R), per = {};
+    R.per.forEach(p => { const n = p.pairs.filter(x => { const [a, b] = x.cat.split('×'), g = GC.GROUPS.find(q => q.test(a, b)); return g && g.id === 'C17'; }).length; if (n) per[p.name] = n; });
+    const others = Object.values(G).filter(g => g.grp !== 'J' && g.id !== 'C17' && !g.info && g.n).map(g => g.id + ' ' + g.n);
+    await pg.close(); return { n: G.C17.n, cats: G.C17.cats, per, others, errs };
+  };
+  const h = await run(H, null), f = await run(B.file, FINAL), a = await run(B.file, FAB);
+  await br.close();
+  const d = {}; Object.keys(Object.assign({}, h.per, f.per)).forEach(k => { const v = (f.per[k] || 0) - (h.per[k] || 0); if (v) d[k] = v; });
+  const fmtC = r => r.n + '（' + Object.entries(r.cats).map(([k, v]) => k + ' ' + v).join(' · ') + '）';
+  console.log('C17 先量（门 C17_MAX＝215；全部样本 ' + (GC.allSamples().length + 16) + ' 份，870）');
+  console.log('  HEAD e828b57：' + fmtC(h) + '｜定稿口径 FINAL：' + fmtC(f) + '｜FAB（无 tx/bx）：' + fmtC(a));
+  console.log('  FINAL − HEAD 按曲：' + (JSON.stringify(d) === '{}' ? '无差' : JSON.stringify(d)) + '｜FINAL 其余进门类非 0：' + (f.others.join('、') || '无'));
+  console.log('  ' + (f.n <= 215 ? '✅ FINAL C17 ≤215，不用归因' : '❌ FINAL C17 >215：按上面按曲差额逐键归因（§2.10.1：断行两键离开天际线会到 217），不升门'));
+  const errs = h.errs.concat(f.errs, a.errs); if (errs.length) console.log('  pageerror：' + errs.slice(0, 3).join(' | '));
+  return { head: h.n, final: f.n, fab: a.n, diff: d, others: f.others, errs };
+}
+
+module.exports.c17Check = c17Check;
+module.exports.perfCheck = perfCheck;
 module.exports.inkSelftest = inkSelftest;
 module.exports.measureLib = measureLib; module.exports.gapStats = gapStats; module.exports.v3Bad = v3Bad; module.exports.fillStats = fillStats; module.exports.capStats = capStats;
 module.exports.selftest = selftest; module.exports.EXPECT = EXPECT;
@@ -433,5 +562,7 @@ if (require.main === module) {
   const o = { src: arg('--src'), out: arg('--out') };
   if (A.includes('--selftest')) selftest(o).then(ok => process.exit(ok ? 0 : 1)).catch(e => { console.error(e); process.exit(2); });
   else if (A.includes('--inkneed')) inkSelftest(o).then(r => process.exit(r.ok ? 0 : 1)).catch(e => { console.error(e); process.exit(2); });
+  else if (A.includes('--c17')) c17Check(o).then(r => process.exit(r.final <= 215 && !r.errs.length ? 0 : 1)).catch(e => { console.error(e); process.exit(2); });
+  else if (A.includes('--perf')) perfCheck(Object.assign(o, { rounds: +arg('--rounds') || 4 })).then(r => process.exit(r.errs.length ? 1 : 0)).catch(e => { console.error(e); process.exit(2); });
   else { const B = build(o); console.log(B.file + '\nsha256 ' + B.sha256 + (B.fromBase ? (B.sha256 === OUT_SHA256 ? '（＝规格探针页 pm_nosl.html）' : '（≠规格探针页 pm_nosl.html！）') : '')); }
 }
