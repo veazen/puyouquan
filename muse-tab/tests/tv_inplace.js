@@ -18,7 +18,7 @@
    env：MUSETAB_URL 被测页 · MUSETAB_BASE 基线页 · ONLY=Z,H,R,P,D,KS · SHOTS=目录 */
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
-const V708S = require('./v708_snap.js');   /* v70.8 第 0 步：谱面快照改读 fixtures/v708_off_snap.json（v707 冻结）；在模块顶层载入——CI 浏览器不同须现场重生基线时，子进程在套件开浏览器之前跑完 */
+const V709S = require('./v709_snap.js');   /* v70.9 第 0 步（规格 v709 §6.2）：谱面快照改读 fixtures/v709_off_snap.json（v708 冻结；v70.8 第 0 步起曾读 v708_off_snap.json）；在模块顶层载入——CI 浏览器不同须现场重生基线时，子进程在套件开浏览器之前跑完 */
 const URL0 = process.env.MUSETAB_URL || 'file://' + path.resolve(__dirname, '../index.html');
 const withQ = (u, q) => { const i = u.indexOf('#'), base = i >= 0 ? u.slice(0, i) : u, h = i >= 0 ? u.slice(i) : ''; return base + (base.includes('?') ? '&' : '?') + q + h; };
 const REF = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'inplace_ref.json'), 'utf8')); } catch (_) { return {}; } })();
@@ -163,9 +163,9 @@ function HELP() {
         J({ classic: d1, next0: d2, eg: d1[0] ? [cl[d1[0]].slice(0, 200), bc[d1[0]].slice(0, 200)] : d2[0] ? [n0[d2[0]].slice(0, 200), b0[d2[0]].slice(0, 200)] : null }));
       /* 规矩 1：#score 逐字节不变（新形态 vs 基线新外壳；两边都钉住右栏＝同一几何） */
       const sN = await grab(URL0, 'Z-score-nx', { pin: true, scoreOnly: true }), sB = await grab(BASEU, 'Z-score-base', { pin: true, scoreOnly: true });
-      /* v70.7 基线前移②（v70.8 第 0 步起改认 fixtures/v708_off_snap.json 的 inplace 段，--write-snap708；下同）：送别带力度，v70.7 力度字形与谱面字体使 #score 与 658d425 不同——改认仓库内 v70.7 快照 fixtures/v707_off_snap.json 的 inplace 段（--write-snap707） */
-      const V7 = V708S, z3a = V7.eqOrSnap('inplace', 'Z3|score', String(sN.score), String(sB.score)), z3b = V7.eqOrSnap('inplace', 'Z3|e4', String(sN.e4), String(sB.e4)); V7.flush();
-      T('Z', z3a && z3b && sN.e4.length > 1000, 'Z3 新形态 #score innerHTML 与基线新外壳逐字节相同，或＝v70.8 快照（送别 · 四处时值不符的吉他弹唱谱；红点 / 面板都在 #score 之外）', J({ a: sN.score === sB.score, b: sN.e4 === sB.e4, a7: z3a, b7: z3b, n: [sN.e4.length, sB.e4.length] }));
+      /* v70.7 基线前移②（v70.8 第 0 步起改认 fixtures/v708_off_snap.json、v70.9 第 0 步起改认 v709_off_snap.json 的 inplace 段，--write-snap709；下同）：送别带力度，v70.7 力度字形与谱面字体使 #score 与 658d425 不同——改认仓库内 v70.7 快照 fixtures/v707_off_snap.json 的 inplace 段（--write-snap707） */
+      const V7 = V709S, z3a = V7.eqOrSnap('inplace', 'Z3|score', String(sN.score), String(sB.score)), z3b = V7.eqOrSnap('inplace', 'Z3|e4', String(sN.e4), String(sB.e4)); V7.flush();
+      T('Z', z3a && z3b && sN.e4.length > 1000, 'Z3 新形态 #score innerHTML 与基线新外壳逐字节相同，或＝v70.9 快照（送别 · 四处时值不符的吉他弹唱谱；红点 / 面板都在 #score 之外）', J({ a: sN.score === sB.score, b: sN.e4 === sB.e4, a7: z3a, b7: z3b, n: [sN.e4.length, sB.e4.length] }));
     }
   });
   async function raw(pg) { await raf(pg); }

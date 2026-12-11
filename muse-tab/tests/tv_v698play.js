@@ -19,7 +19,7 @@ const URL0 = process.env.MUSETAB_URL ? toUrl(process.env.MUSETAB_URL) : 'file://
 const withQ = (u, q) => u + (u.includes('?') ? '&' : '?') + q;
 const ONLY = (process.env.ONLY || '').split(',').map(s => s.trim()).filter(Boolean);
 const want = k => !ONLY.length || ONLY.includes(k);
-const V7 = require('./v708_snap.js');   /* v70.7 基线前移②：Z2 谱面快照（v70.8 第 0 步起读 fixtures/v708_off_snap.json 的 v698play 段，--write-snap708；v707 冻结） */
+const V7 = require('./v709_snap.js');   /* v70.7 基线前移②：Z2 谱面快照（v70.8 第 0 步起读 fixtures/v708_off_snap.json、v70.9 第 0 步起读 v709_off_snap.json 的 v698play 段，--write-snap709；v708 冻结） */
 const REF_COMMIT = 'cd08ca0';   /* v69.8 第 0 步（四组共同的起点） */
 const LIB = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'api', 'seed-library.json'), 'utf8'));
 let pass = 0, total = 0; const fails = [];
@@ -187,11 +187,11 @@ const FIX_S = XHEAD
         const stGr = await EV(A.pg, L => L.map(x => (x.song.voxVoices || []).some((_, vi) => isStaffNota((x.song.voxNotations || [])[vi]) && (x.song.measures || []).some(m => ((m.voxes || [])[vi] || []).some(c => c && (c.grace || c.graceA))))), ALL);
         /* v70.7 基线前移②：谱面改比仓库内快照 fixtures/v707_off_snap.json 的 v698play 段（v70.7 集成页输出，E8 / T9 已含在内；见 v707_snap.js）；MusicXML / 播放 / MIDI 仍对 cd08ca0 现场比 */
         const S7 = V7.WRITE ? null : V7.section('v698play'), W7 = {};
-        if (!V7.WRITE && !S7) badS.push('缺快照 v708_off_snap.json 的 v698play 段');
+        if (!V7.WRITE && !S7) badS.push('缺快照 v709_off_snap.json 的 v698play 段');
         ALL.forEach((x, i) => { if (V7.WRITE) { W7[x.name] = V7.H1(offA[i]); return; }
           if (S7 && !V7.snapEq('v698play', x.name, V7.H1(offA[i]), S7.h[x.name])) badS.push(x.name); });
         if (V7.WRITE) V7.save('v698play', W7);
-        T(!badS.length && (V7.WRITE || Object.keys(S7.h).length === ALL.length), 'Z2 离屏谱面：' + ALL.length + ' 份（16 预设 + 曲库 ' + LIB.length + '）与 v70.8 快照（' + V7.BASE + '，v708_off_snap.json）逐字节相同（v69.8 的 E8 / T9 已含在快照里）',
+        T(!badS.length && (V7.WRITE || Object.keys(S7.h).length === ALL.length), 'Z2 离屏谱面：' + ALL.length + ' 份（16 预设 + 曲库 ' + LIB.length + '）与 v70.9 快照（' + V7.BASE + '，v709_off_snap.json）逐字节相同（v69.8 的 E8 / T9 已含在快照里）',
           badS.join('、'));
         /* 播放事件 / MIDI：没有「会变」记号的谱逐条 / 逐字节相同；有的列出类别与变化条数 */
         const KEYS = ['ferm', 'stacc', 'accent', 'ped', 'ramp', 'longGrace', 'tempos', 'tieSlur'];

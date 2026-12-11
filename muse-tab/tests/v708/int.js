@@ -31,16 +31,11 @@ const STRIP707 = s0 => { const s = JSON.parse(JSON.stringify(s0)); ['voxClefOct'
   (s.measures || []).forEach(m => { delete m.tempos; [m.voxes, m.tabs].forEach(R => (R || []).forEach(cs => (cs || []).forEach(c => { if (!c) return; delete c.syl; delete c.tieSlur; delete c.trem2;
     ['grace', 'graceA'].forEach(k => { if (c[k] && typeof c[k] === 'object') delete c[k].slash; }); }))); });
   return s; };
-/* 被测页的 V708 全置 0 副本：源码里 `const V708 = {…};` 恰一处（独占一行），各键值换 0，写进 os.tmpdir() */
+/* 被测页的全置 0 副本：v70.9 第 0 步起改调 tests/v709/keys.js 的 offPage（规格 docs/spec-2026-12-v709.md §7.4 表 1、§8.3 0a 第 3 项）——
+   `const V708 = {…};` 与 `const V709 = {…};` 两行同置 0（各须恰一处、独占一行）：V709 全 0＝v70.8.1 谱面、V708 再全 0＝v70.7，与 19d2dd7 对拍的口径不变 */
 const allOffPage = f => {
   if (!f) throw new Error('被测页不是 file:// 地址');
-  const src = fs.readFileSync(f, 'utf8'), re = /^const V708 = \{([^}]*)\};$/mg, hit = src.match(re) || [];
-  if (hit.length !== 1) throw new Error('「const V708 = {…};」应恰一处、独占一行，实为 ' + hit.length + ' 处');
-  const line = hit[0], body = line.slice('const V708 = {'.length, -2);
-  const out = src.replace(line, 'const V708 = {' + body.split(',').map(p => p.split(':')[0].trim() + ':0').join(', ') + '};');
-  const t = path.join(os.tmpdir(), 'pyq_v708off_' + crypto.createHash('sha1').update(out).digest('hex').slice(0, 12) + '.html');
-  if (!fs.existsSync(t)) { const x = t + '.' + process.pid; fs.writeFileSync(x, out); fs.renameSync(x, t); }
-  return t;
+  return require('../v709/keys.js').offPage(f, { v708: true, v709: true });
 };
 /* 页内（N3）：一首老谱的载入 JSON / MusicXML / MIDI / 播放调度；tieOff＝只把 V708.tieK 临时置 0 取 MusicXML / MIDI（TB4 例外核对）。
    播放调度的记法同 tv_v698play 的 __play（四个发声函数全记录、时间相对起播原点、6 位）。
@@ -228,17 +223,18 @@ module.exports = {
              （CI 浏览器不同 → 按 snap_src.js 口径「现场重生」，即 ①）。字体豁免：比的是 SVG 标记，PQ 字体子集（v70.8 补字）不进谱面 SVG，导出 PNG 的内嵌字体不在此比 */
           let F = null, fe = '';
           try { F = allOffPage(fileOf(ctx.URL0)); } catch (e) { fe = e.message; }
-          if (!F) T(false, 'N4 建不出 V708 全置 0 的副本', fe);
+          if (!F) T(false, 'N4 建不出 V708 / V709 全置 0 的副本', fe);
           else {
             const Z = await open('x=1', { url: 'file://' + F });
             for (const p of [Z, R]) await EV(p.pg, N4_HELP);
             const ins = OLDIN.map(x => ({ name: x.name, song: x.lib ? STRIP707(x.song) : x.song }));
             const offZ = await EV(Z.pg, L => L.map(s => __n4off(s)), ins.map(x => x.song)), offR = await EV(R.pg, L => L.map(s => __n4off(s)), ins.map(x => x.song));
             const zeros = await EV(Z.pg, () => Object.values(V708).every(v => v === 0) && Object.keys(V708).length);
+            const z709 = await EV(Z.pg, () => typeof V709 === 'object' && Object.values(V709).every(v => v === 0) && Object.keys(V709).length);   /* v70.9 第 0 步：V709 行同置 0（keys.offPage） */
             const live = [], snap = [];
             if (offZ.err || offR.err) live.push('出错 ' + (offZ.err || offR.err));
             else ins.forEach((x, i) => { if (offZ[i] !== offR[i]) live.push(x.name); });
-            T(!live.length && zeros === 16, 'N4① V708 16 个常量全置 0：' + ins.length + ' 份老谱离屏谱面与 v70.7 页（' + V707.commit.slice(0, 7) + '）现场渲染逐字节（字体豁免：只比谱面 SVG）', J({ zeros, diff: live.slice(0, 8) }));
+            T(!live.length && zeros === 16 && z709 > 0, 'N4① V708 16 个常量与 V709 ' + z709 + ' 个常量全置 0：' + ins.length + ' 份老谱离屏谱面与 v70.7 页（' + V707.commit.slice(0, 7) + '）现场渲染逐字节（字体豁免：只比谱面 SVG）', J({ zeros, z709, diff: live.slice(0, 8) }));
             const S7 = loadJ(path.join(ctx.TESTS, 'fixtures', 'v707_off_snap.json')).v698nota, d = SS.decide({ browser: V707.browser, blob: V707.blob, commit: V707.commit }, F);
             if (d.mode === 'direct') {
               if (!S7 || !S7.h) snap.push('冻结快照缺 v698nota 段');

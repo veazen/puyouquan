@@ -12,7 +12,7 @@
      direct  浏览器相同（或快照没有来源记录）→ 直接比快照，不同就红；
      same    浏览器不同、被测页面 blob＝来源 blob → 同一页面：照旧比，不同处按同页放行并逐项列出（上面 v70.7 的规则）；
      regen   浏览器不同、页面也不同 → 在当前浏览器里现场渲染来源页面重生基线再比：srcPage 取来源页面（本地没有该提交就 git fetch --no-tags --depth=1 origin <commit>，
-             取出的页面须与记录的 blob 相同），各快照的使用方各自决定怎么重生——v708_snap.js 与 tv_v705data Z2 用「同一套件以 MUSETAB_URL=<来源页面> 跑写快照模式、
+             取出的页面须与记录的 blob 相同），各快照的使用方各自决定怎么重生——v708_snap.js（v70.9 起 v709_snap.js）与 tv_v705data Z2 用「同一套件以 MUSETAB_URL=<来源页面> 跑写快照模式、
              写到临时文件」的子进程（regenChild）；tv_v706eng / tv_v706int 本来就支持现场基线（V706_REF），直接把回落副本（VOX_LAYER_DRAW 置 0）指给它。
              取不到来源页面（没记来源提交、取不到提交、页面 blob 对不上）或重生失败一律判红（打 ❌ 行），绝不静默放行。
    日志：放行与现场重生都打「ℹ️ … 快照放行 / 现场重生 …」行（run_all.js 对通过的套件也回显这两类行）。
@@ -66,7 +66,7 @@ const excuse = (where, key) => {
   (log[where] = log[where] || []).push(key);
   return true;
 };
-/* 新快照（记录自带来源，v708_snap.js 用）：why＝decide(...).why，mode 必须是 same 才调 */
+/* 新快照（记录自带来源，v708_snap.js / v709_snap.js 用）：why＝decide(...).why，mode 必须是 same 才调 */
 const excuseBy = (where, key, why) => { (log[where] = log[where] || []).push(key); log[where].why = why; return true; };
 /* 放行清单：进程退出时逐段打印（套件不用另调） */
 const report = where => {
@@ -154,11 +154,11 @@ if (require.main === module && process.argv.includes('--write')) {
   fs.writeFileSync(FILE, JSON.stringify({ note: 'v70.7 CI 修：仓库内谱面快照（v706_ref_snap.json 的 eng / int 段、v705data_base.json 的 Z2、v706_v705_base.json）的来源——生成时的被测页面 sha1 与浏览器版本（见 tests/snap_src.js）；v70.8 第 0 步补 commit（来源提交，CI 现场重生基线用）与 blob（页面 git blob）；v70.8 集成起 v707_off_snap.json 冻结、不再由本记录描述（来源＝线上 v70.7 19d2dd7，见 tests/v708/int.js N4）', page: p, browser: b, commit: commitFor(bl), blob: bl }, null, 1) + '\n');
   console.log('→ ' + FILE + '：' + p + ' · ' + b);
 }
-/* 补记来源提交：node snap_src.js --stamp [提交，缺省 HEAD]——v708_off_snap.json 里 blob＝该提交 index.html、commit 为空的段补上 */
+/* 补记来源提交：node snap_src.js --stamp [提交，缺省 HEAD]——v709_off_snap.json（v70.9 第 0 步起；v708_off_snap.json 冻结）里 blob＝该提交 index.html、commit 为空的段补上 */
 if (require.main === module && process.argv.includes('--stamp')) {
   const i = process.argv.indexOf('--stamp'), c = String(git(['rev-parse', (process.argv[i + 1] && !/^--/.test(process.argv[i + 1])) ? process.argv[i + 1] : 'HEAD'])).trim();
   const bl = String(git(['rev-parse', c + ':' + PAGE_REL])).trim();
-  const F8 = process.env.V708_SNAP_FILE || path.join(__dirname, 'fixtures', 'v708_off_snap.json');   /* V708_SNAP_FILE：自测钩子（同 v708_snap.js） */
+  const F8 = process.env.V709_SNAP_FILE || path.join(__dirname, 'fixtures', 'v709_off_snap.json');   /* V709_SNAP_FILE：自测钩子（同 v709_snap.js） */
   let all = null; try { all = JSON.parse(fs.readFileSync(F8, 'utf8')); } catch (_) {}
   if (!all) { console.log('❌ 读不到 ' + F8); process.exit(1); }
   const hit = Object.keys(all).filter(k => all[k] && all[k].src && all[k].src.blob === bl && !all[k].src.commit);

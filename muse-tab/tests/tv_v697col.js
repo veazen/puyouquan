@@ -32,7 +32,7 @@ const GC = require('./geom_census');
 const toUrl = u => /^file:/.test(u) ? u : 'file://' + path.resolve(u);
 const URL0 = process.env.MUSETAB_URL ? toUrl(process.env.MUSETAB_URL) : 'file://' + path.resolve(__dirname, '../index.html');
 const withQ = (u, q) => u + (u.includes('?') ? '&' : '?') + q;
-const V7 = require('./v708_snap.js');   /* v70.7 基线前移②：B4 谱面快照（v70.8 第 0 步起读 fixtures/v708_off_snap.json 的 v697col 段，--write-snap708；v707 冻结） */
+const V7 = require('./v709_snap.js');   /* v70.7 基线前移②：B4 谱面快照（v70.8 第 0 步起读 fixtures/v708_off_snap.json、v70.9 第 0 步起读 v709_off_snap.json 的 v697col 段，--write-snap709；v708 冻结） */
 const ONLY = (process.env.ONLY || '').split(',').map(s => s.trim()).filter(Boolean);
 /* v70.8 有意迁移（规格 §4.3 / D-26 ⑤）：Z1 作废——它证明的是 v69.7 普查标记那一版「关标记时与 v69.6 e8dc1c8 逐字节相同」，此后各版有意改谱面早已不成立；
    标记零副作用由 Z2 / Z3 管，谱面由 B4 与 tv_v698nota 快照管。ONLY 含 Z1 或给了 V697_REF 时只打一行说明、不再跑（V697_REF 仍供 B4 用） */
@@ -324,7 +324,7 @@ const refUrl = () => {
           renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(s.song))), target: svg, paperW: 870, crop: true }); const h = svg.innerHTML; svg.remove(); return h; }), JP);
         if (V7.WRITE && Array.isArray(now)) V7.save('v697col', Object.fromEntries(JP.map((x, i) => [x.name, V7.H1(now[i])])));
         else { const diff = Array.isArray(now) ? JP.filter((x, i) => V7.H1(now[i]) !== S7.h[x.name] && !(S7.h[x.name] != null && V7.excuse('v697col', x.name))).map(x => x.name) : ['运行失败'];
-          T(JP.length >= 8 && JP.length === Object.keys(S7.h).length && !diff.length, 'B4 纯简谱 / 六线谱谱面（' + JP.length + ' 份，含预设）离屏输出与 v70.8 快照（' + V7.BASE + '，v708_off_snap.json）逐字节相同', diff.join('、') || JP.length + ' / ' + JP.length); }
+          T(JP.length >= 8 && JP.length === Object.keys(S7.h).length && !diff.length, 'B4 纯简谱 / 六线谱谱面（' + JP.length + ' 份，含预设）离屏输出与 v70.9 快照（' + V7.BASE + '，v709_off_snap.json）逐字节相同', diff.join('、') || JP.length + ' / ' + JP.length); }
         allErrs.push(...A.errs); await A.close();
       }
       const RU = S7 || V7.WRITE ? null : refUrl();
