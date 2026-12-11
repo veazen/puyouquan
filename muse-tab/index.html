@@ -12669,7 +12669,8 @@ function measureLayout(mea){
 /* v70.9a（规格 §2.10.2，键 jpPhrase）V5c 乐句断行的门（签名定死：W＝各小节自然宽、R＝刚杆宽、aw＝本谱可用行宽，同断行 DP 扣缩进）：
    从曲首起每 4 小节一个完整窗口，「自然宽和 ≤1.15×aw 且 刚杆和 ≤aw」的窗口占 ≥75%，或纯和弦谱（song.chordOnly），则开门。不按记谱法、不按有无歌词判。
    不传参（测试用，如 tv_layout T4）＝读 PHR_GATE 里当前 song、当前 PAGE_W 的结果；没有就先在 PRINT_PAGING 下跑一次 layoutSystems() 再读。
-   读点 V709.jpPhrase && (V709.sky || window.__v709Raw)：键为 0 时恒假。PHR_GATE＝WeakMap(song → Map(PAGE_W → 门))，layoutSystems 每次算好宽度后记一次。
+   读点 V709.jpPhrase && (V709.sky || window.__v709Raw)：键为 0 时恒假。PHR_GATE＝WeakMap(song → Map(PAGE_W → 本版宽实际是否按乐句断))，layoutSystems 每次断完行记一次
+   （主会话裁定 ⑦：门开、且乐句断行结果没有 f＞0.5 的多小节行——有则须比原代价断行少系统——才算按乐句断；纯和弦谱恒按乐句）。
    var：render 可能早于此行求值（同 RENDER_OFF），layoutSystems 里用到时才建 */
 var PHR_GATE = null;
 function phrGate(W, R, aw){
@@ -12765,11 +12766,14 @@ function layoutSystems(){
       return !!(m.repeatStart || m.label || m.volta || m.pgbrk===1 || (pm && (pm.repeatEnd || pm.sectionBar || pm.finalBar))); });   /* v68.5 换页处也是段落起点（乐句从这里重新数） */
     /* v70.9a（规格 §2.10.2，键 jpPhrase）V5c 乐句断行：「4 小节能自然排进一行」的谱开门（phrGate：每个完整 4 小节窗口自然宽和 ≤1.15×行宽且刚杆和 ≤行宽的占 ≥75%，或纯和弦谱），
        开门的谱照纯和弦谱的乐句罚分（行尾不在 4 小节边界 120、在 2 小节边界 35，段落起点重新数；一行跨段落起点 +120），另加压缩上限：多小节行自然宽 >1.25×行宽不可行。
-       门按本谱可用行宽（同 DP 的 aw，扣续行缩进）算一次，按 song 对象＋PAGE_W 记进 PHR_GATE（不传参的 phrGate() 读它）；键为 0 时门恒关，与 v70.8.1 逐字节相同 */
+       门按本谱可用行宽（同 DP 的 aw，扣续行缩进）算一次；断完行按 song 对象＋PAGE_W 把「本版宽实际是否按乐句断」记进 PHR_GATE（不传参的 phrGate() 读它）；键为 0 时门恒关，与 v70.8.1 逐字节相同 */
     const phrOn = phrGate(W, R, availW - IND1);
-    { if(!PHR_GATE) PHR_GATE = new WeakMap(); let pm = PHR_GATE.get(song); if(!pm){ pm = new Map(); PHR_GATE.set(song, pm); } pm.set(PAGE_W, phrOn); }
+    /* 主会话裁定 ⑦（2026-12-11）V5c 整谱采用：phrUse＝本版宽实际是否按乐句断。门开的谱先按乐句断；结果里有多小节行压缩比 f＞0.5（与两遍断行第二遍同口径；
+       含 pull 连接的行不算，裁定 ⑥）而原代价断行系统数不多于它，就整谱不采用、回到原代价（第一遍＝v70.8.1）——不逐行另找别的对齐（逐行不可行会让 DP 找出 2 小节错位的「对齐」，乐句上没意义）。
+       纯和弦谱照 v70.8.1 恒按乐句（裁定 ⑤，不判）。PHR_GATE 记 phrUse（不传参的 phrGate() 读的是「本版宽实际按乐句断」），在下面采用判据之后写 */
+    let phrUse = phrOn;
     const phrPen = j=>{                       // 乐句计数从最近一个段落起点重新起算
-      if(!(song.chordOnly || phrOn) || j>=n || secSt[j]) return 0;
+      if(!(song.chordOnly || phrUse) || j>=n || secSt[j]) return 0;
       let a=j; while(a>0 && !secSt[a]) a--;
       const k = j - a - ((a===0 && song.pickup)? 1 : 0);
       return k%4===0? 0 : k%2===0? 35 : 120;
@@ -12782,16 +12786,18 @@ function layoutSystems(){
     for(let k=1;k<n;k++) PUL[k] = PUL[k-1] + (song.measures[k].pull===1? 1 : 0);
     /* v70.9a（规格 §2.10.1，键 orphan）末行孤小节两遍断行：第一遍原代价（＝v70.8.1，开门的谱带乐句罚分）；末行是孤小节（只有 1 小节，或自然宽和 < 本行可用宽÷3；
        行首是强制断点的不算）才排第二遍——孤小节罚 100（写在整条代价 if/else 之后、pull 罚分之前：插在 if/else 中间会断开链、键关着也改末行），
-       任一多小节行压缩比 (w−aw)/(w−rg) >0.5 不可行（continue：再往左可能刚杆更紧但不一定更压）；第二遍系统数不多于第一遍才采用（Verovio breaksNoWidow 同思路） */
-    const dpCuts = second=>{
+       任一多小节行压缩比 (w−aw)/(w−rg) >0.5 不可行（continue：再往左可能刚杆更紧但不一定更压）；第二遍系统数不多于第一遍才采用（Verovio breaksNoWidow 同思路）。
+       主会话裁定 ⑦（2026-12-11）：第二遍先只重排末两行（from＝倒数第二行行首、c0＝再前一行的密度档，前面各行照第一遍），见下面「先末两行」 */
+    const dpCuts = (second, from, c0)=>{
+    from = from || 0;
     const cost = Array.from({length:n+1},()=>new Array(NC).fill(Infinity));
     const prev = Array.from({length:n+1},()=>new Array(NC).fill(null));
-    cost[0][1] = 0;                          // 虚拟起点；i===0 时不计相邻惩罚，档位无所谓
-    for(let j=1;j<=n;j++){
+    cost[from][c0==null? 1 : c0] = 0;        // 虚拟起点；i===0 时不计相邻惩罚，档位无所谓（只排末两行时＝前一行的档，相邻惩罚照算）
+    for(let j=from+1;j<=n;j++){
       let w = KSE[j]||0, rg = KSE[j]||0, rg2 = KSE[j]||0;   // v64.9 行末提示调号的宽先记上
       const pPen = phrPen(j);
       let innerSec = false;                   // 本行（i..j-1）中间是否夹着段落起点
-      for(let i=j-1;i>=0;i--){
+      for(let i=j-1;i>=from;i--){
         if(i < j-1 && secSt[i+1]) innerSec = true;
         { const kb=(i<j-1 && KSW[i+1])||0; w += W[i]+kb; rg += R[i]+kb; rg2 += R2[i]+kb; }   // v64.9 行内换调号间隙
         const aw = availW - indOf(i);   /* v69.8 本行可用宽（首行声部名缩进；关着时＝availW） */
@@ -12801,7 +12807,7 @@ function layoutSystems(){
            主会话裁定 ⑤（2026-12-11）：纯和弦谱（song.chordOnly）不受此上限，照 v70.8.1（已有乐句罚分，只受刚杆约束）——小节里只有和弦名、没有符头可撞，
            刚杆判断已防重叠；4 小节一行是和弦谱惯例，窄版宽（新建面板预览 630）下也应保持；于是 jpPhrase 对纯和弦谱零改动。
            裁定 ⑥：含 pull 连接的候选行也不受此上限；再往左的行只有在左边还有 pull（PUL[i]>0）时才可能含 pull 连接，所以那时 continue、否则照旧 break（没有 pull 的谱逐字节同前） */
-        if(phrOn && !song.chordOnly && i < j-1 && !pullRow && w > aw*1.25){ if(PUL[i] > 0) continue; break; }
+        if(phrUse && !song.chordOnly && i < j-1 && !pullRow && w > aw*1.25){ if(PUL[i] > 0) continue; break; }
         if(second && i < j-1 && !pullRow && w > aw && (w-aw)/Math.max(1, w-rg) > 0.5) continue;   // v70.9a 两遍断行第二遍：多小节行压缩比 >0.5 不可行（裁定 ⑥：含 pull 连接的行不判）
         if(P[j-1] - P[i] > 0) continue;      // 区间内部跨了强制断点
         const lastFree = (j===n && w <= aw);   // 末行不拉伸，不计代价、不计相邻惩罚
@@ -12813,7 +12819,7 @@ function layoutSystems(){
           pen = 100*Math.pow(Math.min(1.5, f), 3); }
         if(second && j===n && i>0 && !fb[i] && (j-i===1 || w < aw/3)) pen += 100;   // v70.9a 两遍断行第二遍：末行孤小节罚 100
         if(i > 0 && song.measures[i].pull === 1 && song.measures[i].pgbrk !== 1) pen += PULL_PEN;    // 违反 pull：能不违反就不违反（v68.5 换页压过 pull：那里必然断开，不记罚分）
-        pen += pPen + ((song.chordOnly || phrOn) && innerSec? 120 : 0);          // v64.7 纯和弦谱乐句断行（v70.9a V5c 开门的谱同）
+        pen += pPen + ((song.chordOnly || phrUse) && innerSec? 120 : 0);          // v64.7 纯和弦谱乐句断行（v70.9a V5c 开门且采用的谱同）
         const cj = clsOf(w, aw);
         for(let ci=0;ci<NC;ci++){
           if(cost[i][ci]===Infinity) continue;
@@ -12833,17 +12839,40 @@ function layoutSystems(){
     { let endC=0, best=Infinity;
       for(let c=0;c<NC;c++) if(cost[n][c]<best){ best=cost[n][c]; endC=c; }
       let j=n, c=endC;
-      while(j>0){ const pr=prev[j][c]; cuts.unshift(pr.i); c=pr.ci; j=pr.i; }
+      while(j>from){ const pr=prev[j][c]; cuts.unshift(pr.i); c=pr.ci; j=pr.i; }
     }
     cuts.push(n);
     return cuts;
     };
-    let cuts = dpCuts(false);
-    if(V709.orphan && (V709.sky || window.__v709Raw) && cuts.length>2){
-      const a0 = cuts[cuts.length-2]; let w0 = 0;
-      for(let k=a0;k<n;k++) w0 += W[k] + ((k>a0 && KSW[k])||0);
-      if((n-a0===1 || w0 < (availW-indOf(a0))/3) && !fb[a0]){ const c2 = dpCuts(true); if(c2.length <= cuts.length) cuts = c2; }
+    /* 行量（同 DP 的 w / rg / aw）：行 [a, b) 的自然宽、刚杆宽、可用宽与压缩比 f（不压缩为 0） */
+    const rowM = (a, b)=>{ let w = KSE[b]||0, rg = KSE[b]||0;
+      for(let k=a;k<b;k++){ const kb=(k>a && KSW[k])||0; w += W[k]+kb; rg += R[k]+kb; }
+      const aw = availW - indOf(a); return {w, rg, aw, f: w>aw? (w-aw)/Math.max(1, w-rg) : 0}; };
+    const orphanEnd = cs=>{ const a0 = cs[cs.length-2]; return cs.length>2 && !fb[a0] && (n-a0===1 || rowM(a0, n).w < (availW-indOf(a0))/3); };   // 末行孤小节（行首是强制断点的不算）
+    const maxF = cs=>{ let m = 0; for(let c=0;c<cs.length-1;c++){ const a = cs[c], b = cs[c+1]; if(b-a<2 || PUL[b-1] > PUL[a]) continue; m = Math.max(m, rowM(a, b).f); } return m; };   // 多小节行最大压缩比（含 pull 连接的行不算，裁定 ⑥）
+    /* 主会话裁定 ⑦（2026-12-11）孤小节先末两行（机制：去会情人版宽 840 下第二遍全曲重排把断点挪到 17|18、25|26、50|51、58|59，拆了四条长弧，C17 +8）：
+       末行孤立（行首不是强制断点）时 T＝只重排末两行（孤行与前一行，前面各行照第一遍），G＝全曲重排（原第二遍）。
+       T 末行不孤、系统数不多于第一遍，且 G 不可采用 / G 末行仍孤 / T 系统数少于 G / 系统数相同而 T 的最大压缩比不大于 G → 用 T（不挪前面的断点）；
+       否则 G 系统数不多于第一遍 → 用 G；都不成保留第一遍。键为 0 时原样返回 */
+    const orphanOn = !!(V709.orphan && (V709.sky || window.__v709Raw));
+    const deOrphan = cs=>{
+      if(!(orphanOn && cs.length>2 && orphanEnd(cs))) return cs;
+      let T2 = null;
+      if(cs.length > 3){ const t = cs[cs.length-3], r0 = rowM(cs[cs.length-4], t);
+        T2 = cs.slice(0, cs.length-3).concat(dpCuts(true, t, clsOf(r0.w, r0.aw))); }
+      const G2 = dpCuts(true), gOk = G2.length <= cs.length;
+      if(T2 && !orphanEnd(T2) && T2.length <= cs.length
+        && (!gOk || orphanEnd(G2) || T2.length < G2.length || (T2.length === G2.length && maxF(T2) <= maxF(G2) + 1e-9))) return T2;
+      return gOk? G2 : cs;
+    };
+    let cuts = deOrphan(dpCuts(false));
+    /* 主会话裁定 ⑦（2026-12-11）V5c 整谱采用（机制：去会情人 840 下乐句网格（弱起扣 1）的断点落在句首弱起长弧上，拆弧后半弧压扁穿音，C17 +4；
+       那份乐句断行要把弱起行与段落线前的 6 小节行压到 f 0.58 / 0.57 才排得下）：开门的谱乐句断行（含孤小节处理）结果里有多小节行 f＞0.5
+       （与两遍断行第二遍同口径；含 pull 连接的行不算，裁定 ⑥）时，原代价断行（同样做孤小节处理）系统数不多于它就整谱用原代价——压过一半弹性空白的乐句行只在能省下系统时才值得 */
+    if(phrUse && !song.chordOnly && maxF(cuts) > 0.5){
+      phrUse = false; const cP = deOrphan(dpCuts(false)); if(cP.length <= cuts.length) cuts = cP; else phrUse = true;
     }
+    { if(!PHR_GATE) PHR_GATE = new WeakMap(); let pm = PHR_GATE.get(song); if(!pm){ pm = new Map(); PHR_GATE.set(song, pm); } pm.set(PAGE_W, phrUse); }
     for(let c=0;c<cuts.length-1;c++){
       const ind=indOf(cuts[c]), sys={measures:[], w:ind, ksEnd:(cuts[c+1]<n && KSE[cuts[c+1]])||0};
       if(RNP) sys.ind=ind;
