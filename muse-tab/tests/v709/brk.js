@@ -6,7 +6,7 @@
    B2＝A8 单小节系统逐首 ≤max(1, ⌊0.1×系统数⌋)（豁免＝刚杆和 >0.5×本行可用宽，钉行不计；SEED29，870；整库合计打印）——不变量
    B3＝A19 9 首乐句断行（夹具 jp_phrase_breaks＝PH9，870）：行首全在 4 小节边界（弱起扣 1、段落起点重新计数）、每行小节数是 4 的倍数、末行孤小节 0
    B4 开门谱（V5c 门开，读 PHR_GATE：离屏 prep 拿到的本次 song 对象 × 引擎版宽）的多小节行自然宽 ≤1.25 行宽（vstat.nat / aw）
-   B5 用户钉死的断行不被改：SEED29＋EX21 按 orphan＝jpPhrase＝0 的行，① 每行末写「此处换行」② 每行首写「此处换页」③ 每行锁定（两端换行、行内「并入上一行」），
+   B5 用户钉死的断行不被改：SEED29＋没有 seedId 的示例（有 seedId 的与种子同一份数据）按 orphan＝jpPhrase＝0 的行，① 每行末写「此处换行」② 每行首写「此处换页」③ 每行锁定（两端换行、行内「并入上一行」），
       orphan＝jpPhrase＝1 时三种钉法的断行与置 0 时逐首相同
    B6＝A10 末页孤小节（末页只有 1 个系统且它只有 1 小节，行首非此处换页）：870 为 0；844 / 896 只报告（SEED29）
    B7 改断行的键（keys.js BRK：orphan、jpPhrase、dynColW、jpGb、chW、diagW、jpAccL；页里还没有的键 v709Set 临时加上、比完删掉）全部置 0、tier＝0 时，
@@ -57,9 +57,11 @@ module.exports = {
     await EV(pg, offPage);
     await K9.install(pg);
     const hasV = await EV(pg, () => typeof V709 === 'object' && !!V709);
-    const EX = await EV(pg, () => EXAMPLES.map((e, i) => ({ name: 'EX' + i + '·' + e.name, id: 'EX' + i, song: JSON.parse(JSON.stringify(e.make())) })));
+    const EX = await EV(pg, () => EXAMPLES.map((e, i) => ({ name: 'EX' + i + '·' + e.name, id: 'EX' + i, seedId: e.seedId || null, song: JSON.parse(JSON.stringify(e.make())) })));
     if (EX.err) { T(false, 'B 取 EXAMPLES', EX.err); return; }
     const off = (s, pw, ms) => EV(pg, a => __brkOff(a.s, a.pw, a.ms), { s, pw, ms: ms || 0 });
+    /* 批量：一次 evaluate 排一串（省往返；B7 两页并行）。每项 {s, pw, ms}；单项出错记 {err} 不影响其余 */
+    const offN = (P, list) => EV(P, a => a.map(q => { try { return __brkOff(q.s, q.pw, q.ms); } catch (e) { return { err: String(e && e.message || e).slice(0, 200) }; } }), list);
 
     /* ===== B0：vstat 自检（第 0 步交接第 3 条）——layoutSystems 两端对齐之前记的 sys.vstat（aw / nat / rig）与按小节重算相等 =====
        包住全局 layoutSystems 跑离屏（只画首行），返回后在同一上下文（song / PAGE_W 是离屏的）按小节重算：nat＝Σ measureLayout(m).w＋行内换调号间隙＋行末提示调号，
@@ -146,8 +148,10 @@ module.exports = {
     if (ctx.want('B4')) {
       const L = SEED.concat(EX, GC.stressSamples().map(x => ({ name: x.name, song: x.song })));
       let open = 0, known = 0, fnOn = false; const bad = [], wide = [];
-      for (const s of L) {
-        const r = await off(s.song, 870, 1);
+      const RR = await offN(pg, L.map(s => ({ s: s.song, pw: 870, ms: 1 })));
+      if (RR.err) { T(false, 'B4 离屏批量', RR.err); RR.length = 0; }
+      for (let q = 0; q < L.length && !RR.err; q++) {
+        const s = L[q], r = RR[q];
         if (r.err || !r.v) { bad.push(nm(s) + ' ' + (r.err || '没有 vstat')); continue; }
         fnOn = fnOn || r.gateFn;
         if (r.gate != null) known++;
@@ -162,10 +166,9 @@ module.exports = {
 
     /* ===== B5：钉死的断行不被 orphan / jpPhrase 改 ===== */
     if (ctx.want('B5')) {
-      const L = SEED.concat(EX);
+      const L = SEED.concat(EX.filter(e => !e.seedId));   /* 有 seedId 的示例与曲库种子同一份数据，不重复排 */
       const k0 = hasV ? await K9.set(pg, { orphan: 0, jpPhrase: 0 }) : null;
-      const base = [];
-      for (const s of L) { const r = await off(s.song, 870, 1); base.push(r.err ? null : r.sysMea); }
+      const B0 = await offN(pg, L.map(s => ({ s: s.song, pw: 870, ms: 1 }))), base = L.map((_, i) => (B0.err || !B0[i] || B0[i].err) ? null : B0[i].sysMea);
       const pins = [];
       L.forEach((s, i) => { const M = base[i]; if (!M || M.length < 2) return;
         const mk = f => { const c = JSON.parse(JSON.stringify(s.song)); f(c.measures); return c; };
@@ -173,13 +176,13 @@ module.exports = {
         pins.push({ s, kind: 'pgbrk', song: mk(ms => M.slice(1).forEach(r => { ms[r[0]].pgbrk = 1; })) });
         pins.push({ s, kind: '锁行', song: mk(ms => M.forEach((r, k) => { if (k < M.length - 1) ms[r[1]].brk = 1; for (let q = r[0] + 1; q <= r[1]; q++) ms[q].pull = 1; if (ms[r[0]] && r[0] > 0) delete ms[r[0]].pull; })) });
       });
-      const r0 = []; for (const p of pins) { const r = await off(p.song, 870, 1); r0.push(r.err ? 'ERR' : J(r.sysMea)); }
+      const R0 = await offN(pg, pins.map(p => ({ s: p.song, pw: 870, ms: 1 }))), r0 = pins.map((_, i) => (R0.err || !R0[i] || R0[i].err) ? 'ERR' : J(R0[i].sysMea));
       if (hasV) await K9.set(pg, { orphan: 1, jpPhrase: 1 });
-      const r1 = []; for (const p of pins) { const r = await off(p.song, 870, 1); r1.push(r.err ? 'ERR' : J(r.sysMea)); }
+      const R1 = await offN(pg, pins.map(p => ({ s: p.song, pw: 870, ms: 1 }))), r1 = pins.map((_, i) => (R1.err || !R1[i] || R1[i].err) ? 'ERR' : J(R1[i].sysMea));
       if (hasV) await K9.set(pg, k0);
       const bad = pins.map((p, i) => ({ p, a: r0[i], b: r1[i] })).filter(x => x.a !== x.b || x.a === 'ERR').map(x => nm(x.p.s) + '〔' + x.p.kind + '〕' + x.a + ' → ' + x.b);
       const self = pins.map((p, i) => ({ p, i })).filter(x => r0[x.i] !== J(base[L.indexOf(x.p.s)])).map(x => nm(x.p.s) + '〔' + x.p.kind + '〕');
-      T(!bad.length && pins.length >= 3, 'B5 钉死的断行不被改：SEED29＋EX21 按 orphan＝jpPhrase＝0 的行写满「此处换行」/「此处换页」/ 锁行（' + pins.length + ' 份），两键置 1 时断行与置 0 时逐首相同' + (hasV ? '' : '（页面没有 V709，两遍同口径）'),
+      T(!bad.length && pins.length >= 3, 'B5 钉死的断行不被改：SEED29＋没有 seedId 的示例（' + L.length + ' 份）按 orphan＝jpPhrase＝0 的行写满「此处换行」/「此处换页」/ 锁行（' + pins.length + ' 份），两键置 1 时断行与置 0 时逐首相同' + (hasV ? '' : '（页面没有 V709，两遍同口径）'),
         (bad.slice(0, 6).join('；') || '0 份不同') + (self.length ? '；ℹ️ 钉法本身改了断行（置 0 时就与未钉不同）' + self.length + ' 份：' + self.slice(0, 4).join('、') : ''));
     }
 
@@ -201,11 +204,11 @@ module.exports = {
           const k0 = hasV ? await K9.set(pg, zero) : null;
           const bad = []; let n = 0;
           try {
-            for (const s of L) for (const w of [844, 870, 896]) {
-              const a = await off(s.song, w, 1), b = await EV(R.pg, q => __brkOff(q.s, q.pw, 1), { s: s.song, pw: w });
-              n++;
-              if (a.err || b.err || J(a.sysMea) !== J(b.sysMea)) bad.push(nm(s) + '@' + w + ' ' + (a.err || rowsStr(a.sysMea)) + ' ≠ v70.8.1 ' + (b.err || rowsStr(b.sysMea)));
-            }
+            const Q = []; L.forEach(s => [844, 870, 896].forEach(w => Q.push({ s: s.song, pw: w, ms: 1, nm: nm(s) })));
+            const [A, Bv] = await Promise.all([offN(pg, Q.map(q => ({ s: q.s, pw: q.pw, ms: 1 }))), offN(R.pg, Q.map(q => ({ s: q.s, pw: q.pw, ms: 1 })))]);
+            if (A.err || Bv.err) bad.push('离屏批量出错：' + (A.err || Bv.err));
+            else Q.forEach((q, i) => { const a = A[i], b = Bv[i]; n++;
+              if (a.err || b.err || J(a.sysMea) !== J(b.sysMea)) bad.push(q.nm + '@' + q.pw + ' ' + (a.err || rowsStr(a.sysMea)) + ' ≠ v70.8.1 ' + (b.err || rowsStr(b.sysMea))); });
           } finally { if (hasV) await K9.set(pg, k0); }
           T(!bad.length, 'B7 改断行的键（' + K9.BRK.join(' / ') + '）全部置 0、tier＝0 时 layoutSystems() 的行与 v70.8.1 页逐首相同（全样本 ' + L.length + ' 份 × 844 / 870 / 896＝' + n + '）', bad.slice(0, 8).join('；') || n + ' 项同');
         }
