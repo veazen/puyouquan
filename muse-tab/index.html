@@ -14586,10 +14586,26 @@ function avInk(R, p, g0, k){
 }
 function avRowGet(R, p){
   if(R && R.pend){ const P = R.pend; R.pend = null;
-    for(let q=0; q<P.length; q+=3){ const out = P[q+2]? R.lyr : R.ink; for(let i=P[q]; i<P[q+1]; i++) avParse(p[i], out); }
+    const C = AV_PC && R.k!=null? AV_PC : null, e = C && C.get(R.k);
+    /* v70.9a O1：这一行的绘制点串与上一次排这一行（同一份谱、同一行键）时逐个相同（===）、分段与类别相同、页头字体相同——直接取上次解析出的墨迹盒，不再 avParse */
+    let hit = !!e && e.f===HD_FAM && e.P.length===P.length;
+    for(let q=0, j=0; hit && q<P.length; q+=3){
+      if(e.P[q+1]-e.P[q]!==P[q+1]-P[q] || e.P[q+2]!==P[q+2]){ hit = false; break; }
+      for(let i=P[q]; i<P[q+1]; i++, j++) if(e.s[j]!==p[i]){ hit = false; break; } }
+    if(hit){ for(const b of e.ink) R.ink.push(b); for(const b of e.lyr) R.lyr.push(b); }
+    else { const i0 = R.ink.length, l0 = R.lyr.length;
+      for(let q=0; q<P.length; q+=3){ const out = P[q+2]? R.lyr : R.ink; for(let i=P[q]; i<P[q+1]; i++) avParse(p[i], out); }
+      if(C){ const s = []; for(let q=0; q<P.length; q+=3) for(let i=P[q]; i<P[q+1]; i++) s.push(p[i]);
+        C.set(R.k, {f:HD_FAM, P:P.slice(), s, ink:R.ink.slice(i0), lyr:R.lyr.slice(l0)}); } }
     R.n0 = R.ink.length; }
   return R;
 }
+/* v70.9a O1（规格 §2.12，必做）：五线谱行墨迹解析结果的缓存——按曲谱对象（同 AV_HINT，WeakMap）存一张表：行键「系统:声部」（renderCore 量之前给 AV.rows 各行记 k）
+   → 上一次排这一行时的绘制点串与解析出的墨迹盒。没改到的行串逐个相同，下一遍 / 下一笔直接取，一笔只解析改到的行；某系统变高时同页其后各系统的串也变，照常重解析。
+   缓存盒只读（避让、量行距都不改盒子）。只在 sky≥1 时用（AV_PC 为 null＝HEAD 路径） */
+var AV_PC = null;
+const AV_PCW = new WeakMap();
+function avPcOf(src){ let C = AV_PCW.get(src); if(!C) AV_PCW.set(src, C = new Map()); return C; }
 /* 记号占位：draw(E) 用 E.put(si, 串) 出元素（si＝落在哪一行系统）、E.dy(si) 取本行的让位量；缺省 E.dy≡0 时与原写法逐字节相同 */
 function avDefer(AV, p, job){ job.slot = p.length; p.push(''); if(AV_RV!=null && job.rv==null) job.rv = AV_RV; AV.jobs.push(job); }
 var AV_RV = null;   /* v70.6 刻版组 规则 12：正在画叠放的层行时＝它的宿主行号——层上的记号按宿主谱表的墨迹避让（job.rv）；其余时候 null（老谱不经过） */
@@ -14856,7 +14872,7 @@ function renderOffscreen(o){
     tg.classList.toggle('score-invert', o.invert!=null? !!o.invert : !!(P && P.classList.contains('score-invert'))); }
   const K = {song, sel, blurSel, noteSel, barSel, selRange, measureSel, measureRange, meaHandleOn, lyrSel, activeLyr,
     colBoxes, meaBands, meaBoxes, PV_GEO, SYS_GEO, PAGE_W, MARGIN, STAFF_HEAD_W, LAY_HS, LAY_VS, LAY_RG, LAY_BIGK, LAY_FIXED_NOW, LAST_PAPER_W,
-    HD_FAM, diagMode, JP_MEMO, RMEMO, LYR_USED, LYR_ANY, LYR_ALL, LYR_PNO, DUAL_GAP, dg:DUAL_GAP.slice(), rs:Object.assign({}, RENDER_STAT), MEA_NO, AVV:AV_VOC, ABR:AV_BRC};   /* v69.7 人声五线谱行表一并归还 */   /* v70.9a 花括号组表 AV_BRC 一并归还 */   /* v69.4 小节号表一并归还 */   /* v68.6 E1：补上 LYR_PNO（此前漏还；不改排出的谱面） */
+    HD_FAM, diagMode, JP_MEMO, RMEMO, LYR_USED, LYR_ANY, LYR_ALL, LYR_PNO, DUAL_GAP, dg:DUAL_GAP.slice(), rs:Object.assign({}, RENDER_STAT), MEA_NO, AVV:AV_VOC, ABR:AV_BRC, APC:AV_PC};   /* v69.7 人声五线谱行表一并归还 */   /* v70.9a 花括号组表 AV_BRC、墨迹解析缓存 AV_PC 一并归还 */   /* v69.4 小节号表一并归还 */   /* v68.6 E1：补上 LYR_PNO（此前漏还；不改排出的谱面） */
   let out = null;
   try{
     const s = Object.assign({}, o.song);
@@ -14888,7 +14904,7 @@ function renderOffscreen(o){
     colBoxes = K.colBoxes; meaBands = K.meaBands; meaBoxes = K.meaBoxes; PV_GEO = K.PV_GEO; SYS_GEO = K.SYS_GEO;
     PAGE_W = K.PAGE_W; MARGIN = K.MARGIN; STAFF_HEAD_W = K.STAFF_HEAD_W; LAY_HS = K.LAY_HS; LAY_VS = K.LAY_VS; LAY_RG = K.LAY_RG;
     LAY_BIGK = K.LAY_BIGK; LAY_FIXED_NOW = K.LAY_FIXED_NOW; LAST_PAPER_W = K.LAST_PAPER_W; HD_FAM = K.HD_FAM; diagMode = K.diagMode; JP_MEMO = K.JP_MEMO; RMEMO = K.RMEMO;
-    LYR_USED = K.LYR_USED; LYR_ANY = K.LYR_ANY; LYR_ALL = K.LYR_ALL; LYR_PNO = K.LYR_PNO; MEA_NO = K.MEA_NO; AV_VOC = K.AVV; AV_BRC = K.ABR;
+    LYR_USED = K.LYR_USED; LYR_ANY = K.LYR_ANY; LYR_ALL = K.LYR_ALL; LYR_PNO = K.LYR_PNO; MEA_NO = K.MEA_NO; AV_VOC = K.AVV; AV_BRC = K.ABR; AV_PC = K.APC;
     DUAL_GAP = K.DUAL_GAP; DUAL_GAP.length = 0; K.dg.forEach((v,i)=>{ DUAL_GAP[i] = v; });
     Object.assign(RENDER_STAT, K.rs);
   }
@@ -15203,6 +15219,7 @@ function renderCore(){
   /* 各系统按自身简谱内容决定纵向留白（倍高/倍低音、16·32分减时线才加空间） */
   /* v69.7 刻版避让：上一次排同一份谱时记下的各行补空（AV_HINT；没有＝不补，与此前逐字节相同） */
   const AVsrc = OFF? (OFF.src || null) : song, AVH = (AVsrc && AV_HINT)? (AV_HINT.get(AVsrc) || null) : null;
+  AV_PC = (V709.sky && AVsrc)? avPcOf(AVsrc) : null;   /* v70.9a O1：本份谱的墨迹解析缓存（sky＝0 不用） */
   /* v70.9a（D-45）renderCore 恒传 vp：带标记 rc:1 与 sky（V709.sky），有提示的系统再并上 {a, b, z}；没有提示的系统也传（stEx / sysRes 只在 vp.rc 时生效）。
      新对象，不改 AV_HINT 里存的提示；V709 全 0 时 sysMetrics 只读 vp.a / vp.b / vp.z，缺省都按 0，谱面逐字节同 */
   const sysM = systems.map(sys=>{ const e=systemExtras(sys), h=AVH? AVH.get(avKey(sys)) || null : null; return sysMetrics(e.topExtra, e.botExtra, e.tabExtra, e.tabGap2, e.diagExtra, e.tabBotPad, e.diagOn, e.ringEx, e.jpEx, new Set(sys.measures.map(lm=>lm.mi)), Object.assign({rc:1, sky:V709.sky}, h)); });
@@ -18296,6 +18313,7 @@ function renderCore(){
     return (sqRe = F.n!==PF.n || F.Y.some((y, i)=>Math.abs(y-sysY[i])>1e-6));
   };
   if(AV.jobs.length || AV_VOC.some(Boolean) || (V709.sky && Object.keys(AV.rows).length)){
+    if(AV_PC) for(const k in AV.rows) AV.rows[k].k = k;   /* v70.9a O1：行键（墨迹解析缓存按它查） */
     avPlace(AV, p);
     /* v70.9a sky≥1：天际线（skyNeed，内含 avPads）；__pyqAvOff 只关记号挪动、不关天际线测量（规格 §2.4.2） */
     const need = V709.sky? skyNeed(AV, p, systems, sysY, sysM, AVH) : window.__pyqAvOff? new Map() : avPads(AV, p, systems, sysY, sysM, AVH);
