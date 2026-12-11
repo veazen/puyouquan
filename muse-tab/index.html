@@ -5594,6 +5594,13 @@ function pqFontCSS(){ return PQ_FONTS.map(f=>`@font-face{font-family:'${f.f}';fo
    dynPre 预组合力度与括号力度（D-19）· hdrQ 页头 ♩ SMuFL 拼字（D-21）· fnKey 转调段级数（D-22）· fnDn 降号调借用和弦（D-23）· sufNorm 和弦后缀规范化（D-24）。
    字体（D-20）不设常量（N4 两侧都用 v70.8 字体子集）。第 0 步只登记、尚无读点：谱面 / 导出 / 播放逐字节同 v70.7；各组只改自己那一项的读点，不改键名、不删键。 */
 const V708 = {g6:1, voltaHook:1, l1:1, l2:1, tieK:1, artBelow:1, jpAcc:1, jpStacc:1, tabTup:1, jpVerse:1, tabTs:1, dynPre:1, hdrQ:1, fnKey:1, fnDn:1, sufNorm:1};
+/* ================= v70.9 回滚常量（规格 docs/spec-2026-12-v709.md §6.1 / D-42，第 0 步集成人加；V708 不再加键） =================
+   每键＝一处有意的竖向排版 / 断行改动：1＝v70.9 行为，0＝回到 v70.8.1；全 0＝v70.8.1 谱面逐字节（离屏谱面、编辑器 #score、打印切片、导出 PNG、页数、SYS_GEO、PV_GEO）。
+   键表只在规格 §6.1 一处：a 第 0 步 12 键 stEx sysRes sky vjust vjEd pgMm orphan jpPhrase lyrVl verseR parenH voltaGap；之后每个包 / 容量项合入的同一提交按 §6.1 的顺序在行尾追加键，
+   同改 tests/v709/keys.js 的 KEYS 与 tv_v709int I0。依赖写进读点：stEx / sysRes / vjust / pgMm / orphan / jpPhrase 与 a 的容量项读 V709.k && (V709.sky || window.__v709Raw)
+   （sky 是 a 组总开关，置 0＝L3）；vjEd 读 V709.vjust && (V709.vjEd || !书写态) && (V709.sky || window.__v709Raw)；jpArc 读 V709.jpArc && (V709.jpSky || window.__v709Raw)。
+   下一行独占一行、原文格式固定（tests/v709/keys.js 的 offPage 按整行正则替换出全 0 副本），注释不要写到同一行。第 0 步只登记、尚无读点：谱面 / 导出 / 播放逐字节同 v70.8.1。 */
+const V709 = {stEx:1, sysRes:1, sky:1, vjust:1, vjEd:1, pgMm:1, orphan:1, jpPhrase:1, lyrVl:1, verseR:1, parenH:1, voltaGap:1};
 /* ================= 基础数据 ================= */
 const TUNING = [64,59,55,50,45,40];        // 吉他 1-6 弦 (E B G D A E)
 const UKU_TUNING = [69,64,60,67];          // 尤克里里 1-4 弦 (A E C G，high-G)
@@ -12785,6 +12792,9 @@ function layoutSystems(){
       if(sys.measures.length) systems.push(sys);
     }
   }
+  /* v70.9 第 0 步 vstat（规格 docs/spec-2026-12-v709.md §8.3 0a 第 2 项）：两端对齐改写小节宽之前，记下各行的断行 DP 量——aw 本行可用宽（扣首行声部名缩进，同 DP 的 aw）、
+     nat 自然宽和、rig 刚杆和（都含行内换调号间隙与行末提示调号，同 DP 的 w / rg）。只供离屏返回值 vstat 读，不参与排版（谱面零变化）；不换行长带在上面已返回，不记 */
+  systems.forEach(sys=>{ sys.vstat = {aw: availW - indOf(sys.measures[0].mi), nat: sys.w - (sys.ind||0) + (sys.ksEnd||0), rig: sys.measures.reduce((a, lm)=>a + (lm.L.rigid||lm.L.w) + (lm.ksBefore||0), sys.ksEnd||0)}; });
   /* 两端对齐：把整行的剩余空间按各小节"内容量(weight)"分配——
      密集小节（如整小节十六分）分得更多、稀疏小节分得更少，
      以行为单位自动适配，避免"一处拥挤一处空白"。 */
@@ -14411,6 +14421,11 @@ var PG_SQZ_CLR = 22;           /* 上下两行墨迹净距至少 22（约 3 线�
 var PGS_HINT = null;           /* 曲谱对象 → Map('首小节-末小节' → [行底留白, 行顶留白])（WeakMap） */
 var AV_TM = {}, AV_CV = null;
 var AV_TRIG = 1.5, AV_CLR = 3, AV_LCLR = 2; /* 净空不足 1.5 才挪；挪到离墨迹 3；人声行歌词与本行音符墨迹净空 2 */
+/* v70.9 竖向参数（规格 docs/spec-2026-12-v709.md §2.1 参数总表，只在那里定义；第 0 步集成人一次写全，尚无读点）：单位 sp＝线距，用时乘 7.5 引擎 px；
+   a、b 各组只读不改，调参只改下一行。clr 墨迹净空 P5 · hx 横向外扩 P6 · brace 大谱表下限 P7 · braceMax 大谱表无冲突上限 P8 · other 其余相邻五线谱下限 P9 ·
+   lyrOwn 歌词对本行墨迹 P12 · lyrNext 歌词对下一行 P14 · lyr / lyrMax 有词行→下一行下限 P15 / 无冲突上限 P15′（另加 (n−1)×lyrStep÷7.5）· sys / sysPlus 系统间下限 P16 ·
+   sysCap 系统间撑满上限 P17 · fill 撑满阈值 P18 · wSys / wSt 撑满权重 P19 · stCap 谱表间撑满增量上限 P20 · jLyr / jTop 简谱行歌词对下一行 / 首行墨迹到系统顶 */
+const SKYP = {clr:0.5, hx:0.25, brace:6.5, braceMax:8, other:6.5, lyrOwn:1, lyrNext:1.5, lyr:8, lyrMax:11, sys:8.5, sysPlus:1, sysCap:20, fill:0.65, wSys:2.5, wSt:1, stCap:3, jLyr:1, jTop:0.5};
 function avTxt(t, font){   /* 字墨框（按 100px 量，乘字号用）：{l 起笔左伸, r 起笔右伸, a 基线上, d 基线下, w 步进} */
   const k = font+'|'+t, T = AV_TM || (AV_TM = {}); let m = T[k];
   if(m) return m;
@@ -18147,7 +18162,15 @@ function renderCore(){
     OFF.out = {w:CONTENT_W, h:offH, systems:systems.length, drawn:offN, pages:nPages,
       /* v68.6 E1 增加字段（原有字段不动）：分页几何（同一次的 PV_GEO，复原前拷出）、每行所在页、每行首末小节——分谱打印切片 / 页面清单（partRender、partReport）读 */
       geo: Object.assign({}, PV_GEO, PV_GEO.nf? {nf: PV_GEO.nf.slice()} : {}), sysPg: sysPg.slice(),
-      sysMea: systems.map(sy=>[sy.measures[0].mi, sy.measures[sy.measures.length-1].mi])};
+      sysMea: systems.map(sy=>[sy.measures[0].mi, sy.measures[sy.measures.length-1].mi]),
+      /* v70.9 第 0 步（规格 docs/spec-2026-12-v709.md §8.3 0a 第 2 项 / D-46）：只追加 vstat，geo / PV_GEO 不动、谱面零变化——竖向排版验收（geom_census 的 layoutStats）读：
+         pgBox 每页 [内容顶＝本页首系统 y0, 内容底＝页顶＋PG_H−padBot]；aw / nat / rig 每行可用宽 / 自然宽和 / 刚杆和（layoutSystems 两端对齐前记的断行 DP 量；
+         不换行长带不走 DP，按本行现值）；fix 每行行首是强制断点（sysBrkBefore：此处换行 / 此处换页）或钉行（sysRowLocked）。撑满合入时再追加 capPg */
+      vstat: (()=>{ const MS = song.measures || [], aw0 = PAGE_W - 2*MARGIN - STAFF_HEAD_W, pgBox = [];
+        for(let pg=0; pg<nPages; pg++){ const si = sysPg.indexOf(pg); pgBox.push([si>=0? sysY[si] : null, pg*(PG_H+PG_GAP) + PG_H - padBot]); }
+        const V = systems.map(sy=> sy.vstat || {aw: aw0 - (sy.ind||0), nat: sy.w - (sy.ind||0) + (sy.ksEnd||0), rig: sy.measures.reduce((a, lm)=>a + (lm.L.rigid||lm.L.w) + (lm.ksBefore||0), sy.ksEnd||0)});
+        return {pgBox, aw: V.map(v=>v.aw), nat: V.map(v=>v.nat), rig: V.map(v=>v.rig),
+          fix: systems.map(sy=>{ const m1 = sy.measures[0].mi, m2 = sy.measures[sy.measures.length-1].mi; return !!(sysBrkBefore(MS, m1) || sysRowLocked(m1, m2)); })}; })()};
   }else{
   /* v68.4 B2：值没变就不写——同值重写 viewBox / 宽高也会让整张谱面重新布局（长谱每笔白排一次）；属性值与原来逐字相同 */
   const setA = (k, v)=>{ v=String(v); if(svg.getAttribute(k)!==v) svg.setAttribute(k, v); };
