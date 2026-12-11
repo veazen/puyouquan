@@ -6309,14 +6309,14 @@ function rowNamesPlan0(s){
 /* 页头文字实测宽度（canvas measureText，字体取 CSS 令牌的实际字体栈）；无 canvas 时按字符类估算 */
 const HEAD_TW={};
 function headTextW(t, px, kind){
-  const k=kind+'|'+px+'|'+t; if(HEAD_TW[k]!=null) return HEAD_TW[k];
+  const cj=V709.sky && avCjkRe().test(t), k=(cj? 'N|' : '')+kind+'|'+px+'|'+t; if(HEAD_TW[k]!=null) return HEAD_TW[k];   /* v70.9a sky≥1 含中日韩字：确定步进（avCjkAdv）；键带 N| 不与 sky＝0 串档 */
   let w=0;
   try{
     /* v69.8 集成：'uiF'＝按谱面文字实际继承的界面字体（--font-ui）量——首行声部名（<text> 不带 font-family、继承 body 的 --font-ui）专用；
        'ui' 照旧读未定义的 --font、落到 sans-serif（页头老口径不动）：两者在装了不同无衬线体的机器上差 5% 上下，首行名左缘离纸边的 20px 会被吃掉 */
     const fam=kind==='num'||kind==='uiF'? ((getComputedStyle(document.documentElement).getPropertyValue(kind==='num'?'--font-sc-num':'--font-sc-ui')||'').trim()||'sans-serif') : "'PQ Sans',sans-serif";   /* v70.7 谱面字体令牌（内嵌子集打头）；'ui' 原读未定义的 --font＝sans-serif，CI 上即 DejaVu Sans＝PQ Sans */
     const c=headTextW.c||(headTextW.c=document.createElement('canvas').getContext('2d'));
-    c.font=px+'px '+fam; w=c.measureText(t).width;
+    c.font=px+'px '+fam; w=cj? avCjkAdv(t, px, s=>c.measureText(s).width) : c.measureText(t).width;
   }catch(_){}
   if(!w) w=[...t].reduce((a,ch)=>a+px*(/[0-9=]/.test(ch)?0.6:/[♭♯]/.test(ch)?0.5:0.68),0);
   return (HEAD_TW[k]=w);
@@ -6345,7 +6345,8 @@ function hdTextW(t, px, o){
   o = o||{}; t = String(t==null?'':t);
   const n = [...t].length;
   const fam = o.fam || HD_FAM || (HD_FAM = hdFamNow());
-  const key = (o.w||400)+'|'+(o.it?'i':'')+'|'+fam+'|'+t;
+  const cj = V709.sky && avCjkRe().test(t);   /* v70.9a sky≥1 含中日韩字：确定步进（avCjkAdv）；键带 N| 不与 sky＝0 串档 */
+  const key = (cj? 'N|' : '')+(o.w||400)+'|'+(o.it?'i':'')+'|'+fam+'|'+t;
   let w = HD_TW[key];
   if(w==null){
     w = 0;
@@ -6353,7 +6354,7 @@ function hdTextW(t, px, o){
       const c = headTextW.c || (headTextW.c = document.createElement('canvas').getContext('2d'));
       [fam].forEach(f=>{   /* v70.7 导出内联 @font-face 后屏显与导出同一字体，不再按通用衬线体（各平台不同）取大 */
         c.font = (o.it?'italic ':'')+(o.w||400)+' 100px '+f;
-        w = Math.max(w, c.measureText(t).width);
+        w = Math.max(w, cj? avCjkAdv(t, 100, s=>c.measureText(s).width) : c.measureText(t).width);
       });
     }catch(_){ w = 0; }
     if(!(w>0) && n) w = [...t].reduce((a,ch)=>a+(/[\u2e80-\u9fff\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef\u3000-\u303f]/.test(ch)? 100 : 62), 0);
@@ -14491,7 +14492,40 @@ function skyFl0(u, l, mis){
   return n>0? SKYP.lyr*7.5 + (n-1)*(V709.lyrVl? lyrStep() : 21*LAY_VS*LAY_RG.lyric) : SKYP.other*7.5;   /* P15 的每段增量同歌词段距（§2.6） */
 }
 function skyFl(u, l, mis){ return Math.ceil(2*skyFl0(u, l, mis))/2; }
-function avTxt(t, font){   /* 字墨框（按 100px 量，乘字号用）：{l 起笔左伸, r 起笔右伸, a 基线上, d 基线下, w 步进} */
+function avTxt(t, font){   /* 字墨框（按 100px 量，乘字号用）：{l 起笔左伸, r 起笔右伸, a 基线上, d 基线下, w 步进}；sky≥1 时含中日韩字的串见 avTxtCjk */
+  return (V709.sky && avCjkRe().test(t))? avTxtCjk(t, font) : avTxtRaw(t, font);
+}
+/* v70.9a 字体确定性（主会话裁定 2026-12-11 ①；规格 §2.4）：sky≥1 时竖向排版用到的字墨不依赖系统回落字体。谱面文字的内嵌字体（PQ_FONTS，tools/gen_fonts.py）
+   只含西文、数字与 ♯♭ 等，中日韩字落到系统中文字体，上 / 下伸随机器变（本机文泉驿上伸 0.79–0.85em、模拟 CI 0.84–0.88em：欢乐颂对照谱的歌词净空 b 本机 4、CI 4.5）。
+   avCjkRe＝中日韩字（统一表意文字含扩展 A–H 与兼容区、部首、假名、注音、韩文音节与字母、中日韩标点与符号、全角 / 半角形式、竖排与小写变体；BMP 外：假名补充、扩展 B–H 与兼容补充）；
+   g 为真给全局版（替换用）。函数声明＋懒建（render 可能早于此处的 var 求值，同 AV_TM）。
+   含这类字的串：上伸 / 下伸取名义值 0.88 / 0.12em（与 lyrStep 的「16 号字上伸 14.08」同源，中文字身框）与「去掉这些字后其余字符」实测值（内嵌字体，确定）的较大者；
+   横向 l / r / w 照整串实测（裁定 ① (d)：两套字体下中日韩字步进相同、左右伸差 ≤0.07em，全样本与混排夹具实测不改排版输出，证据见竖向组补修段报告）。
+   sky＝0 不走这里（avTxtRaw，照 HEAD）。缓存键带前缀 'N|'（avTxtRaw 的键＝字体|串，字体串不以 N| 开头）：同一页 sky 来回切，名义值不会从缓存漏到 sky＝0 */
+function avCjkRe(g){
+  const R = avCjkRe.r || (avCjkRe.r = /[\u1100-\u11FF\u2E80-\u2FFF\u3000-\u303F\u3040-\u30FF\u3100-\u31FF\u3200-\u4DBF\u4E00-\u9FFF\uA960-\uA97F\uAC00-\uD7FF\uF900-\uFAFF\uFE10-\uFE1F\uFE30-\uFE6F\uFF00-\uFFEF\u{1B000}-\u{1B16F}\u{20000}-\u{3FFFF}]/u);
+  return g? (avCjkRe.g || (avCjkRe.g = new RegExp(R.source, 'gu'))) : R;
+}
+function avTxtCjk(t, font){
+  const k = 'N|'+font+'|'+t, T = AV_TM || (AV_TM = {}); let m = T[k];
+  if(m) return m;
+  const f = avTxtRaw(t, font), rest = t.replace(avCjkRe(true), '');
+  let a = 0.88, d = 0.12;
+  if(rest.trim()){ const q = avTxtRaw(rest, font); if(q.a>a) a = q.a; if(q.d>d) d = q.d; }
+  return (T[k] = {l:f.l, r:f.r, a, d, w:f.w});
+}
+/* 同一裁定 (f)：排版量宽（hdTextW 页头 / 歌词宽、headTextW 首行声部名 / 1=X）也按确定步进——sky≥1 且串含中日韩字时，中日韩字按名义步进 em（半角片假名 / 半角符号 em/2），
+   其余字符按段（相邻的非中日韩字连成一段）用 meas(段) 实测（内嵌字体，确定）。两套字体下表意字、韩文、全角与中日韩标点的步进同为 1em（曲库与样本 0 差），
+   假名（文泉驿 1.0234em）、注音（1.0117em）不同：假名声部名让首行缩进差 2px、整行横排跟着变（实测）。em＝量时的字号 */
+function avCjkAdv(t, em, meas){
+  let w = 0, run = '';
+  for(const ch of String(t)){
+    if(avCjkRe().test(ch)){ if(run){ w += meas(run); run = ''; } const c = ch.codePointAt(0); w += ((c>=0xFF61 && c<=0xFFDC) || (c>=0xFFE8 && c<=0xFFEE))? em/2 : em; }
+    else run += ch;
+  }
+  return run? w + meas(run) : w;
+}
+function avTxtRaw(t, font){
   const k = font+'|'+t, T = AV_TM || (AV_TM = {}); let m = T[k];
   if(m) return m;
   try{ const c = AV_CV || (AV_CV = document.createElement('canvas').getContext('2d'));
