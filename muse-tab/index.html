@@ -12687,6 +12687,21 @@ function phrGate(W, R, aw){
   for(let a=0; a+3<W.length; a+=4){ let W4 = 0, R4 = 0; for(let k=a; k<a+4; k++){ W4 += W[k]; R4 += R[k]; } tot++; if(W4 <= 1.15*aw && R4 <= aw) ok++; }
   return tot>0 && ok/tot >= 0.75;
 }
+/* v70.9.1 审核修第 1 轮（F1 / GEO-1）硬 T 页数护栏。硬 T 末招（layoutSystems 的 deOrphan）只按系统数把关，改排后的末行可能更高、被挤到新的一页
+   （送别（歌谱）旧外壳 1280×800、版宽 567–573：3+3+3+3+3+1 一页 → 3+3+3+3+2+2 两页，第 2 页只剩末行）。断行时还不知道行高，所以在分页之后判：
+   有硬 T 候选（layoutSystems 返回的行带 ht）、分页（不是长卷 / 长带）、成品口径（不在歌词页 LYR_ALL 的编辑态）时，用了硬 T 且末行独占末页、或照记忆用了底却记忆已失效，
+   就强制排另一种断行比页数——硬 T 不多页就用硬 T，否则用底（v70.9 的断行）。只看「末行独占末页」：硬 T 只改末两行，倒数第二行是原来那一行的前段（只会更矮），
+   末行是原末行往前并（只会更高），多出来的页只能是末行被挤过去。没有硬 T 候选（键置 0、原 T / G 能用、末行本就不孤）时什么都不做。
+   记忆 HT_PG：song 对象 → Map(断行键 → {v 1 硬 T / 0 底, pos})。断行键＝PAGE_W＋底与硬 T 两种断行＋末三行（共有的末一行起）的小节数据与谱的其余字段（小节以外）的摘要；
+   pos＝共有的末一行（两种断行都有的、硬 T 改动段之前那一行）在撑满之前的页号、页内 y 与行高。分页从上往下贪心，这一行以前两种断行完全相同，
+   结论只取决于断行键与 pos：两样都没变就照记的用（编辑前面的小节、改别处不再多排），哪样变了就重判（只多排 1–2 遍）。歌词页编辑态（LYR_ALL）行高不同、不判，照记的用。
+   离屏每次排的是新拷贝，记忆只在本次排版内有效；每份谱最多记 32 条（先进先出）。
+   layoutSystems 返回的行数组带 ht＝{k 断行键, t 改动段起点小节, v 本次用的 1 / 0}（有硬 T 候选时；数组属性，不进 JSON、不改遍历）；HT_FORCE：判定时强制排 1 硬 T / 0 底，
+   只在 renderCore 判定那几行里非空；HT_LASTN / HT_LASTPOS：强制排那一遍（HT_FORCE 非空时）的页数与 pos，供判定读。离屏借用归还的全局里不用加这几项：
+   HT_FORCE 排完即还原，HT_LASTN / HT_LASTPOS 只在判定的强制重排里写，HT_PG 一开始就建好（只是记忆，内容不可枚举）。var：render 可能早于此行求值（同 PHR_GATE） */
+var HT_PG = new WeakMap(), HT_FORCE = null, HT_LASTN = 0, HT_LASTPOS = '';
+function htFp(t){ let h = 0x811c9dc5; for(let i=0;i<t.length;i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h>>>0).toString(36)+'.'+t.length; }
+function htMap(s){ if(!HT_PG) HT_PG = new WeakMap(); let m = HT_PG.get(s); if(!m){ m = new Map(); HT_PG.set(s, m); } return m; }
 function layoutSystems(){
   /* v70.8b FN1：本次排版的「小节→调」表（全谱无 keyTo 时 k 为 null＝快路径，和弦框照谱首调量宽，逐字节不变）；measureLayout 查表，量完还原 */
   if(!FN_KT || FN_KT.s!==song){ const f0=FN_KT; FN_KT=fnKeyTab(); try{ return layoutSystems(); } finally{ FN_KT=f0; } }
@@ -12721,6 +12736,7 @@ function layoutSystems(){
      v52.0 的行尾按钮语义保持不变：pull=1 强制并入上一行（允许暂超宽，罚分但可行），
      brk=1 在本小节后强制换行（DP 区间不得跨过该断点）。 */
   const systems=[];
+  let cutsHt = null;   /* v70.9.1 审核修第 1 轮：硬 T 候选（见下面 systems.ht） */
   if(n){
     /* v60.76 pull 由「硬约束」改为「强偏好」。
        产品提供的真实谱《难忘的一天》56 小节里有 20 个 pull=1，DP 无条件遵从后
@@ -12867,11 +12883,20 @@ function layoutSystems(){
         && (!gOk || orphanEnd(G2) || T2.length < G2.length || (T2.length === G2.length && maxF(T2) <= maxF(G2) + 1e-9))) return T2;
       /* v70.9.1 硬 T 末招（v70.9c 分档样张发现圣母颂 967–987 等版宽下末行孤小节修不掉）。机制：第二遍里孤小节只是软罚 100，T 要避开它就得把倒数第二行拆成单小节行拉满
          （拉伸 100·f³ 不封顶，另加相邻档 55），代价高过 100，T 仍取孤小节分法；G 全曲重排因第一遍有 f>0.5 的行、第二遍判不可行，多排系统（gOk 假，退回第一遍）或末行仍孤。
-         只在原 T 与 G 都不成（返回第一遍，或 G 末行仍孤）时再排一次「孤小节不可行」的 T：dpCuts(2, …) 同样只重排末两行、前面各行照第一遍，段内有 pull 照旧罚 100；
-         末行不孤且系统数不多于第一遍才用，否则照原样返回——能改的只有原本末行孤小节的情形，原 T / G 能用时与 v70.9 逐字同；键置 0 时上面已原样返回（与 v70.8.1 逐字节同）。
-         两行以内的短谱（cs.length ≤3）不试（GEO-F2，留 v71.x） */
-      if((!gOk || orphanEnd(G2)) && cs.length > 3){ const t = cs[cs.length-3], r0 = rowM(cs[cs.length-4], t);
-        const T3 = cs.slice(0, cs.length-3).concat(dpCuts(2, t, clsOf(r0.w, r0.aw))); if(!orphanEnd(T3) && T3.length <= cs.length) return T3; }
+         只在原 T 与 G 都不成（返回第一遍，或 G 末行仍孤）时再排一次「孤小节不可行」的 T：dpCuts(2, …) 同样只重排末两行，段内有 pull 照旧罚 100；
+         底 B＝v70.9 本来的结果（G 可采用但末行仍孤时是 G2，否则第一遍 cs；审核修第 1 轮 F2 ③：首版一律以第一遍为底，G2 的情形会挪动 v70.9 已排出的前面各行），
+         前面各行照 B、末行不孤且系统数不多于 B 才用，否则照原样返回 B——能改的只有原本末行孤小节的情形，原 T / G 能用时与 v70.9 逐字同；键置 0 时上面已原样返回（与 v70.8.1 逐字节同）。
+         两行以内的短谱（B 只有 ≤2 个系统）不试（GEO-F2，留 v71.x）。有硬 T 候选时返回的断行（T3 或 B）带 ht＝{k 断行键, t, v}，分页后判页数（见 HT_PG）；记过「用底少一页」的照记的用 B */
+      if(!gOk || orphanEnd(G2)){ const B = gOk? G2 : cs;
+        if(B.length > 3){ const t = B[B.length-3], r0 = rowM(B[B.length-4], t);
+          const T3 = B.slice(0, B.length-3).concat(dpCuts(2, t, clsOf(r0.w, r0.aw)));
+          if(!orphanEnd(T3) && T3.length <= B.length){
+            let sig = ''; try{ sig = htFp(JSON.stringify([song.measures.slice(B[B.length-4]), Object.assign({}, song, {measures:0})])); }catch(_){}
+            const k = PAGE_W+'|'+B.join(',')+'|'+T3.join(',')+'|'+sig, hm = HT_PG && HT_PG.get(song), e = hm && hm.get(k);
+            const v = HT_FORCE!=null? HT_FORCE : e? e.v : 1, R = v? T3 : B;
+            R.ht = {k, t, v}; return R;
+          } }
+        return B; }
       return gOk? G2 : cs;
     };
     let cuts = deOrphan(dpCuts(false));
@@ -12882,6 +12907,7 @@ function layoutSystems(){
       phrUse = false; const cP = deOrphan(dpCuts(false)); if(cP.length <= cuts.length) cuts = cP; else phrUse = true;
     }
     { if(!PHR_GATE) PHR_GATE = new WeakMap(); let pm = PHR_GATE.get(song); if(!pm){ pm = new Map(); PHR_GATE.set(song, pm); } pm.set(PAGE_W, phrUse); }
+    cutsHt = cuts.ht || null;
     for(let c=0;c<cuts.length-1;c++){
       const ind=indOf(cuts[c]), sys={measures:[], w:ind, ksEnd:(cuts[c+1]<n && KSE[cuts[c+1]])||0};
       if(RNP) sys.ind=ind;
@@ -12958,6 +12984,7 @@ function layoutSystems(){
     }
     sys.w = xoff + (sys.ksEnd||0);   // v64.9 谱线延到提示调号之后
   });
+  systems.ht = (n && cutsHt) || null;   /* v70.9.1 审核修第 1 轮：本次断行的硬 T 候选（renderCore 分页后判页数，见 HT_PG）；数组属性，不进 JSON、不改遍历 */
   return systems;
 }
 /* ===== v67.0 TAB 逐音连音线（note.tieIn）=====
@@ -15393,6 +15420,7 @@ function renderCore(){
   PAGE_W = Math.round(baseA4 * (narrowRe? 1 : wmm/210) / (cfg.scale*LAY_BIGK));   // 手机重排不按纸张比例（贴屏宽）
   const HG = staffHeadGeom(); STAFF_HEAD_W = HG.w;
   const systems = layoutSystems();
+  const HT = systems.ht || null;   /* v70.9.1 审核修第 1 轮：本次断行的硬 T 候选 {k, t, v}（分页后判页数，见 HT_PG）；没有为 null */
   tabRingPlan(systems);   /* v66.8 let ring / P.M. 延续线段 + 标注带让位（需在 systemExtras 之前：纵向预留读 sys.ring） */
   /* v61.1 不换行：画布宽=内容宽（PAGE_W 本身不动——页头/和弦图带仍按标准版宽
      排在长带左端首屏，fitViewWidth/排版参数照旧）；body.nwrap 供滚动容器 CSS 用 */
@@ -15752,6 +15780,9 @@ function renderCore(){
     return {Y, Pg, n:pi+1, cur: L>=0? Y[L] + sysM[L].h + M.gap : top};
   };
   const PF = pgFlow();
+  /* v70.9.1 审核修第 1 轮：硬 T 页数护栏的 pos（见 HT_PG）——共有的末一行（下一行从改动段起点 HT.t 起）撑满之前的页号、页内 y、行高；撑满（下面 vjustPlan）会原地改 Y 与行高，所以先取 */
+  const HT_POS = (()=>{ if(!HT) return ''; const j = systems.findIndex((sy, i)=> i+1 < systems.length && systems[i+1].measures[0].mi === HT.t);
+    return j<0? '' : PF.Pg[j]+':'+(PF.Y[j] - PF.Pg[j]*(PG_H+PG_GAP)).toFixed(2)+':'+sysM[j].h.toFixed(2); })();
   /* v70.9a 竖向撑满（规格 §2.9.1；键 vjust、vjEd）：书写态＝编辑器里非离屏、非观看、非谱架、非打印的渲染（与 F5 豁免同口径）；vjEd＝0 时书写态不撑，观看 / 谱架 / 打印 / 离屏照撑。
      读点依赖 sky（D-42；归因单开用 __v709Raw）；不分页长卷 / 不换行长带（noPaging）与手机重排（narrowRe）不撑（§2.7）。sysY 之后的一切都从改过的 Y / sysM 派生 */
   const vjEdNow = !OFF && !viewerMode && !(document.body && document.body.classList.contains('stand')) && !PRINT_PAGING && !PRINTING_NOW;
@@ -18530,6 +18561,26 @@ function renderCore(){
     if(AVsrc){ if(!AV_HINT) AV_HINT = new WeakMap(); AV_HINT.set(AVsrc, keep); }
     if(!same && AV_PASS<2){ AV_PASS++; try{ return renderCore(); } finally{ AV_PASS--; } }
   }else if(AVH && AVsrc){ AV_HINT.delete(AVsrc); if(AVH.size && AV_PASS<2){ AV_PASS++; try{ return renderCore(); } finally{ AV_PASS--; } } }
+  /* v70.9.1 审核修第 1 轮（F1 / GEO-1）硬 T 页数护栏（见 HT_PG）：走到这里本遍已是定稿（补行距重排在上面已返回）。有硬 T 候选、分页、成品口径时：
+     记忆里这一断行键的 pos 与本遍相同 → 照用（layoutSystems 已按记的断行）；否则用了硬 T 且末行独占末页、或照（失效的）记忆用了底 → 强制排另一种比页数，
+     硬 T 不多页就用硬 T、否则用底，记下结论与那一种的 pos；结论正是刚强制排的那一种就直接用那一遍，否则把提示还原成本遍的、再强制排回本遍这一种（与本遍逐字节同）。
+     重排各自从第 0 层补行距（AV_PASS 置 0、排完还原），重排里不再判（HT_FORCE 非空）。没有硬 T 候选时只记页数，谱面逐字节同前 */
+  if(HT_FORCE!=null){ HT_LASTN = nPages; HT_LASTPOS = HT_POS; }   /* 判定里强制排的那一遍：页数与 pos 交给判定读 */
+  if(HT && HT_FORCE==null && !noPaging && !LYR_ALL){
+    const hm = htMap(song), e = hm.get(HT.k), L = systems.length-1, alone = L>0 && sysPg[L] > sysPg[L-1];
+    if(!(e && e.pos===HT_POS) && (HT.v===0 || alone)){
+      const nX = nPages, posX = HT_POS, ap = AV_PASS, h0 = (AVsrc && AV_HINT)? AV_HINT.get(AVsrc) : undefined;
+      HT_FORCE = 1 - HT.v; AV_PASS = 0;
+      try{ renderCore(); } finally{ HT_FORCE = null; AV_PASS = ap; }
+      const nT = HT.v? nX : HT_LASTN, n0 = HT.v? HT_LASTN : nX, v = nT <= n0? 1 : 0;
+      hm.set(HT.k, {v, pos: v===HT.v? posX : HT_LASTPOS}); if(hm.size > 32) hm.delete(hm.keys().next().value);
+      if(v!==HT.v) return;
+      if(AVsrc && AV_HINT){ if(h0) AV_HINT.set(AVsrc, h0); else AV_HINT.delete(AVsrc); }
+      HT_FORCE = HT.v; AV_PASS = 0;
+      try{ return renderCore(); } finally{ HT_FORCE = null; AV_PASS = ap; }
+    }
+    if(e && e.pos!==HT_POS) hm.delete(HT.k);   /* 用了硬 T、末行不独占末页（不可能多页）：失效的记忆删掉（缺省就是硬 T） */
+  }
   CKB.push(p.length);
   if(!OFF){
   p.push(`<rect id="playhead" x="0" y="0" width="0" height="0" rx="4" fill="var(--play-band)" opacity="0" pointer-events="none"/>`);
@@ -54329,7 +54380,7 @@ document.getElementById('b-feat').onclick = ()=>{
       ${fx(svgi('loop',15),'完整反复体系','𝄆𝄇、第一/二段（开口括线）、D.C./D.S./𝄋/Fine/⊕ Coda、段落终止线——谱面标准绘制，播放全识别。')}
       ${fx(svgi('play',15),'练习级播放','物理建模音色（吉他双弦失谐＋琴体共鸣）、小节格选段循环、暂停/从头、力度记号实时生效、混音摆位。')}
       ${fx(svgi('save',15),'创作者工具','本机实时保存、我的曲谱、SHA-256 版权时间戳存证与谱友圈发布管理。')}
-    <li><span class="v">v70.9.1</span><div><b>修复：调「内容大小」后最后一行只剩一个小节</b><br>把「内容大小」调到某些比例时（例如《圣母颂》从 100% 点一次「内容缩小」到 90%），最后一行只剩 1 个小节的情况修好了：只重新分配最后两行，不多占行，前面的行不动；原本就不止一个小节的末行、自己点过「此处换行」「本行换页」「锁定此行」的位置都不变。两行以内的短谱（例如《两只老虎（双声部）》放大到 110% 时排成 3+1）暂不处理；最后两个小节怎么也排不进同一行时（例如《圣母颂》放大到 130% 以上、每行只放得下 1 个小节），最后一个小节仍独占一行。</div></li>
+    <li><span class="v">v70.9.1</span><div><b>修复：某些版宽下最后一行只剩一个小节</b><br>「内容大小」调到某些比例（例如《圣母颂》调到 90%），或旧界面里窗口宽度恰好落在某些值时，最后一行只剩 1 个小节的情况修好了：只重新分配最后两行（倒数第二行可能只剩一个小节、排得较松），前面的行不动，不多占行，也不多占页——这样改排会多出一页时保持原样（例如旧界面 1280 宽窗口里的《送别（歌谱）》）。默认大小下个别谱也会变（例如很长的谱末尾由 …4+1 变成 …3+2）。原本就不止一个小节的末行、自己点过「此处换行」「本行换页」「锁定此行」的位置都不变。两行以内的短谱（例如《两只老虎（双声部）》放大到 110% 时排成 3+1）暂不处理；最后两个小节要压掉一半以上的弹性空白才排得进一行时（例如《圣母颂》130% 以上、《城市》140% 以上），最后一个小节仍独占一行。</div></li>
     <li><span class="v">v70.9</span><div><b>多行五线谱上下间距按墨迹排 · 页面上下撑满 · 末行尽量不只剩一个小节</b><br>① <b>上下间距按实际墨迹排</b>：钢琴谱、人声＋钢琴、合唱谱、弹唱五线谱这类多行五线谱，谱表之间、谱行之间的距离改按音符、歌词、力度等实际印出来的部分来定——空的地方收紧，挤的地方让开，上下不再相撞；页数普遍变少，曲库 10 首公版名曲在电脑上从 81 页减到 51 页。<br>② <b>页面上下撑满</b>：除最后一页外，排得较满的页把谱行上下匀开、最后一行贴到版心底，不再上密下空；只有一行或排得很空的页不撑；个别谱表多的页拉到间距上限仍排不满时，空白留在页底。<br>③ <b>上下页边至少 10 毫米</b>：量到最外面的墨迹，打印时谱不再贴近纸边；版心因此略小，个别原本刚好排满的长谱可能多一页。<br>④ <b>断行</b>：尽量不让最后一行只剩一个小节（自己点了「此处换行」「本行换页」「锁定此行」的位置除外）；简谱等每行放得下 4 小节的谱按 4 小节一句断行。<br>⑤ <b>细节</b>：多段歌词的段距跟着排版里的歌词行距和疏密变，调小时末段不再越出谱行；同一行各段的段号右边对齐；括号力度的括号不再比里面的字矮；相邻两个房子的收钩与起钩不再贴在一起。<br>⑥ <b>曲库谱版面统一</b>：曲库里的官方谱在电脑上不管用新旧哪种界面、屏幕多宽，都按同一版面排（手机仍按屏宽重排）。<br>⑦ <b>老谱会变的地方</b>：多行五线谱的上下间距、页数和每页的行数；末行只剩一个小节的谱、每行放得下 4 小节的谱会重新断行；多段歌词、段号、括号力度、相邻房子的位置略有移动；谱的数据不变。用排版工具压得很密的行，导出 MusicXML 再导入后可能重新断开——重新调一次，或改用曲谱文件（.mtab.json）。已发布谱的分享卡与谱库缩略图不随本次更新自动重画，下次保存后更新。</div></li>
     <li><span class="v">v70.8.1</span><div><b>和弦级数跟着转调走 · 和弦写法按标准发声 · 导入 MusicXML / MIDI 更全</b><br>① <b>转调后的级数</b>：中途转调（包括只标「转1=X」、不换调号的写法）之后，和弦级数、和弦框宽度、级数构建器、调内功能条和级数直写都按新调算——比如转到 1=G 后，G 和弦显示为 1，不再是 5；旧外壳的构建器在转调小节也一样。<br>② <b>降号调的借用和弦</b>：♭D、♭G、♭A 等调里，要重升、重降才拼得出的借用和弦按惯例显示 ♭2、♭3、♭5、♭6，减和弦显示 ♯n（♭D 调的 A 显示 ♭6，不再是 ♯5）。换调时这类和弦的写法会变：♭D 调的 A 换回 C 调写成 A♭（以前写 G♯）；按惯例拼写的借用和弦来回换调多少次，级数都不变，换回原调和弦名也不走样。按升号拼的 ♯1、♯4、♯5 大三、属七、小三和弦（如 C 调的 F♯7、C♯m）经 ♭D、♭G 等调换回来会改写成降号写法（G♭7、D♭m），音高不变；♭A 调里写 E、B 仍按字母显示 ♯5、♯2。级数里的重升、重降印成 ×、♭♭（以前印成字母 x、bb）。<br>③ <b>和弦写法按标准和弦发声</b>：A-、A-7、Am7-5、CΔ7、C°7 这类写法，现在按标准的小三、小七、半减七、大七、减七和弦发声、出指法、导出，谱上照原样印你写的名字。<b>C2、D2 这类写法改按挂二和弦（sus2，不含三音）发声、出指法、导出</b>，新写的 C2 存成 Csus2。级数直写多认 6-、6-7、4Δ、7°7、♯4°7、5+、6m7-5（存成 Am、Am7、Fmaj7 等）；C7+9、C7-9 存成 C7♯9、C7♭9；Cdim(maj7) 不再被改成 Cdim7。<br>④ <b>导入 MusicXML</b>：D-7、Bø7、C+ 这类和弦不再发错音；无和弦记号（N.C.）不再变成「CN.C.」；长音中间换的和弦不再丢，导出时也写出来；持续几个小节的变拍不再退回 4/4；读不了的和弦记进导入报告。<br>⑤ <b>导入 MIDI</b>：三连音按三连记（八分、四分、十六分三连），不再错位成十六分音符；均分节奏的谱结果不变（极少数略带抖动的一拍四个十六分会记成十六分三连），时值抖动大的演奏录音不认三连（照旧按十六分记），时值准的摇摆律动（长短 2:1）按三连记；最后一个音停在三连音中间时补齐休止。新外壳导入后，提示条报出被近似处理的音有几个，点「第 N 小节」跳到第一处，悬停看明细（并成和音的、截短的重叠音、位置挪了超过半格的）。<br>⑥ <b>同一张谱表上的第二声部</b>：上面那个声部换谱号时，第二声部的谱号落在正确的拍上（用旧外壳、旧版本打开或拆成独立一行时不再错位），编辑时可能把第二声部里看不见的休止切成两段；上面那个声部改名时，第二声部的默认名「原名·2」跟着改，自己改过的名字不动。<br>⑦ <b>其他</b>：被拆散的双音震音不再和下一对错配；还没发布的谱，分享卡上的二维码直接指向 www.puyouquan.com。<br>⑧ <b>老谱会变的地方</b>：转调段里的和弦级数、降号调里借用和弦的级数写法、级数里的重升重降印法、C2 / D2 与 A-、CΔ7、C°7 这类写法的播放和导出、拆散过的双音震音的播放、长音中间标了和弦的小节（按和弦名留宽，和弦框不再相叠）、尤克里里 Asus2（A2）的指法图（补上 B 音）；谱上印的和弦名和存的数据都不变。</div></li>
     <li><span class="v">v70.8</span><div><b>提示性升降号 · 一个音挂两个力度或演奏法 · 房子编号与反复次数 · 简谱补还原号 · 曲库官方谱刷新</b><br>① <b>提示性升降号</b>：新外壳新建的谱默认打开「自动提示」——上一小节同一个音升过或降过、这一小节回到原样时，在这一小节第一次出现的地方印一个提醒用的记号（简谱上一律是 ♮）；「更多 ▾」里可以关掉，也可以选中一个音用「提示记号」强制印出或印成带括号的样子。同一张五线谱上叠放的两个声部，另一个声部先升过的音，本声部后面再出现时印成带括号的 (♯)。导入 MusicXML 时，源谱里印出来的提示性升降号、调内音上的还原号都会保留；导出时连同自动印出的提示一起写成提示记号，别的软件打开也看得到。以前存的谱不会自动打开「自动提示」（叠放两个声部的括号提示照样生效）。<br>② <b>一个音挂两个力度或表情</b>：比如 f 紧跟一个渐弱发夹、p 加 dolce，现在都挂在同一个音上，画、播放、导出都是力度在前；以前导入时第二个记号会挪到下一个音或变成文字标注，现在原样读进来。dolce、espress. 这类表情文字后面一拍紧跟着力度、排不下时，改印在谱表上方。用旧版本打开这样的谱，渐强渐弱发夹会保留，第二个记号暂不显示。同一张谱表上两个声部同一时段的力度不同时，声部 1 的放在谱表上方。<br>③ <b>组合演奏法</b>：跳音 / 保持音可以和重音 / 顿音叠在一个音上，保持音加跳音（半断奏）也行，按出版惯例叠放，常用的五种组合用标准字形；新外壳里点另一组的按钮就是叠加，旧外壳照旧替换。重音、顿音写在符头下方时改用朝下的字形。<br>④ <b>房子与反复</b>：新外壳的小节菜单可以写「1, 2.」这样的房子编号、没有房子的反复次数（谱上印「×3」）和自定义的 D.C. / D.S. 文字；播放按遍数走，《圣母颂》的反复段现在唱满三遍。房子括线到反复线处都画下钩收口——<b>带房子和反复线的老谱，括线末端会多一个下钩</b>。<br>⑤ <b>简谱补还原号与新字形</b>：简谱同一小节里前面升过（降过）的音再出现而没写记号时，补印 ♮，按简谱的读法不再读错——<b>老谱切成简谱看时会多出这些 ♮</b>，数据不变。简谱跳音改成楔形、顿音改成竖楔，不再和高音点混淆；歌词段号「1.」右对齐，同谱表第二声部的那一行不再重复印段号。<br>⑥ <b>力度字形</b>：pp、mf、ff、sfz、fp 等常用组合力度改成整体字形，带括号的 (pp)、(f) 用标准括号字形，和旁边的力度同一种字体——<b>带这些力度的谱面观感会变</b>。页头速度里的 ♩ 也改用乐谱字体画。<br>⑦ <b>六线谱与联排</b>：联排五线谱补画连音数字与延长号；同弦同品的连音线在联排五线谱、MusicXML 与 MIDI 里也算连上；第 2 轨六线谱行首补上拍号；示例「指弹技法示例」第 2、3 小节的推弦、击弦品位修正。<br>⑧ <b>示例与曲库</b>：《两只老虎（双声部）》第二行歌词改成法文原词（Frère Jacques），词与音对齐。<b>曲库官方谱按新的导入规则刷新</b>：《圣母颂》《夏威夷骊歌》《阿特拉斯》《城市》《侏儒》《铁匠》《去会情人》《土拨鼠》《天鹅之歌》补回源谱里的提示性升降号、还原号、第二个力度记号与组合演奏法，《圣母颂》反复唱三遍；你自己存的谱不受影响。<br>⑨ <b>其他</b>：小节中间换谱号时，和弦里的升降号不再压到小谱号上；谱面文字字体补上拼音声调字母（ǎ ě ǐ ǒ ǔ、ǖ ǘ ǚ ǜ）和 · ° © « » ¡ ¿；简谱里手写的还原号导出 MusicXML 时写成还原号（谱面不变）。旧布局与 ?next=0 的菜单不变。<br>⑩ <b>老谱谱面会变的地方</b>（数据都不变）：叠放两个声部的括号提示 (♯)、两个声部同一时段力度不同时声部 1 的力度移到谱表上方、符头下方的重音 / 顿音改朝下字形、组合力度与带括号力度的字形、页头速度的 ♩、带房子和反复线的括线下钩、第 2 轨起六线谱的行首拍号；切成简谱看时补印的 ♮、跳音 / 顿音字形与段号右对齐。</div></li>

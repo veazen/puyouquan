@@ -23,21 +23,31 @@
           w / rg / rigid2 用引擎自己的量：同一次离屏排版里 measureLayout 的末两小节 w / rigid / rigid2（＝DP 的 W / R / R2），aw＝末行 vstat.aw；
           末两小节进不了同一行时，末行再往前并只会更挤（刚杆和、自然宽只增；f 是新旧两段的中项，新并入小节的 W÷(W−R) ≥1，只升不降），末小节只能独占一行。
           自检：倒数第二行也只有 1 小节、末行行首不换调时，这两小节的量须等于两行 vstat 之和（±0.01px），取错小节先红在这里；
-      豁免逐条打 ℹ️（曲目、版宽、原因）；计数上限门 B10_CAP 只降不升（低于上限时打 ℹ️ 提示调低）。
+      (c)（审核修第 1 轮 GEO-2 从 (b) 拆出）同 (b)，但末页只剩这一行（整谱排的每行页）——放宽末行 f 上限能省一页，登记 §9.0 留 v71.x；
+      (d)（审核修第 1 轮 F1 / GEO-1）硬 T 页数护栏退回：同一页强制硬 T（HT_FORCE＝1）整谱再排，断行不同且多一页；页里没有 HT_FORCE 时查不成、不豁免。
+      审核修第 1 轮起整谱排（ms＝0；此前只画首行，断行相同、页数 / 每行页是估的）；另计倒数第二行单小节（B2 不豁免）拉伸比 aw/nat >2 的项（ACC-F1，上限 B10_CAP.s 只降不升）。
+      豁免逐条打 ℹ️（曲目、版宽、原因）；计数上限门 B10_CAP 只降不升（低于上限时打 ℹ️ 提示调低），(d) 不设上限（逐项实排验证）。
    B11（v70.9.1 编辑器真入口）：新外壳（1440×900）打开圣母颂（曲库种子 lib-os-lc6389103，layout.fixed），点「排版」、右栏「版式」页（竖条浮出或停靠）的「内容缩小」一次
       （每个入口先断言可见、点得中再点，v68.9 教训）→ 内容大小 90%、引擎版宽 967；layoutSystems() 与打印分页（PRINT_PAGING）的行相同，末行不是孤小节（A9 口径）
+   B12（v70.9.1 审核修第 1 轮 F1 / GEO-1）硬 T 不多占页：SEED29＋EX21 × 版宽 547–573 每 1px（送别（歌谱）旧外壳 1280×800 的 569 在内），本页与线上 v70.9 页（3d70b49，srcPage）
+      先只画首行排、断行不同或本页末行孤小节的再整谱排——① 页数不多于线上 v70.9；② 本页末行孤小节按 B10 规则豁免 (a)–(d)，其余不豁免
    不变量 B2 / B7 已预置在 keys.js 的 GATED（B0 是新加的工具自检，建议集成人随本组合入一并加进 GATED）；断言一律用 gateT(ctx)（没翻门打 ℹ️ 实测值、记绿；V709_GATE=all 判红绿）。编号只在本套件内唯一（与 §1.2 的 B-1–B-11 不同）。
    修前红（§7.3）：MUSETAB_URL＝第 0 步页（git show v709-0r:muse-tab/index.html 的副本）、V709_GATE=all——a 必红 B1 B3 B6 B8 B9，守门 B2 B7 须绿。
-   v70.9.1 修前红：MUSETAB_URL＝bc319da 页（线上 v70.9，git show bc319da:muse-tab/index.html 的副本）——B10、B11 红；A2 两处改动各回退其一的变异页上两条也红（PROJECT.md 记数）。 */
+   v70.9.1 修前红：MUSETAB_URL＝bc319da 页（线上 v70.9，git show bc319da:muse-tab/index.html 的副本）——B10、B11 红；A2 两处改动各回退其一的变异页上两条也红（PROJECT.md 记数）。
+   审核修第 1 轮修前红：bc319da 页 B12 ② 红（送别 547–573 末行孤小节，查不成护栏）；v7091-impl 页 B12 ① 红（送别 567–573 由 1 页变 2 页）（PROJECT.md 记数）。 */
 const fs = require('fs'), path = require('path');
 const K9 = require('./keys.js');
 const GC = require('../geom_census.js');
 const SS = require('../snap_src.js');
 const V7081 = { commit: 'e828b574c9bbd4cc70ae252b4e100d2c6f22bf79', blob: '3190a818eab1a253cf2afba3beb13c7ea7aa2101' };   /* 线上 v70.8.1（e828b57:muse-tab/index.html） */
-const IDS = ['B0', 'B1', 'B2', 'B3', 'B4', 'B5', 'B5b', 'B6', 'B7', 'B8', 'B9', 'B10', 'B11'];
+const IDS = ['B0', 'B1', 'B2', 'B3', 'B4', 'B5', 'B5b', 'B6', 'B7', 'B8', 'B9', 'B10', 'B11', 'B12'];
 /* B10 豁免计数上限门（v70.9.1 修后页实测；只降不升——哪一条修好了就把对应的数调低，不许为了转绿调高）：
-   (a) 两行以内短谱 3 处（两只老虎（双声部）种子与 EX3 @791、EX6 反复与段落示例 @580）；(b) 硬约束内躲不开 5 处（圣母颂 @669 / 621 / 580 全曲每行 1 小节、城市 @621 / 580） */
-const B10_CAP = { a: 3, b: 5 };
+   (a) 两行以内短谱 3 处（两只老虎（双声部）种子与 EX3 @791、EX6 反复与段落示例 @580）；(b) 硬约束内躲不开、末页不止这一行 1 处（圣母颂 @580 全曲每行 1 小节）；
+   (c) 同 (b) 但末页只剩这一行 4 处（审核修第 1 轮 GEO-2 从 (b) 拆出：圣母颂 @669 / 621、城市 @621 / 580——末两小节刚杆放得下、只是 f 超 0.5，放宽末行 f 上限能各省一页，
+   登记 PROJECT.md §9.0 留 v71.x）。(d) 硬 T 页数护栏退回的不设上限：每项都在本页强制硬 T 实排验证多一页。
+   s（审核修第 1 轮 ACC-F1）倒数第二行单小节（B2 不豁免）且拉伸比 aw/nat >2 的 1 处（天鹅之歌 @791＝新外壳 110% 按钮档，2.151 倍；硬 T 把末行孤小节换成很松的倒数第二行，§9.0 登记 v71.x 改选别的分法） */
+const B10_CAP = { a: 3, b: 1, c: 4, s: 1 };
+const V709ON = { commit: '3d70b49a59e7a2613189d33f6ae705d3f015b1f5', blob: '59e139193062b441f66d3a63cab9e0dcf6006ddb' };   /* 线上 v70.9（3d70b49＝tag v709a-rc，与 bc319da 同一份 muse-tab/index.html）：B12 比页数的基线 */
 
 /* 页内：离屏排一首（拷贝），返回断行与 vstat；ms＞0 只画前 ms 行（断行、vstat 仍按全曲）；prep 拿本次 song 对象查 PHR_GATE（门开与否，引擎版宽） */
 function offPage() {
@@ -56,8 +66,11 @@ function offPage() {
     try { renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(s))), target: svg, pageW: pw, paperW: pw + 30, crop: false }); return svg; } catch (e) { svg.remove(); throw e; } };
   /* v70.9.1 B10：同 __brkOff（只画首行；断行、vstat 按全曲），另取引擎自己的末两小节量——包住全局 layoutSystems，在离屏这次排版里（song / PAGE_W 是离屏的）
      照 B0 设 FN_KT / JP_MEMO 后 measureLayout 末两小节：w、rigid（缺省 w）、rigid2（缺省 rigid）＝断行 DP 的 W / R / R2；另记 LB_SQZ、末小节 pull、全谱有无 pull、纯和弦谱、末小节行首换调 */
-  window.__b10Off = (s, pw) => {
+  /* 审核修第 1 轮：ms（缺省 1＝只画首行；0＝整谱排，页数 / 每行页同编辑器、打印）、force（硬 T 页数护栏的强制开关 HT_FORCE：1＝强制硬 T、0＝强制 v70.9 断行；
+     页里没有 HT_FORCE（v70.9 / v70.9.1 首版页）时不起作用，r.forced 记假） */
+  window.__b10Off = (s, pw, ms, force) => {
     const o = layoutSystems; let tail = null;
+    const hasF = typeof HT_FORCE !== 'undefined', f0 = hasF ? HT_FORCE : null;
     window.layoutSystems = function () {
       const S = o.apply(this, arguments);
       if (RENDER_OFF && Array.isArray(S) && song && Array.isArray(song.measures) && song.measures.length >= 2) {
@@ -71,7 +84,9 @@ function offPage() {
       }
       return S;
     };
-    try { const r = __brkOff(s, pw, 1); r.tail = tail; return r; } finally { window.layoutSystems = o; }
+    if (hasF && force != null) HT_FORCE = force;
+    try { const r = __brkOff(s, pw, ms == null ? 1 : ms); r.tail = tail; r.forced = hasF && force != null; return r; }
+    finally { window.layoutSystems = o; if (hasF) HT_FORCE = f0; }
   };
   return true;
 }
@@ -345,49 +360,126 @@ module.exports = {
       T(!bad.length && L.length === 3, 'B9 同谱表各段段号右缘差 ≤0.5px、点选框随之移（两只老虎（双声部）、铁匠、夏威夷骊歌，870）', bad.join('；') || rep.join(' · '));
     }
 
-    /* ===== B10：用户能选的版宽下末行孤小节（v70.9.1；按钮档 round(870÷s) ＋ 分档版宽；豁免按规则 (a) / (b)，见文件头） ===== */
+    /* ===== B10 / B12 共用：末行孤小节（A9 口径）的豁免判定（审核修第 1 轮：(b) 拆出 (c)，另加 (d)）=====
+       r＝__b10Off 的整谱结果（ms＝0：页数 / 每行页同编辑器、打印）。返回 null（末行不是孤小节）或 {k, msg, self}：
+       k＝'a' 全曲 ≤2 个系统 · 'b' 末两小节排进同一行违反第二遍硬约束、末页不止这一行 · 'c' 同 (b) 但末页只剩这一行（GEO-2：只在能省一页时放宽末行 f 上限，留 v71.x）·
+       'x' 以上都不是（调用方再查 (d) 护栏：强制硬 T 会多一页；查不成即不豁免） */
+    const orphCls = (r, tag) => {
+      const M = r.sysMea, V = r.v, n = M.length;
+      if (n < 2) return null;
+      const l = n - 1, one1 = M[l][0] === M[l][1], thin = V.nat[l] < V.aw[l] / 3;
+      if ((V.fix && V.fix[l]) || !(one1 || thin)) return null;
+      const rs = rowsStr(M), rsT = rs.length > 44 ? '…' + rs.slice(-36) : rs;
+      if (n <= 2) return { k: 'a', msg: tag + '（' + rs + '）：全曲 ' + n + ' 个系统——两行以内的短谱（GEO-F2，硬 T 只在 ≥3 个系统时试，留 v71.x）' };
+      const t = r.tail, q = t.q, aw = V.aw[l], w = q[0].w + q[1].w, rg = q[0].r + q[1].r, rg2 = q[0].r2 + q[1].r2, f = w > aw ? (w - aw) / Math.max(1, w - rg) : 0;
+      /* 自检：倒数第二行也只有 1 小节、末小节行首不换调时，末两小节的量＝两行 vstat 之和（量错小节、算错口径先红在这里） */
+      const self = (one1 && M[l - 1][0] === M[l - 1][1] && !t.ks && (Math.abs(w - V.nat[l - 1] - V.nat[l]) > 0.01 || Math.abs(rg - V.rig[l - 1] - V.rig[l]) > 0.01))
+        ? tag + ' 末两小节 w ' + w.toFixed(2) + ' / rg ' + rg.toFixed(2) + ' ≠ 末两行 vstat ' + (V.nat[l - 1] + V.nat[l]).toFixed(2) + ' / ' + (V.rig[l - 1] + V.rig[l]).toFixed(2) : '';
+      const why = !one1 ? ''
+        : (rg > aw && (rg > aw * t.sqz || rg2 > aw)) ? '刚杆和 ' + (rg / aw).toFixed(3) + '×行宽放不下'
+        : (!t.anyPull && f > 0.5) ? '压缩比 f ' + f.toFixed(3) + '（>0.5，第二遍不可行）'
+        : (!t.anyPull && r.gate === true && !t.chordOnly && w > 1.25 * aw) ? '自然宽 ' + (w / aw).toFixed(3) + '×行宽（>1.25，乐句断行开门）' : '';
+      if (why) { const lastAlone = Array.isArray(r.sysPg) && r.sysPg[l] > r.sysPg[l - 1];
+        return { k: lastAlone ? 'c' : 'b', self, msg: tag + '（' + rsT + '，' + r.pages + ' 页）：末两小节排进同一行' + why + '，末小节只能独占一行' + (M.every(m => m[0] === m[1]) ? '（全曲每行 1 小节）' : '') +
+          (lastAlone ? '；末页只剩这一行（第 ' + r.pages + ' 页）' : '') }; }
+      return { k: 'x', self, msg: tag + '（' + rsT + '；' + (one1 ? '末行 1 小节' : '末行自然宽 ' + V.nat[l].toFixed(1) + ' < ' + (aw / 3).toFixed(1)) + '；末两小节同一行 f ' + f.toFixed(3) + '、' + (w / aw).toFixed(3) + '×行宽、刚杆 ' + (rg / aw).toFixed(3) + '×行宽）' };
+    };
+    /* (d) 硬 T 页数护栏（审核修第 1 轮 F1 / GEO-1）：同一页上强制硬 T（HT_FORCE＝1）整谱再排，断行不同且页数多于本次——说明本次留着孤小节是护栏省下了一页。
+       页里没有 HT_FORCE（v70.9 / v70.9.1 首版页）时查不成，不豁免 */
+    const htGuard = async (P, items) => {
+      if (!items.length) return [];
+      const F = await EV(P, a => a.Q.map(q => { try { return __b10Off(a.S[q[0]], q[1], 0, 1); } catch (e) { return { err: String(e && e.message || e).slice(0, 200) }; } }), { S: items.map(x => x.song), Q: items.map((x, i) => [i, x.pw]) });
+      return items.map((x, i) => { const f = F.err ? { err: F.err } : F[i];
+        if (!f || f.err || !f.forced) return { ok: false, why: f && f.err ? '强制硬 T 出错：' + f.err : '页里没有硬 T 页数护栏（HT_FORCE），查不成' };
+        const same = J(f.sysMea) === J(x.r.sysMea);
+        return { ok: !same && f.pages > x.r.pages, why: same ? '强制硬 T 断行相同（本次不是护栏退回）' : '强制硬 T ' + rowsStr(f.sysMea) + ' ' + f.pages + ' 页 vs 本次 ' + x.r.pages + ' 页' }; });
+    };
+
+    /* ===== B10：用户能选的版宽下末行孤小节（v70.9.1；按钮档 round(870÷s) ＋ 分档版宽；豁免按规则 (a) / (b) / (c) / (d)，见文件头） ===== */
     if (ctx.want('B10')) {
       const L = SEED.concat(EX);
       const BTN = [0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5].map(s => Math.round(870 / s)), TIER = [900, 969, 1008, 1050, 1145];
       const WS = [...new Set(BTN.concat(TIER))];
       const RR = await EV(pg, a => { const out = [];
-        a.L.forEach(s => a.WS.forEach(pw => { try { out.push(__b10Off(s, pw)); } catch (e) { out.push({ err: String(e && e.message || e).slice(0, 200) }); } }));
+        a.L.forEach(s => a.WS.forEach(pw => { try { out.push(__b10Off(s, pw, 0)); } catch (e) { out.push({ err: String(e && e.message || e).slice(0, 200) }); } }));
         return out; }, { L: L.map(s => s.song), WS });
       if (RR.err) T(false, 'B10 离屏批量', RR.err);
       else {
-        const exA = [], exB = [], bad = [], self = [], errs = [];
+        const EXK = { a: [], b: [], c: [], d: [] }, bad = [], self = [], errs = [], cand = [], sp2 = [];
         let orph = 0;
         RR.forEach((r, k) => {
           const s = L[Math.floor(k / WS.length)], pw = WS[k % WS.length], tag = nm(s) + '@' + pw;
           if (!r || r.err || !r.v || !r.tail) { errs.push(tag + ' ' + ((r && r.err) || (!r || !r.v ? '没有 vstat' : '没取到末两小节量'))); return; }
           if (r.pageW !== pw) { errs.push(tag + ' 引擎版宽 ' + r.pageW + ' ≠ ' + pw); return; }
-          const M = r.sysMea, V = r.v, n = M.length;
-          if (n < 2) return;
-          const l = n - 1, one1 = M[l][0] === M[l][1], thin = V.nat[l] < V.aw[l] / 3;
-          if ((V.fix && V.fix[l]) || !(one1 || thin)) return;
-          orph++;
-          const rs = rowsStr(M), rsT = rs.length > 44 ? '…' + rs.slice(-36) : rs;
-          if (n <= 2) { exA.push(tag + '（' + rs + '）：全曲 ' + n + ' 个系统——两行以内的短谱（GEO-F2，硬 T 只在 ≥3 个系统时试，留 v71.x）'); return; }
-          const t = r.tail, q = t.q, aw = V.aw[l], w = q[0].w + q[1].w, rg = q[0].r + q[1].r, rg2 = q[0].r2 + q[1].r2, f = w > aw ? (w - aw) / Math.max(1, w - rg) : 0;
-          /* 自检：倒数第二行也只有 1 小节、末小节行首不换调时，末两小节的量＝两行 vstat 之和（量错小节、算错口径先红在这里） */
-          if (one1 && M[l - 1][0] === M[l - 1][1] && !t.ks && (Math.abs(w - V.nat[l - 1] - V.nat[l]) > 0.01 || Math.abs(rg - V.rig[l - 1] - V.rig[l]) > 0.01))
-            self.push(tag + ' 末两小节 w ' + w.toFixed(2) + ' / rg ' + rg.toFixed(2) + ' ≠ 末两行 vstat ' + (V.nat[l - 1] + V.nat[l]).toFixed(2) + ' / ' + (V.rig[l - 1] + V.rig[l]).toFixed(2));
-          const why = !one1 ? ''
-            : (rg > aw && (rg > aw * t.sqz || rg2 > aw)) ? '刚杆和 ' + (rg / aw).toFixed(3) + '×行宽放不下'
-            : (!t.anyPull && f > 0.5) ? '压缩比 f ' + f.toFixed(3) + '（>0.5，第二遍不可行）'
-            : (!t.anyPull && r.gate === true && !t.chordOnly && w > 1.25 * aw) ? '自然宽 ' + (w / aw).toFixed(3) + '×行宽（>1.25，乐句断行开门）' : '';
-          if (why) exB.push(tag + '（' + rsT + '）：末两小节排进同一行' + why + '，末小节只能独占一行' + (M.every(m => m[0] === m[1]) ? '（全曲每行 1 小节）' : ''));
-          else bad.push(tag + '（' + rsT + '；' + (one1 ? '末行 1 小节' : '末行自然宽 ' + V.nat[l].toFixed(1) + ' < ' + (aw / 3).toFixed(1)) + '；末两小节同一行 f ' + f.toFixed(3) + '、' + (w / aw).toFixed(3) + '×行宽、刚杆 ' + (rg / aw).toFixed(3) + '×行宽）');
+          /* 审核修第 1 轮 ACC-F1：倒数第二行是单小节（行首不是强制断点 / 钉行、刚杆和 ≤0.5×行宽＝B2 不豁免）且拉伸比 aw/nat >2——硬 T 把末行孤小节换成很松的倒数第二行，计数只降不升 */
+          { const M = r.sysMea, V = r.v, q = M.length - 2;
+            if (q >= 0 && M[q][0] === M[q][1] && !(V.fix && V.fix[q]) && !(V.rig[q] > 0.5 * V.aw[q]) && V.aw[q] / V.nat[q] > 2)
+              sp2.push(tag + '（' + rowsStr(M).slice(-24) + '，倒数第二行第 ' + (M[q][0] + 1) + ' 小节拉伸 ' + (V.aw[q] / V.nat[q]).toFixed(3) + ' 倍）'); }
+          const c = orphCls(r, tag); if (!c) return;
+          orph++; if (c.self) self.push(c.self);
+          if (c.k === 'x') cand.push({ song: s.song, pw, r, msg: c.msg }); else EXK[c.k].push(c.msg);
         });
-        exA.forEach(x => ctx.note('B10 豁免 (a) ' + x));
-        exB.forEach(x => ctx.note('B10 豁免 (b) ' + x));
-        const capOk = exA.length <= B10_CAP.a && exB.length <= B10_CAP.b;
-        if (capOk && (exA.length < B10_CAP.a || exB.length < B10_CAP.b)) ctx.note('B10 豁免计数低于上限门（(a) ' + exA.length + '／' + B10_CAP.a + '、(b) ' + exB.length + '／' + B10_CAP.b + '）：把 B10_CAP 调低（只降不升）');
+        (await htGuard(pg, cand)).forEach((g, i) => { if (g.ok) EXK.d.push(cand[i].msg + '：' + g.why); else bad.push(cand[i].msg + '（' + g.why + '）'); });
+        ['a', 'b', 'c', 'd'].forEach(k => EXK[k].forEach(x => ctx.note('B10 豁免 (' + k + ') ' + x)));
+        sp2.forEach(x => ctx.note('B10 倒数第二行单小节拉伸 >2 倍 ' + x));
+        const capOk = ['a', 'b', 'c'].every(k => EXK[k].length <= B10_CAP[k]) && sp2.length <= B10_CAP.s;
+        if (capOk && (['a', 'b', 'c'].some(k => EXK[k].length < B10_CAP[k]) || sp2.length < B10_CAP.s)) ctx.note('B10 计数低于上限门（' + ['a', 'b', 'c'].map(k => '(' + k + ') ' + EXK[k].length + '／' + B10_CAP[k]).join('、') + '、倒数第二行单小节拉伸 >2 倍 ' + sp2.length + '／' + B10_CAP.s + '）：把 B10_CAP 调低（只降不升）');
         T(!bad.length && !self.length && !errs.length && capOk,
-          'B10 末行孤小节 0（SEED29＋EX21 共 ' + L.length + ' 份 × 新外壳内容大小按钮档 round(870÷s) ' + BTN.join(' / ') + ' ＋ 分档版宽 ' + TIER.join(' / ') + '＝' + RR.length + ' 项；A9 口径；' +
-          '豁免按规则：(a) 全曲 ≤2 个系统 ≤' + B10_CAP.a + '、(b) 末两小节同一行违反第二遍硬约束 ≤' + B10_CAP.b + '）',
-          '孤小节 ' + orph + ' 项：豁免 (a) ' + exA.length + '／' + B10_CAP.a + '、(b) ' + exB.length + '／' + B10_CAP.b + '、不豁免 ' + bad.length +
+          'B10 末行孤小节 0（SEED29＋EX21 共 ' + L.length + ' 份 × 新外壳内容大小按钮档 round(870÷s) ' + BTN.join(' / ') + ' ＋ 分档版宽 ' + TIER.join(' / ') + '＝' + RR.length + ' 项，整谱排；A9 口径；' +
+          '豁免按规则：(a) 全曲 ≤2 个系统 ≤' + B10_CAP.a + '、(b) 末两小节同一行违反第二遍硬约束 ≤' + B10_CAP.b + '、(c) 同 (b) 且末页只剩这一行 ≤' + B10_CAP.c + '、(d) 硬 T 会多一页（强制硬 T 实排验证）；' +
+          '倒数第二行单小节拉伸 >2 倍 ≤' + B10_CAP.s + '）',
+          '孤小节 ' + orph + ' 项：豁免 (a) ' + EXK.a.length + '／' + B10_CAP.a + '、(b) ' + EXK.b.length + '／' + B10_CAP.b + '、(c) ' + EXK.c.length + '／' + B10_CAP.c + '、(d) ' + EXK.d.length + '、不豁免 ' + bad.length +
+          '｜倒数第二行单小节拉伸 >2 倍 ' + sp2.length + '／' + B10_CAP.s + (sp2.length > B10_CAP.s ? '：' + sp2.join('；') : '') +
           (bad.length ? '｜' + bad.join('；') : '') + (self.length ? '｜自检：' + self.join('；') : '') + (errs.length ? '｜出错：' + errs.slice(0, 6).join('；') : ''));
+      }
+    }
+
+    /* ===== B12：硬 T 不多占页（v70.9.1 审核修第 1 轮 F1 / GEO-1；送别（歌谱）旧外壳 1280×800 版宽 569 一页变两页那一带） =====
+       SEED29＋EX21 × 版宽 547–573 每 1px，本页与线上 v70.9 页（3d70b49，snap_src.js srcPage；与 bc319da 同一份 index.html）：
+       先两页都只画首行排一遍（断行与引擎全曲 DP 相同），断行不同、或本页末行是孤小节的项再两页整谱排（页数 / 每行页同编辑器、打印）——
+       ① 页数不多于线上 v70.9；② 本页末行孤小节按 B10 的规则豁免 (a) / (b) / (c) / (d)，(d) 在本页强制硬 T 实排验证（多一页才算护栏退回），其余不豁免 */
+    if (ctx.want('B12')) {
+      let ref = null, refErr = null;
+      try { ref = SS.srcPage(V709ON); } catch (e) { refErr = String(e && e.message || e); }
+      if (!ref) T(false, 'B12 取线上 v70.9 页（3d70b49，snap_src.js srcPage）', refErr);
+      else {
+        const R = await ctx.open('x=1', { w: 1440, h: 900, url: 'file://' + ref });
+        await EV(R.pg, offPage);
+        const L = SEED.concat(EX), WS = []; for (let w = 547; w <= 573; w++) WS.push(w);
+        const run = (P, Q, ms) => EV(P, a => a.Q.map(q => { try { return __b10Off(a.S[q[0]], q[1], a.ms); } catch (e) { return { err: String(e && e.message || e).slice(0, 200) }; } }), { S: L.map(s => s.song), Q, ms });
+        const Q = []; L.forEach((s, i) => WS.forEach(w => Q.push([i, w])));
+        const [A, Bv] = await Promise.all([run(pg, Q, 1), run(R.pg, Q, 1)]);
+        if (A.err || Bv.err) T(false, 'B12 离屏批量（只画首行）', A.err || Bv.err);
+        else {
+          const sel = [], errs = [];
+          Q.forEach((q, i) => { const a = A[i], b = Bv[i], tag = nm(L[q[0]]) + '@' + q[1];
+            if (!a || a.err || !b || b.err || !a.v) { errs.push(tag + ' ' + ((a && a.err) || (b && b.err) || '没有 vstat')); return; }
+            if (J(a.sysMea) !== J(b.sysMea) || orphCls(a, tag)) sel.push(i); });
+          const QS = sel.map(i => Q[i]);
+          const [Af, Bf] = await Promise.all([run(pg, QS, 0), run(R.pg, QS, 0)]);
+          const more = [], EXK = { a: [], b: [], c: [], d: [] }, bad = [], self = [], cand = [];
+          let chg = 0, same = 0, orph = 0;
+          if (Af.err || Bf.err) errs.push('整谱批量出错：' + (Af.err || Bf.err));
+          else QS.forEach((q, j) => { const a = Af[j], b = Bf[j], s = L[q[0]], tag = nm(s) + '@' + q[1];
+            if (!a || a.err || !b || b.err || !a.v || !a.tail) { errs.push(tag + ' 整谱 ' + ((a && a.err) || (b && b.err) || '没有 vstat / 末两小节量')); return; }
+            if (J(a.sysMea) !== J(b.sysMea)) chg++; else same++;
+            if (a.pages > b.pages) more.push(tag + ' ' + rowsStr(a.sysMea) + ' ' + a.pages + ' 页 > 线上 v70.9 ' + rowsStr(b.sysMea) + ' ' + b.pages + ' 页');
+            const c = orphCls(a, tag); if (!c) return;
+            orph++; if (c.self) self.push(c.self);
+            if (c.k === 'x') cand.push({ song: s.song, pw: q[1], r: a, msg: c.msg }); else EXK[c.k].push(c.msg); });
+          (await htGuard(pg, cand)).forEach((g, i) => { if (g.ok) EXK.d.push(cand[i].msg + '：' + g.why); else bad.push(cand[i].msg + '（' + g.why + '）'); });
+          /* 豁免按（类、曲目）合并成版宽区间打 ℹ️（一带 27 个版宽，逐条打太长）；每类第一条给全文作例 */
+          ['a', 'b', 'c', 'd'].forEach(k => { const G = new Map();
+            EXK[k].forEach(x => { const m = /^(.*?)@(\d+)/.exec(x); const key = m ? m[1] : x; if (!G.has(key)) G.set(key, { w: [], ex: x }); if (m) G.get(key).w.push(+m[2]); });
+            G.forEach((g, nm1) => { const w = g.w.sort((a, b) => a - b), rg = []; w.forEach(v => { const r = rg[rg.length - 1]; if (r && v === r[1] + 1) r[1] = v; else rg.push([v, v]); });
+              ctx.note('B12 豁免 (' + k + ') ' + nm1 + ' @' + rg.map(r => r[0] === r[1] ? r[0] : r[0] + '–' + r[1]).join(', ') + '（' + w.length + ' 项；例：' + g.ex.replace(/^.*?@\d+/, '') + '）'); }); });
+          T(!more.length && !bad.length && !self.length && !errs.length,
+            'B12 硬 T 不多占页（SEED29＋EX21 共 ' + L.length + ' 份 × 版宽 547–573＝' + Q.length + ' 项；与线上 v70.9 页断行不同或末行孤小节的 ' + QS.length + ' 项整谱排）：① 页数不多于线上 v70.9；' +
+            '② 末行孤小节按 B10 规则豁免 (a) / (b) / (c) / (d)，(d) 本页强制硬 T 实排多一页',
+            '整谱排 ' + QS.length + ' 项（断行与线上不同 ' + chg + '、相同 ' + same + '）：页数多于线上 ' + more.length + (more.length ? '｜' + more.slice(0, 10).join('；') : '') +
+            '｜孤小节 ' + orph + '：豁免 (a) ' + EXK.a.length + '、(b) ' + EXK.b.length + '、(c) ' + EXK.c.length + '、(d) ' + EXK.d.length + '、不豁免 ' + bad.length + (bad.length ? '｜' + bad.slice(0, 10).join('；') : '') +
+            (self.length ? '｜自检：' + self.join('；') : '') + (errs.length ? '｜出错：' + errs.slice(0, 6).join('；') : ''));
+        }
       }
     }
 
