@@ -481,7 +481,13 @@ const F = process.env.MUSETAB_URL || 'file://' + require('path').resolve(__dirna
   await load(`()=>{ const s=createSong('guitar',{title:'g',beats:4,unit:4,key:'C',nMea:6,nTab:1,nVox:0,lyr:0});
     const t=(f,dur)=>({dur,dotted:false,chord:'',notes:[{s:3,f}],strum:'',tech:''});
     s.measures[0].tabs[0]=[t(1,4),t(2,4),t(3,4),t(5,4)]; s.measures[1].tabs[0]=[t(5,4),t(7,4),t(8,4),t(10,4)]; return s; }`);
-  await drag(cell('tab', 0, 0, 0, 3), cell('tab', 0, 3, 0, 3));
+  /* v70.9a 迁移（全量回归补，规格 §7.4 表 1）：按下 / 松手点从格心各往外 3px（首格偏左、末格偏右，上下各 1px，仍在格内）。
+     指针事件坐标是 float32、格心按 double 算，正好按在格心上时首 / 末格的中心会差 1e-5px 落到框外：第 0 步页本谱 5+1 两行、只丢末格（ns0＝3 仍过）；
+     v70.9a 末行孤小节处理把它并成一行 6 小节、列变窄后首末两格都丢（ns0＝2）。断言不变 */
+  { const a = await center(cell('tab', 0, 0, 0, 3)), z = await center(cell('tab', 0, 3, 0, 3));
+    await pg.mouse.move(a.x - 3, a.y - 1); await pg.mouse.down();
+    await pg.mouse.move((a.x + z.x) / 2, (a.y + z.y) / 2, { steps: 6 }); await pg.mouse.move(z.x + 3, z.y + 1, { steps: 6 });
+    await pg.mouse.up(); await pg.waitForTimeout(40); }
   const ns0 = await pg.evaluate(() => noteSel.length);
   await click(cell('tab', 1, 1, 0, 3), 'Control');
   await key('Control+c');

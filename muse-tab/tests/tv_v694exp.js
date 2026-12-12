@@ -385,7 +385,9 @@ const HELP = () => {
       await c2.close(); return Object.assign({ r }, out); };
     /* v69.7 迁移：人声行的力度改到谱表上方、歌词不再被推远（复核 E8）后，《侏儒》新外壳整张画布高 65272，刚好落进单张上限 65535——
        本条要测的是「放不下就切」，改用《侏儒》接上自己前 40 小节（约 1.3 倍长）当长谱，切图口径不变 */
-    const longOf = d => { const x = JSON.parse(JSON.stringify(d)); x.measures = x.measures.concat(JSON.parse(JSON.stringify(x.measures.slice(0, 40)))); return x; };
+    /* v70.9a 迁移（全量回归补，规格 §7.4 表 1）：竖向压缩（stEx / sysRes / sky）后上面的 1.3 倍长谱整张画布高 45176、又落进单张上限（第 0 步页切成 3 张）——
+       改用《侏儒》接上自己整首再接前 40 小节（约 2.3 倍长，340 小节）当长谱，切图口径不变 */
+    const longOf = d => { const x = JSON.parse(JSON.stringify(d)); x.measures = x.measures.concat(JSON.parse(JSON.stringify(x.measures)), JSON.parse(JSON.stringify(x.measures.slice(0, 40)))); return x; };
     { const a = await pngRun({ tag: 'P1-flow', long: true }, 'lib-os-lc6838113'), c = await pngRun({ classic: true, vp: { width: 1280, height: 900 }, tag: 'P1-classic', long: true }, 'lib-os-lc6838113');
       const ok = x => x.dl && x.dl.length >= 2 && x.dl.every((n, i) => n === x.title + '-' + (i + 1) + '.png') && x.cv.length >= x.dl.length
         && x.cv.slice(-x.dl.length).every(v => v[1] <= 32767 && v[2] > 0) && x.toasts.some(t => new RegExp('已导出 ' + x.dl.length + ' 张图|分成 ' + x.dl.length + ' 张').test(t));
