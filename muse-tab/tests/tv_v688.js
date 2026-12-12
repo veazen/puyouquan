@@ -1,10 +1,13 @@
 'use strict';
 /* v68.8（P0 MusicXML 换行互通 · P2 空列改短补空列 · P3 状态栏读数审计口径——③ 的断言在 tv_textbudget TB4）。
    file:// 直载，真实浏览器；几何断言用数值坐标（colBoxes / meaBoxes / SYS_GEO，容差 ±0.5），MusicXML 用 DOMParser 结构断言 + 逐字节比较。
-   MX  互通（ENG-6）：MX1 导出位置 · MX2 往返（行首序列 / 页内相对几何 / 再导出逐字节）· MX3 第三方与无效写法不收 · MX4 同小节换页优先（收尾 IO-1：那一位 brk 经 pyq-brk-pg 往返）· MX5 pull 覆盖 ·
-       MX6 边界（第 1 / 末小节、brk 只认数字 1）· MX7 钢琴大谱表 / TAB 独奏 / 弱起 · MX8 锁行（锁定状态不往返，有意）· MX9 pull 不映射（有意，行界变化只记 ℹ️）·
-       MX10 分谱副本与「看分谱时导出的是总谱」· MX11 两套外壳 UI 导出逐字节相同 · MX12 .mtab 往返 · MX13 xmllint ·
-       MX3b 多个 <software> 只认纯自家（收尾 IO-3）· MX14 新外壳排版工具组调过的行往返两端 brk 保留（收尾 IO-2；行界相同自 v70.9 起只记 ℹ️，裁定 ⑨）
+   MX  互通（ENG-6）：MX1 导出位置 · MX2 往返（行首序列 / 页内相对几何 / 再导出逐字节）· MX3 第三方与无效写法不收 · MX4 同小节换页优先（收尾 IO-1：那一位 brk 经 pyq-brk-pg 往返）·
+       MX5 pull 覆盖（v70.9 起被盖掉的 brk 经 pyq-brk-pull 往返；MX5b 往返后设换页再取消 / 插小节与原谱同）· MX6 边界（第 1 / 末小节、brk 只认数字 1）· MX7 钢琴大谱表 / TAB 独奏 / 弱起 ·
+       MX8 锁行（v70.9 起自家往返保留锁定，解锁 / 改宽度等后续操作与原谱同）· MX9 pull 不写成 print（v70.9 起经 pyq-pull 往返、行界相同）·
+       MX10 分谱副本与「看分谱时导出的是总谱」· MX11 两套外壳 UI 导出逐字节相同 · MX12 .mtab 往返 · MX13 xmllint（含带 pyq-pull 的导出）·
+       MX3b 多个 <software> 只认纯自家（收尾 IO-3）· MX14 新外壳排版工具组调过的行往返行界保留（收尾 IO-2；v70.9 起 pull 经 pyq-pull 往返，九例 × 版宽 870 / 896）·
+       MX15 第三方回落与畸形 pyq-pull（v70.9）
+       v70.9（P2 互操作 pyq-pull，待负责人拍板）有意迁移：MX5 / MX8 / MX9 / MX14 的「pull 不往返」改为「自家往返带 pull」，各处注释写明；新加 MX15
    IN  输入（每条在新外壳与 ?shell=classic 各跑一次，两外壳的结果串相同）：IN1 报障原样（点 #eb-dur 8 分钮 + 几何）· IN2 键盘 · IN3 补列规则表＋一步撤销 ·
        IN4 不补的边界与 v68.7 相同 · IN5 超拍小节 · IN6 TAB 空列 / 两位品位 / 五线谱行 · IN7 附点（含 I-10 超拍吸收）· IN8 撤销 · IN9 反例钉子（不沿用时值）·
        IN10 已有音符的列上 q w e r t y u . d D 与 v68.7 相同
@@ -42,6 +45,8 @@ const HELP = () => {
     undoStack.length = 0; redoStack.length = 0; loadSong(s);
     sel = { mi: 0, row: (song.tabVoices || []).length && !(song.voxVoices || []).length ? 'tab' : 'vox', vi: 0, ci: 0, si: 1 }; clampSel(); lastEnt = null; selRange = null; noteSel = []; render(); return song.measures.length; };
   window.__idx = (s, k) => s.measures.map((m, i) => m[k] === 1 ? i : -1).filter(i => i >= 0).join(',');
+  /* v70.9 pyq-pull 有意迁移的剥离口径：只剥 pyq-pull / pyq-brk-pull 两个字段（剥完 <miscellaneous> 空了连壳一起剥），其余字节不动 */
+  window.__stripPull = x => String(x).replace(/<miscellaneous-field name="pyq-(?:pull|brk-pull)">[^<]*<\/miscellaneous-field>/g, '').replace(/<miscellaneous><\/miscellaneous>/g, '');
   /* 分页口径（打印 / 预览同口径）的行：[首小节, 末小节] */
   window.__rowsA = () => { const pp = PRINT_PAGING; PRINT_PAGING = true; try { return layoutSystems().map(x => [x.measures[0].mi, x.measures[x.measures.length - 1].mi]); } finally { PRINT_PAGING = pp; } };
   window.__rowsP = () => __rowsA().map(r => r[0] + '-' + r[1]).join(' ');
@@ -134,9 +139,20 @@ const EV = (pg, fn, arg) => pg.evaluate(fn, arg).catch(e => ({ err: String(e.mes
             msOwn: [__idx(importMusicXML(two(xb, ms, own)).song, 'brk'), __idx(importMusicXML(two(xp, ms, own)).song, 'pgbrk')],
             ownOwn: [__idx(importMusicXML(two(xb, own, own)).song, 'brk'), __idx(importMusicXML(two(xp, own, own)).song, 'pgbrk')],
             one: [__idx(importMusicXML(xb).song, 'brk'), __idx(importMusicXML(xp).song, 'pgbrk')] }; }
-        /* MX5 pull 覆盖 */
-        { const s = __L60(); s.measures[11].brk = 1; s.measures[12].pull = 1; __ld(s); const x = exportMusicXML(song); __ld(__L60()); const y = exportMusicXML(song);
-          R.e = { prints: __chk(x).allPrint, same: x === y }; }
+        /* MX5 pull 覆盖。v70.9（P2 互操作 pyq-pull，待负责人拍板）有意迁移：此前断言「与只去掉这两个字段的谱逐字节相同」——现在多出、且只多出 pyq-pull [12] 与
+           pyq-brk-pull [11]（被 pull 盖掉的 brk）两个字段：剥掉这两个字段（__stripPull）后逐字节相同；读回 brk[11]＋pull[12] */
+        { const s5 = () => { const s = __L60(); s.measures[11].brk = 1; s.measures[12].pull = 1; return s; };
+          __ld(s5()); const x = exportMusicXML(song); __ld(__L60()); const y = exportMusicXML(song);
+          const im = importMusicXML(x).song;
+          R.e = { prints: __chk(x).allPrint, same: x === y, sameS: __stripPull(x) === y, pf: (x.match(/<miscellaneous-field name="pyq-pull">\[12\]<\/miscellaneous-field>/g) || []).length,
+            bf: (x.match(/<miscellaneous-field name="pyq-brk-pull">\[11\]<\/miscellaneous-field>/g) || []).length, rt: { brk: __idx(im, 'brk'), pull: __idx(im, 'pull') } };
+          /* MX5b（v70.9）被 pull 盖掉的这一位 brk 之后会露出来：原谱（JSON 重载）与往返谱（补回 layout）在第 13 小节设换页再取消、在它前面插小节之后分页口径行界逐行相同；
+             同一份文件只剥掉 pyq-brk-pull 再读（＝只带 pyq-pull），这两步都与原谱不同——所以另带这个字段 */
+          const rd = t => Object.assign(importMusicXML(t).song, { layout: JSON.parse(JSON.stringify(s5().layout)) });
+          const ops = [['设换页再取消', () => { sysPageBreak(12, true); render(); sysPageBreak(12, false); render(); }], ['前面插小节', () => { sel.mi = 11; sel.ci = 0; insMeasure(); render(); }]];
+          const after = (s0, f) => { __ld(s0); f(); return __rowsP(); };
+          R.e.ed = ops.map(([k, f]) => { const o = after(s5(), f), r = after(rd(x), f), n = after(rd(x.replace(/<miscellaneous-field name="pyq-brk-pull">[^<]*<\/miscellaneous-field>/, '')), f);
+            return { k, rt: r === o, nf: n === o, o: o.split(' ').slice(2, 5).join(' '), n: n.split(' ').slice(2, 5).join(' ') }; }); }
         /* MX6 边界 */
         { const plain = (() => { __ld(__L60()); return exportMusicXML(song); })();
           const one = f => { const s = __L60(); f(s.measures); __ld(s); return exportMusicXML(song); };
@@ -151,13 +167,27 @@ const EV = (pg, fn, arg) => pg.evaluate(fn, arg).catch(e => ({ err: String(e.mes
         { const s = __L60(); s.pickup = true; s.measures[0].brk = 1; s.measures[4].brk = 1; __ld(s); const x = exportMusicXML(song);
           const im = importMusicXML(x).song; R.g.pk = { pickup: !!song.pickup, rt: __idx(im, 'brk'), rtPickup: !!im.pickup,
             n1: /<measure number="1"><print new-system="yes"\/>/.test(x), n5: /<measure number="5"><print new-system="yes"\/>/.test(x), x: __chk(x) }; }
-        /* MX8 锁行（第 3 行） */
+        /* MX8 锁行（第 3 行）。v70.9 有意迁移：锁定状态由两端 brk＋行内 pull 推出（sysRowLocked），行内 pull 经 pyq-pull 读回后自家往返保留锁定（此前「锁定状态不往返，有意」）。
+           后续操作对拍：原谱按 JSON 重载（.mtab 存取同口径——锁定记录 SYS_LOCK_MEMO 只在本次会话内存里，刷新后同样没有）与往返谱（补回原谱的 layout：MusicXML 不带 layout.fixed）
+           依次做同一串：解锁 / 再锁定 / 行内改宽度（wf 1.6）/ 版宽 896（layout.scale 0.971）/ 解锁 / 旧外壳行尾 ○＋，每步比 brk / pull / wf / 分页口径行界 / 锁定 */
         { __ld(__L60()); const L = layoutSystems(), row = L[2], m1 = row.measures[0].mi, m2 = row.measures[row.measures.length - 1].mi; sysLockRow(m1, m2); render();
-          const r0 = __rowsP(), x = exportMusicXML(song); R.h = { m1, m2, locked0: sysRowLocked(m1, m2), brk0: __idx(song, 'brk'), pull0: __idx(song, 'pull'), x: __chk(x) };
-          const im = importMusicXML(x).song; __ld(im); R.h.brk = __idx(song, 'brk'); R.h.pull = __idx(song, 'pull'); R.h.locked = sysRowLocked(m1, m2); R.h.same = __rowsP() === r0; }
-        /* MX9 pull 不映射：每行 ＋ */
+          const r0 = __rowsP(), x = exportMusicXML(song), js = JSON.stringify(song);
+          R.h = { m1, m2, locked0: sysRowLocked(m1, m2), brk0: __idx(song, 'brk'), pull0: __idx(song, 'pull'), x: __chk(x), pf: (x.match(/<miscellaneous-field name="pyq-pull">\[\d+(?:,\d+)*\]<\/miscellaneous-field>/g) || []).length };
+          sysLockRow(m1, m2, false); render(); R.h.memoUnlock = { brk: __idx(song, 'brk'), pull: __idx(song, 'pull') };   /* 本次会话里直接解锁（有锁定记录）：只报告 */
+          const im = importMusicXML(x).song; __ld(im); R.h.brk = __idx(song, 'brk'); R.h.pull = __idx(song, 'pull'); R.h.locked = sysRowLocked(m1, m2); R.h.same = __rowsP() === r0;
+          const st = () => __idx(song, 'brk') + '|' + __idx(song, 'pull') + '|' + song.measures.map((m, i) => m.wf ? i + ':' + m.wf : '').filter(Boolean).join(',') + '|' + __rowsP() + '|' + sysRowLocked(m1, m2);
+          const rowAt = k => layoutSystems().map(s => [s.measures[0].mi, s.measures[s.measures.length - 1].mi]).find(q => k >= q[0] && k <= q[1]);
+          const steps = [['解锁', () => sysLockRow(m1, m2, false)], ['再锁定', () => sysLockRow(m1, m2)], ['行内改宽度', () => mutate(() => { song.measures[m1 + 1].wf = 1.6; })],
+            ['版宽 896', () => { song.layout = Object.assign({}, song.layout || {}, { fixed: true, scale: 0.971 }); }], ['解锁', () => sysLockRow(m1, m2, false)],
+            ['○＋', () => { const q = rowAt(m1); sysAct('pull', q[0], q[1]); }]];
+          const seq = s0 => { __ld(s0); return steps.map(([nm, f]) => { f(); render(); return nm + ' ' + st(); }); };
+          const lay0 = JSON.parse(js).layout;
+          R.h.seqO = seq(JSON.parse(js)); R.h.seqR = seq(Object.assign(importMusicXML(x).song, lay0 ? { layout: JSON.parse(JSON.stringify(lay0)) } : {})); }
+        /* MX9 pull 不写成 print：旧外壳行尾 ○＋（sysAct pull，只写 pull、不钉两端）。v70.9 有意迁移：pull 经 pyq-pull 往返——读回 pull / brk 原样、同版宽行界逐行相同
+           （此前「读回没有 pull」，行界回到自动断行、只记 ℹ️ 已知限制） */
         { __ld(__L60()); const [a, b2] = __rowsA()[0]; const ok = sysAct('pull', a, b2); render(); const r0 = __rowsP(), x = exportMusicXML(song);
-          R.i = { ok, pull0: __idx(song, 'pull'), x: __chk(x) }; const im = importMusicXML(x).song; R.i.pull = __idx(im, 'pull'); __ld(im); R.i.rows0 = r0; R.i.rows1 = __rowsP(); }
+          R.i = { ok, pull0: __idx(song, 'pull'), brk0: __idx(song, 'brk'), x: __chk(x), xml: x }; const im = importMusicXML(x).song; R.i.pull = __idx(im, 'pull'); R.i.brk = __idx(im, 'brk');
+          __ld(im); R.i.rows0 = r0; R.i.rows1 = __rowsP(); }
         /* MX10 分谱副本 */
         { const s = __rep(PRESETS[3].make(), 3); s.measures[1].brk = 1; s.measures[6].pull = 1; s.measures[4].pgbrk = 1; __ld(migrate(s)); const P = partsPlan(song);
           R.j = { n: P.parts.length, ids: P.parts.map(p => p.id), off: P.parts.map(p => __chk(exportMusicXML(partSong(p, { brk: false }).song))),
@@ -188,8 +218,13 @@ const EV = (pg, fn, arg) => pg.evaluate(fn, arg).catch(e => ({ err: String(e.mes
         const d = r.d;
         T(d.x.ns.every(s => s === '21:P') && d.x.nsYes === 0 && d.pg === '21' && d.brk === '20' && d.misc === 1 && d.same && d.c1 === d.c0 && d.third === '' && d.noMisc.every(v => v === false) && J(d.forged) === J(['/', '/21']),
           'MX4 同小节换页优先：brk[20]＋pgbrk[21] → 第 22 小节只有 <print new-page="yes"/>（没有 new-system）；收尾 IO-1：那一位 brk 记在 <miscellaneous-field name="pyq-brk-pg">[20]，读回 pgbrk＝[21]、brk＝[20]，' +
-          '行界相同、两边都取消换页后行界也相同；software 换成 MuseScore 不读；字段指的下一小节没有换页 / 下标无效时不读；只有换行 / 只有换页 / 换行被 pull 压掉时不写这个字段（输出与修前逐字节相同）', J(Object.assign({}, d, { c0: d.c0.split(' ').slice(4, 7).join(' '), c1: d.c1.split(' ').slice(4, 7).join(' ') })));
-        T(r.e.prints === 0 && r.e.same, 'MX5 pull 覆盖：brk[11]＋pull[12]（谱面上那里不断行）→ 导出没有 print，与只去掉这两个字段的谱逐字节相同', J(r.e));
+          '行界相同、两边都取消换页后行界也相同；software 换成 MuseScore 不读；字段指的下一小节没有换页 / 下标无效时不读；只有换行 / 只有换页 / 换行被 pull 压掉时不写这个字段（前两种输出与修前逐字节相同；第三种 v70.9 起另带 pyq-pull / pyq-brk-pull，见 MX5）', J(Object.assign({}, d, { c0: d.c0.split(' ').slice(4, 7).join(' '), c1: d.c1.split(' ').slice(4, 7).join(' ') })));
+        T(r.e.prints === 0 && !r.e.same && r.e.sameS && r.e.pf === 1 && r.e.bf === 1 && r.e.rt.brk === '11' && r.e.rt.pull === '12',
+          'MX5 pull 覆盖：brk[11]＋pull[12]（谱面上那里不断行）→ 导出没有 print；v70.9 起与只去掉这两个字段的谱相比只多 <miscellaneous-field name="pyq-pull">[12] 与 name="pyq-brk-pull">[11]（被 pull 盖掉的 brk），剥掉这两个字段后逐字节相同；读回 brk[11]＋pull[12]',
+          J(Object.assign({}, r.e, { ed: undefined })));
+        T(Array.isArray(r.e.ed) && r.e.ed.length === 2 && r.e.ed.every(o => o.rt && !o.nf),
+          'MX5b 被 pull 盖掉的 brk 之后会露出来（v70.9）：原谱与往返谱在第 13 小节设换页再取消 / 在它前面插小节之后分页口径行界逐行相同；同一份文件只剥掉 pyq-brk-pull 再读，这两步都与原谱不同（所以另带这个字段）',
+          J(r.e.ed));
         T(r.f.first.every(s => s === '1:S') && r.f.last && r.f.neutral.every(Boolean), 'MX6 边界：brk[0] → print 在下标 1（第 2 小节开头）；brk[59]（末小节之后没有小节）不写；brk 为 true / \'1\' / 2 → 与不带字段逐字节相同（只认数字 1）', J(r.f));
         const g = r.g;
         T(g.piano.parts === 1 && g.piano.ns[0] === '6:S' && g.staves2 && g.printFirst && g.beforeBackup && g.rt === '5' && g.tab.parts === 1 && g.tab.ns[0] === '4:S' && g.tabRt === '3'
@@ -198,20 +233,26 @@ const EV = (pg, fn, arg) => pg.evaluate(fn, arg).catch(e => ({ err: String(e.mes
           J(g));
         const h = r.h, inner = [];
         for (let k = h.m1 + 1; k <= h.m2; k++) inner.push(k);
-        T(h.locked0 && h.x.ns.every(s => s === h.m1 + ':S,' + (h.m2 + 1) + ':S') && h.x.nsYes === 2 * h.x.parts && h.brk === (h.m1 - 1) + ',' + h.m2 && h.pull === '' && h.locked === false && h.same,
-          'MX8 锁行（第 3 行 ' + (h.m1 + 1) + '–' + (h.m2 + 1) + ' 小节）：导出两端（下标 ' + h.m1 + ' 与 ' + (h.m2 + 1) + '）各一个 new-system、行内没有；读回两端 brk 保留、pull 全无、sysRowLocked＝false（锁定状态不往返，有意）、同版宽行界相同', J(h));
-        T(r.i.ok === true && r.i.pull0 !== '' && r.i.x.allPrint === 0 && !r.i.x.nsNo && r.i.pull === '', 'MX9 pull 不映射（有意）：旧外壳行尾 ○＋（sysAct pull）的谱导出 0 个 print、全文没有 new-system="no"；读回没有 pull', J({ pull0: r.i.pull0, x: r.i.x, pull: r.i.pull }));
-        console.log('ℹ️ MX9 已知限制（不判）：旧外壳谱面行尾 ○＋（sysAct pull，只写 pull、不钉两端）调过的行 MusicXML 往返后回到自动断行（新外壳排版工具组的每行 ＋ / 并入上一行钉了两端 brk；v70.9 起密行往返后也可能被乐句断行拆开，见 MX14）——原 ' + r.i.rows0.split(' ').slice(0, 6).join(' ') + ' … → 回 ' + r.i.rows1.split(' ').slice(0, 6).join(' ') + ' …' + (r.i.rows0 === r.i.rows1 ? '（这一例碰巧相同）' : ''));
+        const sqOk = Array.isArray(h.seqO) && h.seqO.length === 6 && J(h.seqO) === J(h.seqR);
+        T(h.locked0 && h.x.ns.every(s => s === h.m1 + ':S,' + (h.m2 + 1) + ':S') && h.x.nsYes === 2 * h.x.parts && h.pf === 1 && h.brk === (h.m1 - 1) + ',' + h.m2 && h.brk === h.brk0 && h.pull === h.pull0 && h.pull !== '' && h.locked === true && h.same && sqOk,
+          'MX8 锁行（第 3 行 ' + (h.m1 + 1) + '–' + (h.m2 + 1) + ' 小节）：导出两端（下标 ' + h.m1 + ' 与 ' + (h.m2 + 1) + '）各一个 new-system、行内没有，行内 pull 记在 pyq-pull；v70.9 起自家往返保留锁定——读回 brk / pull 原样、sysRowLocked＝true、同版宽行界相同；' +
+          '原谱（JSON 重载）与往返谱依次解锁 / 再锁定 / 行内改宽度 / 版宽 896 / 解锁 / 旧外壳 ○＋，每步 brk / pull / wf / 行界 / 锁定逐项相同',
+          J({ m1: h.m1, m2: h.m2, locked0: h.locked0, locked: h.locked, brk: h.brk, pull: h.pull, pull0: h.pull0, x: h.x, pf: h.pf, same: h.same, seq: sqOk ? h.seqO.map(x => x.split('|').slice(0, 3).join('|') + '|' + x.split('|')[4]) : { O: h.seqO, R: h.seqR } }));
+        console.log('ℹ️ MX8 本次会话里原谱直接解锁（有锁定记录 SYS_LOCK_MEMO，按锁定前的值放回）→ brk ' + (h.memoUnlock.brk || '无') + ' · pull ' + (h.memoUnlock.pull || '无') +
+          '；刷新后 / 往返后没有这份记录时解锁只清行内、两端换行保留（v68.2 收尾 NU-3 口径，与往返无关）');
+        T(r.i.ok === true && r.i.pull0 !== '' && r.i.x.allPrint === 0 && !r.i.x.nsNo && r.i.pull === r.i.pull0 && r.i.brk === r.i.brk0 && r.i.rows1 === r.i.rows0,
+          'MX9 pull 不写成 print：旧外壳行尾 ○＋（sysAct pull，只写 pull、不钉两端）的谱导出 0 个 print、全文没有 new-system="no"；v70.9 起 pull 经 pyq-pull 往返——读回 pull / brk 原样、同版宽分页口径行界逐行相同（此前回到自动断行，只记 ℹ️）',
+          J({ pull0: r.i.pull0, pull: r.i.pull, brk: r.i.brk, x: r.i.x, rows0: r.i.rows0.split(' ').slice(0, 6).join(' '), rows1: r.i.rows1 === r.i.rows0 ? '同' : r.i.rows1.split(' ').slice(0, 6).join(' ') }));
         const j = r.j;
         T(j.n >= 2 && j.off.every(x => x.allPrint === 0) && j.on.every(x => x.parts >= 1 && x.ns.every(s => s === '2:S') && x.nsYes === x.parts) && j.total.ns.every(s => s === '2:S,4:P'),
           'MX10a 分谱副本：两只老虎×3（brk[1]、pull[6]、pgbrk[4]）' + j.n + ' 份——partSong(p,{brk:false}) 导出 0 个 print；{brk:true} 每个 part 恰一个 new-system 在下标 2、0 个 new-page（换页总是剥掉）；总谱 2:S,4:P', J({ ids: j.ids, off: j.off.map(x => x.allPrint), on: j.on.map(x => x.ns), total: j.total.ns }));
         T(r.k.json && r.k.score && r.k.brk === '11,20' && r.k.pull === '12' && r.k.pg === '30', 'MX12 .mtab 往返（JSON 存取 + 载入）：brk / pull / pgbrk 原样、JSON 与 #score 逐字节相同', J(r.k));
         /* MX13 xmllint */
         { const fp = path.join(os.tmpdir(), 'tv_v688_mx13_' + process.pid + '.musicxml'); let ok = true, msg = '';
-          try { fs.writeFileSync(fp, a.xml); execFileSync('xmllint', ['--noout', fp], { stdio: ['ignore', 'pipe', 'pipe'] }); msg = 'xmllint 通过'; }
-          catch (e) { if (e.code === 'ENOENT') msg = '本机没有 xmllint（跳过，DOMParser 已判 parsererror＝' + a.x.perr + '）'; else { ok = false; msg = String(e.stderr || e.message).slice(0, 200); } }
+          try { for (const t of [a.xml, r.i.xml]) { fs.writeFileSync(fp, t); execFileSync('xmllint', ['--noout', fp], { stdio: ['ignore', 'pipe', 'pipe'] }); } msg = 'xmllint 通过（2 份）'; }
+          catch (e) { if (e.code === 'ENOENT') msg = '本机没有 xmllint（跳过，DOMParser 已判 parsererror＝' + (a.x.perr || r.i.x.perr) + '）'; else { ok = false; msg = String(e.stderr || e.message).slice(0, 200); } }
           try { fs.unlinkSync(fp); } catch (_) {}
-          T(ok && !a.x.perr, 'MX13 带 new-system 的导出 xmllint --noout 通过（同 tv_mxl 口径）', msg); }
+          T(ok && !a.x.perr && !r.i.x.perr && /<miscellaneous-field name="pyq-pull">/.test(r.i.xml || ''), 'MX13 带 new-system 的导出与带 pyq-pull 的导出（MX9 那份，v70.9）xmllint --noout 通过（同 tv_mxl 口径）', msg); }
         /* MX10b 新外壳输出模式看着一份分谱时点 MusicXML：导出的是总谱，提示条带「（总谱）」 */
         { await EV(A.pg, () => { const s = __rep(PRESETS[3].make(), 3); s.measures[1].brk = 1; s.measures[6].pull = 1; s.measures[4].pgbrk = 1; __ld(migrate(s)); setMode('output'); });
           await A.pg.waitForTimeout(600);
@@ -223,22 +264,70 @@ const EV = (pg, fn, arg) => pg.evaluate(fn, arg).catch(e => ({ err: String(e.mes
             'MX10b 新外壳输出模式看着分谱「' + id + '」时点 MusicXML：导出的是总谱（与 exportMusicXML(song) 逐字节相同、part 数＝总谱、含 new-system），提示条末尾「（总谱）」',
             J({ cur: c2.cur, same: t === c2.score, parts: ch.parts, ns: ch.nsYes, toast: c2.toast, err: c2.err }));
           await EV(A.pg, () => setMode('write')); }
-        /* MX14（收尾 IO-2）新外壳排版工具组「每行 ＋」「并入上一行」「每行 ＋ 后锁定此行」：两端钉成 brk（pinStart / pinEnd）→ 同版宽 MusicXML 往返行界逐行相同，只丢 pull 字段与锁定标记 */
-        { const cases = [['bars', 9, [['lay:bars', { d: '1' }]]], ['join', 13, [['lay:join', {}]]], ['bars2', 9, [['lay:bars', { d: '1' }], ['lay:bars', { d: '1' }]]], ['barsLock', 9, [['lay:bars', { d: '1' }], ['lay:lock', { v: '1' }]]]];
-          const out = {};
-          for (const [nm, mi, acts] of cases) {
-            out[nm] = await EV(A.pg, async ({ mi, acts }) => { __ld(__L60()); const auto = __rowsP(); setMode('engrave'); await new Promise(r => setTimeout(r, 300));
+        /* MX14（收尾 IO-2）新外壳排版工具组调过的行：同版宽 MusicXML 往返行界逐行相同。
+           v70.9（P2 互操作 pyq-pull，待负责人拍板）有意迁移：pull 经 pyq-pull 往返，读回 brk / pull 与原样相同、锁定的行仍锁定（此前断言「读回没有 pull，只丢 pull 字段与锁定标记」——
+           往返只剩两端 brk，v70.9a 乐句断行的 V5c 压缩上限把自然宽 1.387× 行宽的那一行拆成 2+3，a3a8329 上前四例红；引擎侧两种钉行豁免都有副作用，见规格 §2.10 裁定 ⑨）。
+           补强五例（首行一次 / 两次「每行 ＋」、第 2 行「并入上一行」、倒数第二行 / 倒数第三行「每行 ＋」），九例在版宽 870 与 896（layout.scale 0.971；读回的谱补回同一 layout＝同版宽，
+           870 那组照原样不补）各跑一遍、全部判定；每例要求工具确实改了行界（与自动断行不同）、往返前后版宽相同 */
+        { const one = (pos, acts, sc) => EV(A.pg, async ({ pos, acts, sc }) => { const s0 = __L60(); if (sc !== 1) s0.layout.scale = sc; __ld(s0); const auto = __rowsP(), pw = PAGE_W, R0 = __rowsA();
+              const mi = pos.mi != null ? pos.mi : R0[pos.row >= 0 ? pos.row : R0.length + pos.row][0];
+              setMode('engrave'); await new Promise(r => setTimeout(r, 300));
               const oks = []; for (const [a, ds] of acts) { sel.mi = mi; sel.ci = 0; oks.push(FLOW.lay.act(a, { dataset: ds })); render(); }
-              setMode('write'); render(); const rows0 = __rowsP(), brk = __idx(song, 'brk'), pull = __idx(song, 'pull');
-              const im = importMusicXML(exportMusicXML(song)).song; __ld(im);
-              return { oks, auto, rows0, rows1: __rowsP(), brk, pull, rtBrk: __idx(song, 'brk'), rtPull: __idx(song, 'pull') }; }, { mi, acts }); }
-          const bad = Object.keys(out).filter(k => { const o = out[k]; return !o || o.err || o.rows0 === o.auto || o.rtBrk !== o.brk || o.rtPull !== '' || !o.pull; });
-          T(!bad.length, 'MX14 新外壳排版工具组（每行 ＋ / 并入上一行 / 每行 ＋ 两次 / 每行 ＋ 后锁定此行）调过的行（与自动断行不同）：两端钉成的 brk 经 MusicXML 往返原样读回，读回没有 pull（只丢 pull 字段与锁定标记）',
-            bad.map(k => k + J(out[k])).join(' | ') || Object.keys(out).map(k => k + ' ' + out[k].rows0.split(' ').slice(0, 4).join(' ') + '… brk ' + out[k].brk + ' pull ' + out[k].pull).join(' · '));
-          /* v70.9a 主会话裁定 ⑨（2026-12-12）：「往返后分页口径的行界逐行相同」改为已知限制、只报告——V5c 乐句断行的压缩上限（自然宽 >1.25 倍行宽不可行）把往返丢了 pull 的密行拆开；
-             引擎侧两种钉行豁免都有副作用（规格 §2.10.2 裁定 ⑨）。完整解法 pyq-pull（自家文件带「并入上一行」与锁定）已备在 wip/v709a-pyqpull，待负责人拍板；合入后这里恢复为判定 */
-          { const diff = Object.keys(out).filter(k => out[k] && out[k].rows1 !== out[k].rows0);
-            console.log('ℹ️ MX14 已知限制（不判，裁定 ⑨）：MusicXML 往返后的行界' + (diff.length ? '与往返前不同 ' + diff.length + '/' + Object.keys(out).length + '——' + diff.map(k => k + ' ' + out[k].rows0.split(' ').slice(0, 4).join(' ') + ' → ' + out[k].rows1.split(' ').slice(0, 4).join(' ')).join(' · ') : '全部与往返前相同')); } }
+              setMode('write'); render(); const rows0 = __rowsP(), brk = __idx(song, 'brk'), pull = __idx(song, 'pull'), lay = sc !== 1 && song.layout ? JSON.parse(JSON.stringify(song.layout)) : null;
+              const lkOf = () => __rowsA().filter(r => sysRowLocked(r[0], r[1])).map(r => r.join('-')).join(','), lk0 = lkOf();
+              const im = importMusicXML(exportMusicXML(song)).song; if (lay) im.layout = lay; __ld(im);
+              return { pw, pw1: PAGE_W, mi, oks, auto, rows0, rows1: __rowsP(), brk, pull, rtBrk: __idx(song, 'brk'), rtPull: __idx(song, 'pull'), lk0, lk1: lkOf() }; }, { pos, acts, sc });
+          const cases = [['每行＋', { mi: 9 }, [['lay:bars', { d: '1' }]]], ['并入上一行', { mi: 13 }, [['lay:join', {}]]], ['每行＋×2', { mi: 9 }, [['lay:bars', { d: '1' }], ['lay:bars', { d: '1' }]]],
+            ['每行＋后锁定', { mi: 9 }, [['lay:bars', { d: '1' }], ['lay:lock', { v: '1' }]]],
+            ['首行每行＋', { row: 0 }, [['lay:bars', { d: '1' }]]], ['首行每行＋×2', { row: 0 }, [['lay:bars', { d: '1' }], ['lay:bars', { d: '1' }]]], ['第2行并入上一行', { row: 1 }, [['lay:join', {}]]],
+            ['倒数第二行每行＋', { row: -2 }, [['lay:bars', { d: '1' }]]], ['倒数第三行每行＋', { row: -3 }, [['lay:bars', { d: '1' }]]]];
+          const out = {};
+          for (const sc of [1, 0.971]) for (const [nm, pos, acts] of cases) out[nm + (sc === 1 ? '@870' : '@896')] = await one(pos, acts, sc);
+          const bad = Object.keys(out).filter(k => { const o = out[k]; return !o || o.err || o.rows0 === o.auto || o.rows1 !== o.rows0 || !o.pull || o.rtPull !== o.pull || o.rtBrk !== o.brk || o.lk1 !== o.lk0 || o.pw1 !== o.pw; });
+          const pws = [...new Set(Object.keys(out).map(k => out[k] && out[k].pw))].join(' / ');
+          const chg = o => o.rows0.split(' ').filter(x => !o.auto.split(' ').includes(x)).join(' ');
+          T(!bad.length && Object.keys(out).length === 18 && out['每行＋后锁定@870'].lk0 !== '',
+            'MX14 新外壳排版工具组九例（每行 ＋ / 并入上一行 / 每行 ＋ 两次 / 每行 ＋ 后锁定此行 / 首行一次、两次每行 ＋ / 第 2 行并入上一行 / 倒数第二、第三行每行 ＋）× 版宽 ' + pws + '：调过的行（与自动断行不同）MusicXML 往返后分页口径行界逐行相同，读回 brk / pull 与原样相同、锁定的行仍锁定（v70.9 起 pull 经 pyq-pull 往返）',
+            bad.map(k => k + J(out[k])).join(' | ') || Object.keys(out).map(k => k + ' ' + chg(out[k]) + ' pull ' + out[k].pull + (out[k].lk0 ? ' 锁 ' + out[k].lk0 : '')).join(' · ')); }
+        /* MX15（v70.9，P2 互操作 pyq-pull）第三方回落与畸形字段。同一份自家导出：L60 第 3 行「每行 ＋」（pull[10]、brk[5,10]）＋被 pull 盖掉的 brk[20]＋pull[21]（pyq-pull [10,21]、pyq-brk-pull [20]）
+           ① <software> 改成两个（谱友圈＋MuseScore、MuseScore＋谱友圈）或整个换成 MuseScore：pyq-pull / pyq-brk-pull 都不读、不计跳过——读回与删掉这两个字段的同一份文件逐小节相同（brk / pull / pgbrk），行界＝自动断行
+           ② 自家文件删掉这两个字段（＝a3a8329 的读法：字段不认）：pull 不读、brk 照收；行界照实记 ℹ️（工具并成的行可能被 V5c 拆开）
+           ③ 畸形 pyq-pull（非 JSON / 不是数组 / 负数 / 0 / 越界 / 字符串 / 小数 / null / 混合）与 pyq-brk-pull（下一小节没读回 pull、越界、非 JSON）：不抛错，合法项照读，
+              不合法的逐个计入 skip.other（otherBy「并入上一行」/「此处换行」；读不通 / 不是数组记 1 处），skipText 点名 */
+        { const m15 = await EV(A.pg, async () => {
+            const auto = (() => { __ld(__L60()); __ld(importMusicXML(exportMusicXML(song)).song); return __rowsP(); })();   /* 自动断行（同 MX3 rowsAuto：读回的谱不带 layout） */
+            __ld(__L60()); setMode('engrave'); await new Promise(r => setTimeout(r, 300)); sel.mi = 9; sel.ci = 0; FLOW.lay.act('lay:bars', { dataset: { d: '1' } }); setMode('write');
+            song.measures[20].brk = 1; song.measures[21].pull = 1; render();
+            const x = exportMusicXML(song), rows0 = __rowsP(), noF = __stripPull(x);
+            const msr = s => JSON.stringify(s.measures.map(m => [m.brk || 0, m.pull || 0, m.pgbrk || 0]));
+            const imp = t => { let r; try { r = importMusicXML(t); } catch (e) { return { thrown: String(e.message || e).slice(0, 120) }; } return r.error ? { err: r.error } : { s: r.song, sk: r.skip }; };
+            const own = '谱友圈 puyouquan.com', ms = 'MuseScore 4.4.2', sw1 = (t, a) => t.replace(/<software>[^<]*<\/software>/, '<software>' + a + '</software>');
+            const sw2 = (t, a, b2) => t.replace(/<software>[^<]*<\/software>/, '<software>' + a + '</software><software>' + b2 + '</software>');
+            const base = imp(x), sk0 = base.sk ? base.sk.other : -1;
+            const R = { pf: (x.match(/<miscellaneous-field name="pyq-pull">\[10,21\]<\/miscellaneous-field>/g) || []).length, bf: (x.match(/<miscellaneous-field name="pyq-brk-pull">\[20\]<\/miscellaneous-field>/g) || []).length,
+              rt: base.s ? { brk: __idx(base.s, 'brk'), pull: __idx(base.s, 'pull') } : base, sk0, noFdiff: noF !== x && !/pyq-(?:brk-)?pull/.test(noF) };
+            R.third = [t => sw2(t, own, ms), t => sw2(t, ms, own), t => sw1(t, ms)].map(f => { const a = imp(f(x)), b2 = imp(f(noF)); if (!a.s || !b2.s) return { err: a.err || a.thrown || b2.err };
+              __ld(a.s); return { pull: __idx(a.s, 'pull'), brk: __idx(a.s, 'brk'), same: msr(a.s) === msr(b2.s), rowsAuto: __rowsP() === auto, dsk: a.sk.other - b2.sk.other }; });
+            { const a = imp(noF); __ld(a.s); R.noField = { pull: __idx(a.s, 'pull'), brk: __idx(a.s, 'brk'), dsk: a.sk.other - sk0, same: __rowsP() === rows0, split: __rowsP().split(' ').filter(q => !rows0.split(' ').includes(q)).join(' '),
+              orig: rows0.split(' ').filter(q => !__rowsP().split(' ').includes(q)).join(' ') }; }
+            const put = (t, nm, v) => t.replace(new RegExp('<miscellaneous-field name="' + nm + '">[^<]*</miscellaneous-field>'), '<miscellaneous-field name="' + nm + '">' + v + '</miscellaneous-field>');
+            const BAD = [['pyq-pull', 'abc'], ['pyq-pull', '{"10":1}'], ['pyq-pull', '[-1]'], ['pyq-pull', '[0]'], ['pyq-pull', '[999]'], ['pyq-pull', '["10"]'], ['pyq-pull', '[2.5]'], ['pyq-pull', '[null]'],
+              ['pyq-pull', '[10,"x",-2,999,21]'], ['pyq-brk-pull', '[20,5,-1,59,999]'], ['pyq-brk-pull', 'zz']];
+            R.bad = BAD.map(([nm, v]) => { const a = imp(put(x, nm, v)); if (!a.s) return { nm, v, err: a.err || a.thrown };
+              const by = a.sk.otherBy || {}; return { nm, v, pull: __idx(a.s, 'pull'), brk: __idx(a.s, 'brk'), dsk: a.sk.other - sk0, p: by['并入上一行'] || 0, b: by['此处换行'] || 0, txt: skipText(a.sk) }; });
+            return R; });
+          const W = { 'abc': ['', '5,10', 1, 1], '{"10":1}': ['', '5,10', 1, 1], '[-1]': ['', '5,10', 1, 1], '[0]': ['', '5,10', 1, 1], '[999]': ['', '5,10', 1, 1], '["10"]': ['', '5,10', 1, 1], '[2.5]': ['', '5,10', 1, 1],
+            '[null]': ['', '5,10', 1, 1], '[10,"x",-2,999,21]': ['10,21', '5,10,20', 3, 0], '[20,5,-1,59,999]': ['10,21', '5,10,20', 0, 4], 'zz': ['10,21', '5,10', 0, 1] };   /* v → [pull, brk, 并入上一行, 此处换行] */
+          const badBad = m15.err ? ['取样 ' + m15.err] : m15.bad.filter(o => { const w = W[o.v]; return !w || o.err || o.pull !== w[0] || o.brk !== w[1] || o.p !== w[2] || o.b !== w[3] || o.dsk !== w[2] + w[3]
+            || (w[2] && !/并入上一行 \d/.test(o.txt)) || (w[3] && !/此处换行 \d/.test(o.txt)); }).map(o => J(o));
+          const th = m15.third || [], nf = m15.noField || {};
+          T(!m15.err && m15.pf === 1 && m15.bf === 1 && m15.rt.brk === '5,10,20' && m15.rt.pull === '10,21' && m15.sk0 === 0 && m15.noFdiff && th.length === 3 && th.every(o => !o.err && o.pull === '' && o.brk === '' && o.same && o.rowsAuto && o.dsk === 0)
+            && nf.pull === '' && nf.brk === '5,10' && nf.dsk === 0 && !badBad.length,
+            'MX15 第三方回落（v70.9）：自家导出 pyq-pull [10,21]、pyq-brk-pull [20] 读回 pull[10,21]、brk[5,10,20]、跳过 0；<software> 改成「谱友圈＋MuseScore」「MuseScore＋谱友圈」或换成 MuseScore → 这两个字段不读、不计跳过，读回与删掉这两个字段的文件逐小节相同、行界＝自动断行；' +
+            '自家文件删掉这两个字段 → pull 不读、brk[5,10] 照收（＝a3a8329 读法）；畸形 pyq-pull / pyq-brk-pull 11 种不抛错、合法项照读、不合法的逐个计入跳过（「并入上一行」/「此处换行」）并在导入报告点名',
+            badBad.join(' | ') || J({ third: th, noField: { pull: nf.pull, brk: nf.brk, dsk: nf.dsk }, bad: (m15.bad || []).map(o => o.v + '→' + o.p + '/' + o.b) }));
+          console.log('ℹ️ MX15 ② 自家文件删掉 pyq-pull / pyq-brk-pull 后（＝a3a8329 的读法）：' + (nf.same ? '行界与原谱相同（这一例碰巧相同）' : '行界与原谱不同——' + nf.orig + ' → ' + nf.split + '（工具并成的行被 V5c 拆开，照实记）'));
+          if (m15.bad && m15.bad[8]) console.log('ℹ️ MX15 ③ 导入报告示例（pyq-pull＝[10,"x",-2,999,21]）：' + m15.bad[8].txt); }
       }
       allErrs.push(...A.errs); await A.close();
       /* MX4b（收尾 IO-1）界面路径：新外壳排版工具组「此处换行」→「本行换页」（同一行首）；旧外壳 sysBreakAt → sysPageBreak（小节线菜单同函数）。

@@ -46471,7 +46471,8 @@ function exportMusicXML(s){
      v68.8 ENG-6「此处换行」：sysBrkBefore(M,mi) 为真（上一小节 brk===1 且本小节没有 pull 并入）时写 <print new-system="yes"/>——
      brk 记在换行前的小节上，print 写在下一小节开头；同一小节有换页只写 new-page（不写成同一个 print 的两个属性——第三方各自取舍；IO-1 那一位 brk 另记 pyq-brk-pg，见 miscXML）；
      第 1 小节 / 末小节之后不写；brk 只认数字 1（同版面 DP）。
-     「并入上一行」pull 与锁行不导出（pull 是随版宽的软偏好，MusicXML 只有硬语义 new-system="no"；锁行由两端 brk + 行内 pull 推出，两端已随 new-system 互通）。
+     「并入上一行」pull 与锁行不写成 print（pull 是随版宽的软偏好，MusicXML 只有硬语义 new-system="no"；锁行由两端 brk + 行内 pull 推出，两端已随 new-system 互通）；
+     v70.9 起 pull 另记进自家字段 pyq-pull（见 miscF），print 写法不变。
      三处调用（大谱表 / 普通声部 / TAB 声部）都经这里——每个 part 同一小节的第一个音乐数据都有这一句（多 part 时规范要求各 part 同位）。
      不带换页、换行的谱输出与 v68.4 逐字节相同 */
   /* v69.4（复核 T11）小节号与编辑器同一张表（meaNoBuild）：源谱拆成两半的小节，后一半写 number="X1"… implicit="yes"（不计数，同 MuseScore 导出），其后号不加 1；
@@ -46522,8 +46523,17 @@ function exportMusicXML(s){
      那一位 brk 另记进 <miscellaneous-field name="pyq-brk-pg">（JSON 小节下标数组），只有自家文件（ownLay）导入读它、第三方忽略：
      导入后再取消换页，这一行照旧在那里换行（此前这一位丢掉、回到自动断行）。没有这种重合的谱输出逐字节不变；同一个 <miscellaneous> 里与行名字段并排 */
   const brkPg=[]; (s.measures||[]).forEach((m,mi)=>{ const p=mi>0 && (s.measures||[])[mi-1]; if(p && m && m.pgbrk===1 && p.brk===1 && m.pull!==1) brkPg.push(mi-1); });
+  /* v70.9（P2 互操作，待负责人拍板）「并入上一行」pull===1 的小节下标（mi>0）记进 <miscellaneous-field name="pyq-pull">（JSON 整数数组）——标准里没有软偏好，
+     只有自家文件（ownLay）导入读回：此前往返只剩两端 brk，乐句断行（V5c 压缩上限）会把工具组并成的行拆开、锁定的行读回不再是锁定。
+     被 pull 盖掉的「此处换行」（brk[k−1]===1 且 pull[k]===1，sysBrkBefore 为假、不写 new-system）另记 pyq-brk-pull（brk 那一小节的下标；不并进 pyq-pull 写成对象：
+     pyq-pull 保持纯整数数组，写法同 pyq-brk-pg）。锁定记录按旧值放回（每行 ＋ → 锁定下一行 → 在并进来的小节此处换行 → 解锁）、删掉锁定行的首小节都会留下这种对，
+     之后在第 k 小节设换页再取消、或在它前面插小节时它会露出来（第 k 小节起换行）——不带这一位，往返谱这两步与原谱不同（tv_v688 MX5b）。
+     没有 pull 的谱输出逐字节不变 */
+  const pullAt=[], brkPull=[]; (s.measures||[]).forEach((m,mi)=>{ if(!(mi>0 && m && m.pull===1)) return; pullAt.push(mi); const p=s.measures[mi-1]; if(p && p.brk===1) brkPull.push(mi-1); });
   const miscF = (staffNm.some(x=>x && !(x[0]==='右手' && x[1]==='左手'))? `<miscellaneous-field name="pyq-staff-names">${xesc(JSON.stringify(staffNm))}</miscellaneous-field>` : '')
     + (brkPg.length? `<miscellaneous-field name="pyq-brk-pg">${JSON.stringify(brkPg)}</miscellaneous-field>` : '')
+    + (pullAt.length? `<miscellaneous-field name="pyq-pull">${JSON.stringify(pullAt)}</miscellaneous-field>` : '')
+    + (brkPull.length? `<miscellaneous-field name="pyq-brk-pull">${JSON.stringify(brkPull)}</miscellaneous-field>` : '')
     /* v69.4（复核 F5）制谱署名 / 演唱：本应用往返无损（导入读回 song.maker / song.singer；此前导出不写、导入写死空串）；给第三方另写 <encoding><encoder>（制谱） */
     + (s.maker? `<miscellaneous-field name="pyq-maker">${xesc(s.maker)}</miscellaneous-field>` : '')
     + (s.singer? `<miscellaneous-field name="pyq-singer">${xesc(s.singer)}</miscellaneous-field>` : '')
@@ -49457,6 +49467,15 @@ function importMusicXML(xmlStr){
   if(ownLay){ try{ const mf=root.querySelector('identification > miscellaneous > miscellaneous-field[name="pyq-brk-pg"]');
     const a=mf? JSON.parse(mf.textContent||'null') : null;
     if(Array.isArray(a)) a.forEach(i=>{ if(Number.isInteger(i) && i>=0 && out.measures[i] && out.measures[i+1] && out.measures[i+1].pgbrk===1) out.measures[i].brk=1; }); }catch(_){} }
+  /* v70.9（P2 互操作，待负责人拍板）「并入上一行」：自家文件（ownLay）的 pyq-pull 读回 measures[k].pull=1（k≥1 且在小节数内）；被 pull 盖掉的「此处换行」pyq-brk-pull
+     只认后一小节确实读回了 pull 的下标（否则会变成原谱没有的硬换行）。JSON 读不通 / 不是数组记 1 处、数组里非整数 / 越界 / 不合条件的逐个记，计入跳过（其他记号「并入上一行」/「此处换行」）。
+     第三方文件、别家另存过（<software> 不全是谱友圈）不读、不计——同 print 的 brk / pgbrk 一样不收，照旧自动断行。
+     v70.9 以前导出的自家文件不带这两个字段，只读回两端 brk（已知限制，PROJECT.md §9.0「P3 互操作」） */
+  if(ownLay){ const mf=nm=>root.querySelector('identification > miscellaneous > miscellaneous-field[name="'+nm+'"]');
+    const arr=e=>{ let a; try{ a=JSON.parse(e.textContent||''); }catch(_){ return null; } return Array.isArray(a)? a : null; };
+    const fp=mf('pyq-pull'), fb=mf('pyq-brk-pull'), nM=out.measures.length;
+    if(fp){ const a=arr(fp); if(!a) skO('并入上一行'); else a.forEach(i=>{ if(Number.isInteger(i) && i>=1 && i<nM) out.measures[i].pull=1; else skO('并入上一行'); }); }
+    if(fb){ const a=arr(fb); if(!a) skO('此处换行'); else a.forEach(i=>{ if(Number.isInteger(i) && i>=0 && i+1<nM && out.measures[i+1].pull===1) out.measures[i].brk=1; else skO('此处换行'); }); } }
   /* 收尾 ENG-3：认得出行名的单对大谱表——只有按谱面推断出不了花括号（例如上行带歌词会被当成二声部合唱）时才写显式 voxGroups；
      推断得出就不写（自家导出的钢琴独奏谱 / 钢琴弹唱伴奏往返与 v68.2 同形，不多出字段） */
   if(pgGroups && !bracePairs.length && pgGroups.length){ if(hasLay) out.voxGroups=pgGroups; else { const g=PQ_KIND.groupsOf(Object.assign({}, out, {voxGroups:undefined}));
@@ -54690,6 +54709,7 @@ document.getElementById('b-feat').onclick = ()=>{
       ${fx(svgi('loop',15),'完整反复体系','𝄆𝄇、第一/二段（开口括线）、D.C./D.S./𝄋/Fine/⊕ Coda、段落终止线——谱面标准绘制，播放全识别。')}
       ${fx(svgi('play',15),'练习级播放','物理建模音色（吉他双弦失谐＋琴体共鸣）、小节格选段循环、暂停/从头、力度记号实时生效、混音摆位。')}
       ${fx(svgi('save',15),'创作者工具','本机实时保存、我的曲谱、SHA-256 版权时间戳存证与谱友圈发布管理。')}
+    <li><span class="v">v70.9.3</span><div><b>MusicXML 导出再导入保留「并入上一行」与锁定的行</b><br>加减过每行小节数、点过「并入上一行」「锁定此行」的行，导出 MusicXML 再导入谱友圈后，在同样的纸张和内容大小下仍排成原样（用宽度手柄调过的小节宽不随 MusicXML 带走），锁定的仍锁定；这项版面信息只有谱友圈读，文件经别的软件另存过就不读这项信息，照旧自动断行。以前版本导出的 MusicXML 再导入时，这类行可能重新断开——重新调一次，或改用曲谱文件（.mtab.json）。</div></li>
     <li><span class="v">v70.9.2</span><div><b>MusicXML：吉他六线谱的扫弦、琶音、切音不再丢 · 「五线谱＋六线谱」吉他谱导入成一条六线谱</b><br>① <b>导出</b>：六线谱上的扫弦、琶音写成琶音记号（下扫、上扫、下琶音写方向），扫弦切音和 × 切音写成跳音点，在其他打谱软件里也看得到；再导入谱友圈，扫弦方向、扫弦范围和切音原样还原。琶音列上没有画出来的切音不写跳音点（免得别的软件多印），只在再导入谱友圈时还原。<br>② <b>导入别的软件的六线谱</b>：琶音记号读成琶音（MusicXML 里扫弦与琶音分不开）；带跳音点的琶音记号读成扫弦切音，× 音上的跳音点读成切音；let ring 的连线写法读成 let ring；读不进的跳音点照旧列在导入报告里（叫「跳音」）。<br>③ <b>「五线谱＋六线谱」写在同一件乐器里的吉他谱</b>：五线谱上的内容六线谱都记得下时，不再拆成钢琴的「右手 / 左手」两条轨，而是一条六线谱加上方的联排五线谱，谱种由「吉他弹唱谱」变为「吉他独奏谱」，导入面板里「转成简谱」「五线＋简谱对照」两种做法不再可选；五线谱上的揉弦、P.M.、let ring（虚线、带收尾钩的括线两种写法都认）、琶音、延长号并到六线谱上，六线谱一个音只记一个技法，并不过去的列在导入报告里。五线谱上有第二声部、歌词、力度或渐强渐弱、重音或跳音等演奏法、颤音等装饰音、提醒变音、圆滑线、八度记号、踏板或文字（D.C.、Fine 等除外），有六线谱上没有的音、指法、滑音或连音线，或用低音谱号等时，照旧拆成五线谱与六线谱两条轨，内容都留下。<br>④ 吉他谱第 1 小节的「P.M.」「let ring」不再被当成速度文字，改作标注。</div></li>
     <li><span class="v">v70.9.1</span><div><b>修复：某些版宽下最后一行只剩一个小节</b><br>「内容大小」调到某些比例（例如《圣母颂》调到 90%），或旧界面里窗口宽度恰好落在某些值时，最后一行只剩 1 个小节的情况修好了：只重新分配最后两行（倒数第二行可能只剩一个小节、排得较松），前面的行不动，不多占行，也不多占页——这样改排会多出一页时保持原样（例如旧界面 1280 宽窗口里的《送别（歌谱）》）。默认大小下个别谱也会变（例如很长的谱末尾由 …4+1 变成 …3+2）。原本就不止一个小节的末行、自己点过「此处换行」「本行换页」「锁定此行」的位置都不变。两行以内的短谱（例如《两只老虎（双声部）》放大到 110% 时排成 3+1）暂不处理；最后两个小节要压掉一半以上的弹性空白才排得进一行时（例如《圣母颂》130% 以上、《城市》140% 以上），最后一个小节仍独占一行。</div></li>
     <li><span class="v">v70.9</span><div><b>多行五线谱上下间距按墨迹排 · 页面上下撑满 · 末行尽量不只剩一个小节</b><br>① <b>上下间距按实际墨迹排</b>：钢琴谱、人声＋钢琴、合唱谱、弹唱五线谱这类多行五线谱，谱表之间、谱行之间的距离改按音符、歌词、力度等实际印出来的部分来定——空的地方收紧，挤的地方让开，上下不再相撞；页数普遍变少，曲库 10 首公版名曲在电脑上从 81 页减到 51 页。<br>② <b>页面上下撑满</b>：除最后一页外，排得较满的页把谱行上下匀开、最后一行贴到版心底，不再上密下空；只有一行或排得很空的页不撑；个别谱表多的页拉到间距上限仍排不满时，空白留在页底。<br>③ <b>上下页边至少 10 毫米</b>：量到最外面的墨迹，打印时谱不再贴近纸边；版心因此略小，个别原本刚好排满的长谱可能多一页。<br>④ <b>断行</b>：尽量不让最后一行只剩一个小节（自己点了「此处换行」「本行换页」「锁定此行」的位置除外）；简谱等每行放得下 4 小节的谱按 4 小节一句断行。<br>⑤ <b>细节</b>：多段歌词的段距跟着排版里的歌词行距和疏密变，调小时末段不再越出谱行；同一行各段的段号右边对齐；括号力度的括号不再比里面的字矮；相邻两个房子的收钩与起钩不再贴在一起。<br>⑥ <b>曲库谱版面统一</b>：曲库里的官方谱在电脑上不管用新旧哪种界面、屏幕多宽，都按同一版面排（手机仍按屏宽重排）。<br>⑦ <b>老谱会变的地方</b>：多行五线谱的上下间距、页数和每页的行数；末行只剩一个小节的谱、每行放得下 4 小节的谱会重新断行；多段歌词、段号、括号力度、相邻房子的位置略有移动；谱的数据不变。用排版工具压得很密的行，导出 MusicXML 再导入后可能重新断开——重新调一次，或改用曲谱文件（.mtab.json）。已发布谱的分享卡与谱库缩略图不随本次更新自动重画，下次保存后更新。</div></li>
@@ -54753,7 +54773,7 @@ document.getElementById('b-feat').onclick = ()=>{
   document.getElementById('feat-ok').onclick = closeModal;
 };
 /* v48.2 当前版本号：发版时与更新日志首条 <li> 一起递增（见 PROJECT.md 发版流水线） */
-const APP_VER='v70.9.2';   /* 须与更新日志首条版本一致——check-syntax.js 语法闸校验（v59.2 教训：忘递增→线上角标停在旧版+冒烟假绿） */
+const APP_VER='v70.9.3';   /* 须与更新日志首条版本一致——check-syntax.js 语法闸校验（v59.2 教训：忘递增→线上角标停在旧版+冒烟假绿） */
 { const rv=document.getElementById('rc-ver'); if(rv) rv.textContent=APP_VER; }
 /* v48.8 音色库灰度开关（信息页版本号下方）：点击在 MusyngKite ↔ FluidR3_GM 间切换并刷新。
    仅新增 localStorage 键 musetab-sndlib（红线安全）；服务器双库已并存，切换零风险可回退。

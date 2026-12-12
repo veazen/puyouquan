@@ -25,6 +25,8 @@
        （3 页、各页首小节 0 / 20 / 44、@12＋@16 → 4 页）与行（每行 4 小节）为前提，打开的页先把 V709 整行置 0（keys.js set(pg, '*', 0)；页面没有 V709 时什么也不做）跑原期望——
        规格表点了 G0 / PB2–PB4 / PB10b / PB12 / PB14 / PN2 / PN4，实跑 PB5 / PB9 / PB13 / PB18b / PB20 / PB21 / PN9 / PN15 同因红（L60 的页数与行变了），一并迁移；
        不变量 PN5 / PN7（N 段）与 Q 段 PN16 / PN17 / PN17b 仍在 V709＝1（页面现值）下跑（§6.4「不变量 V709＝1 必绿」）。
+   v70.9（P2 互操作 pyq-pull，规格 §2.10.2 主会话裁定 ⑨，候选、待负责人拍板）有意迁移：带「并入上一行」的谱导出多写 <miscellaneous-field name="pyq-pull"> / "pyq-brk-pull"——
+       Z 段两页都先只剥这两个字段（__v709pull，剥空的 <miscellaneous> 连壳剥）再比，剥掉的个数另判：MX1b 只有 brk[11]＋pull[12] 那份恰 2 个，PB1 的 21 份与基线页都是 0 个（PB1g）。
    env：MUSETAB_URL 被测页（缺省 ../index.html）· PGBRK_REF 基线页（文件路径或 file:// URL）· ONLY=Z,G 只跑部分。
    修前红修后绿：MUSETAB_URL 指向基线 71c9cce 复跑，Z 段全绿、其余各段红（见交付报告）。 */
 const { chromium } = require('playwright');
@@ -112,6 +114,10 @@ const HELP = () => {
   /* v69.4 放行口径（纠错一 · 导出：复核 F5 / T3① / T8 / T9 / T13 / T15 的有意改动，规则见 tests/tv_v694exp.js）——被测页与基线页跑同一个函数，只抹掉这几处、其余字节照旧逐字节比：
      score-instrument / midi-instrument、part-group、pyq-maker / pyq-singer 与 encoder、踏板 line / sign、大谱表下行圆滑线 number=2、速度术语并进节拍器那个 direction、
      装饰音 / strong-accent / 倚音 type；连续的无记号休止（含整小节休止 measure="yes"）合成「声部 + 谱表 + 时值和」一段再比 */
+  /* v70.9（P2 互操作 pyq-pull，待负责人拍板）有意迁移：带「并入上一行」的谱导出多出 <miscellaneous-field name="pyq-pull"> / name="pyq-brk-pull">——比之前只剥这两个字段
+     （剥完 <miscellaneous> 空了连壳一起剥），别的字节一个不放；剥掉的个数记进 o.pullF，MX1b 另判：只有 brk[11]＋pull[12] 那份恰剥 2 个、其余 0 个、基线页 0 个 */
+  window.__v709pull = x => { let n = 0; const y = String(x).replace(/<miscellaneous-field name="pyq-(?:pull|brk-pull)">[^<]*<\/miscellaneous-field>/g, () => { n++; return ''; });
+    return { x: n ? y.replace(/<miscellaneous><\/miscellaneous>/g, '') : y, n }; };
   window.__v694 = x => String(x)
     .replace(/<score-instrument id="[^"]*"><instrument-name>[^<]*<\/instrument-name><\/score-instrument><midi-instrument id="[^"]*"><midi-channel>\d+<\/midi-channel><midi-program>\d+<\/midi-program><\/midi-instrument>/g, '')
     .replace(/<part-group type="start" number="\d+"><group-symbol>\w+<\/group-symbol><group-barline>\w+<\/group-barline><\/part-group>|<part-group type="stop" number="\d+"\/>/g, '')
@@ -136,7 +142,9 @@ const HELP = () => {
     let x = ''; try { x = exportMusicXML(song) || ''; } catch (e) { x = 'ERR ' + e.message; }
     /* v69.2 互操作 P0 放行口径（只此一处）：TAB part 首小节 <attributes> 里旧顺序「<staff-details>…</staff-details><clef>TAB</clef>」改写成新顺序再比——
        基线页（旧顺序）被换成新顺序，被测页本来就是新顺序（无匹配，原样）；其余任何字节不同照旧判红。顺序本身由 tv_xsd X1 / X5 守 */
-    x = x.replace(/(<staff-details>(?:(?!<\/staff-details>)[\s\S])*<\/staff-details>)(<clef><sign>TAB<\/sign><line>5<\/line><\/clef>)/g, '$2$1'); x = __v694(x); o.mxl = __h(x);   /* v69.4 放行口径（__v694，见上） */
+    x = x.replace(/(<staff-details>(?:(?!<\/staff-details>)[\s\S])*<\/staff-details>)(<clef><sign>TAB<\/sign><line>5<\/line><\/clef>)/g, '$2$1'); x = __v694(x);   /* v69.4 放行口径（__v694，见上） */
+    { const p = __v709pull(x); x = p.x; o.pullF = p.n; }   /* v70.9 pyq-pull 放行口径（__v709pull，见上） */
+    o.mxl = __h(x);
     /* v68.8 ENG-6 放行口径：剥掉 <print new-system="yes"/> 之后的哈希、这一句的个数、part 数、有效换行数
        （brkN 内联算：k≥1 且上一小节 brk===1、本小节没有 pull 并入也没有换页——基线 v68.4 没有 sysBrkBefore，不能调） */
     o.nsN = (x.match(/<print new-system="yes"\/>/g) || []).length; o.mxlS = __h(x.replace(/<print new-system="yes"\/>/g, ''));
@@ -225,12 +233,12 @@ const pdfPages = buf => buf ? (buf.toString('latin1').match(/\/Type\s*\/Page[^s]
             const ks = v697(x, ks0);
             if (ks0.length > ks.length) n697++;
             if (x.err || y.err || ks.length) diff.push(nm(c) + ':' + (x.err || y.err || ks.join(','))); else nOK++;
-            if (!x.err && (x.brkN !== 0 || x.nsN !== 0)) brkd.push(nm(c) + ' brkN=' + x.brkN + ' nsN=' + x.nsN);
+            if (!x.err && (x.brkN !== 0 || x.nsN !== 0 || x.pullF || y.pullF)) brkd.push(nm(c) + ' brkN=' + x.brkN + ' nsN=' + x.nsN + (x.pullF || y.pullF ? ' pyq-pull ' + x.pullF + '/' + y.pullF : ''));   /* v70.9：这批不带 pull，pyq-pull 放行一个都不该用上 */
           }
           T(!diff.length, `PB1 / PN1 / MX1 [${shell}] 缺省零差异：${CASES.length} 份谱（16 预设 + L60 + 4 种谱行组合）的 #score、PV_GEO / SYS_GEO、成品快照、打印切片、MusicXML、song JSON 与基线 v68.4 逐字节相同；无 .pgfolio、.pageno 照旧`,
             diff.slice(0, 6).join(' | ') || nOK + ' 份全同（其中 ' + n697 + ' 份带五线谱刻版，谱面类各项按 v69.7 放行；' + n707.length + ' 份谱面类＝v70.9 快照' + (n707.length ? '：' + n707.join('、') : '') + '）');
           if (W7 && shell === 'classic') V7.save('pgbrk', W7);
-          T(!brkd.length, `PB1g [${shell}] v68.8 守卫：上面 ${CASES.length} 份对拍谱都不带有效「此处换行」（brkN 0、导出 0 个 new-system）——它们的 MusicXML 仍逐字节对拍，没有借 ENG-6 放行`, brkd.join(' | ') || 'ok');
+          T(!brkd.length, `PB1g [${shell}] v68.8 守卫：上面 ${CASES.length} 份对拍谱都不带有效「此处换行」（brkN 0、导出 0 个 new-system）——它们的 MusicXML 仍逐字节对拍，没有借 ENG-6 放行；也都不带 pull，v70.9 pyq-pull 放行一个都没用上（两页剥 0 个）`, brkd.join(' | ') || 'ok');
           /* v68.8 MX1b：带「此处换行」的谱——渲染 / 成品 / JSON 逐字节；MusicXML 只放行 <print new-system="yes"/> 这一句 */
           const CB = [{ l60: 1, brk: [11, 29], n: 2 }, { l60: 1, brk: [11], pull: [12], n: 0 }, { p: 8, rep: 3, brk: [5], n: 1 }, { p: 7, rep: 3, brk: [3], n: 1 }, { k: 'SJG', brk: [1], n: 1 }, { p: 11, brk: [3], n: 1 }];
           const nmB = c => nm(c) + (c.rep ? '×' + c.rep : '') + ' brk' + J(c.brk) + (c.pull ? ' pull' + J(c.pull) : '');
@@ -254,13 +262,15 @@ const pdfPages = buf => buf ? (buf.toString('latin1').match(/\/Type\s*\/Page[^s]
             if (y.nsN !== 0) ks.push('基线竟有 new-system');
             if (x.brkN > 0 && x.mxl === y.mxl) ks.push('brkN>0 却与基线相同（没写 new-system）');
             if (x.brkN === 0 && x.mxl !== y.mxl) ks.push('pull 覆盖时应与基线逐字节相同');
+            if (x.pullF !== (c.pull ? 2 : 0) || y.pullF !== 0) ks.push('pyq-pull 剥 ' + x.pullF + ' 个（应 ' + (c.pull ? 2 : 0) + '）· 基线 ' + y.pullF);   /* v70.9：pull[12] 那份恰 pyq-pull [12]＋pyq-brk-pull [11] */
             bS += x.nsN;
             if (ks.length) bd.push(nmB(c) + ':' + ks.join(',')); else bOK++;
           }
           if (z709) await K9.set(A.pg, z709);
           await EV(A.pg, () => { if (window.__v708bak) { Object.assign(V708, window.__v708bak); delete window.__v708bak; } });
           T(!bd.length && bS > 0, `MX1b [${shell}] v68.8 有意改动（ENG-6）只此一处：${CB.length} 份带「此处换行」的谱（L60 两处 / brk+pull 覆盖 / 钢琴大谱表 / TAB 独奏 / 谱行 SJG / 预设#11）的 #score、几何、成品快照、打印切片、song JSON 与基线 v68.4 逐字节相同；` +
-            'MusicXML 剥掉 <print new-system="yes"/> 后与基线逐字节相同，这一句恰为「有效换行数 × part 数」个（pull 覆盖的那份 0 个、与基线整份逐字节相同）',
+            'MusicXML 剥掉 <print new-system="yes"/> 后与基线逐字节相同，这一句恰为「有效换行数 × part 数」个（pull 覆盖的那份 0 个、与基线整份逐字节相同）；' +
+            'v70.9 pyq-pull 放行（待负责人拍板）：比较前两页都只剥 pyq-pull / pyq-brk-pull，只有 pull 覆盖的那份恰剥 2 个、其余与基线页 0 个',
             bd.slice(0, 6).join(' | ') || bOK + ' 份全符 · new-system 共 ' + bS + (z709 ? ' · V709 页内置 0 共 ' + Object.keys(z709).length + ' 键' : ' · 页内没有 V709'));
           if (io709 != null && !io709.err) await EV(A.pg, b0 => { V709IO.tb2 = b0; }, io709);
           allErrs.push(...R.errs.map(e => 'REF:' + e)); await R.close();

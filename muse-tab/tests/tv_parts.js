@@ -23,6 +23,8 @@
         两套外壳 × 28 份谱（16 预设＋210 小节＋§6.3 多演奏者夹具）× 14 项成品逐字节；单演奏者谱的旧外壳弹窗与手机输出抽屉。
         v68.8 有意改动（ENG-6）：带「此处换行」的谱导出 MusicXML 多写 <print new-system="yes"/>——加记号夹具一份（brk[1]）走放行路径：MusicXML 剥掉这一句再比、
         且这一句恰为「有效换行数 × part 数」个，其余 13 项照旧逐字节；PAZ-g 守卫放行只用在这一份（其余 28 份 MusicXML 仍逐字节）
+        v70.9（P2 互操作 pyq-pull，规格 §2.10.2 主会话裁定 ⑨，候选、待负责人拍板）有意迁移：同一份记号夹具（pull[6]）导出多写 <miscellaneous-field name="pyq-pull">——
+        两页都先只剥 pyq-pull / pyq-brk-pull（__v709pull，剥空的 <miscellaneous> 连壳剥）再比，PAZ 另判只有这一份恰剥 1 个、其余与基线页 0 个，PAZ-g 计数守卫
    env：MUSETAB_URL 被测页（缺省 ../index.html）· PARTS_REF 基线页（文件路径或 file:// URL）· ONLY=PA1,PA2 只跑部分段。 */
 const { chromium } = require('playwright');
 /* v70.8 有意迁移（规格 §2.11 TB11 / §3.2 ④）：两个示例谱的数据有意改了（指弹技法示例：推弦 2 弦 3→5、击弦 3 弦 0→2；两只老虎（双声部）：第二行法文原词），
@@ -528,6 +530,10 @@ const HELP = () => {
     } finally { HTMLAnchorElement.prototype.click = ac; window.Image = OI; }
     return o; };
   /* PAZ：缺省零差异记录（只用 v68.5 也有的 API；基线页与被测页按同一顺序跑） */
+  /* v70.9（P2 互操作 pyq-pull，待负责人拍板）有意迁移：带「并入上一行」的谱导出多出 <miscellaneous-field name="pyq-pull"> / name="pyq-brk-pull">——比之前只剥这两个字段
+     （剥完 <miscellaneous> 空了连壳一起剥），别的字节一个不放；剥掉的个数记进 o.pullF，PAZ 另判：只有记号夹具（pull[6]）恰剥 1 个、其余 0 个、基线页 0 个 */
+  window.__v709pull = x => { let n = 0; const y = String(x).replace(/<miscellaneous-field name="pyq-(?:pull|brk-pull)">[^<]*<\/miscellaneous-field>/g, () => { n++; return ''; });
+    return { x: n ? y.replace(/<miscellaneous><\/miscellaneous>/g, '') : y, n }; };
   /* v69.4 放行口径（纠错一 · 导出：复核 F5 / T3① / T8 / T9 / T13 / T15 的有意改动，规则见 tests/tv_v694exp.js）——被测页与基线页跑同一个函数，只抹掉这几处、其余字节照旧逐字节比：
      score-instrument / midi-instrument、part-group、pyq-maker / pyq-singer 与 encoder、踏板 line / sign、大谱表下行圆滑线 number=2、速度术语并进节拍器那个 direction、
      装饰音 / strong-accent / 倚音 type；连续的无记号休止（含整小节休止 measure="yes"）合成「声部 + 谱表 + 时值和」一段再比 */
@@ -569,7 +575,9 @@ const HELP = () => {
       try { x = exportMusicXML(song) || ''; } catch (e) { x = 'ERR ' + e.message; } finally { if (io) V709IO.tb2 = b0; } }
     /* v69.2 互操作 P0 放行口径（只此一处）：TAB part 首小节 <attributes> 里旧顺序「<staff-details>…</staff-details><clef>TAB</clef>」改写成新顺序再比——
        基线页（旧顺序）被换成新顺序，被测页本来就是新顺序（无匹配，原样）；其余任何字节不同照旧判红。顺序本身由 tv_xsd X1 / X5 守 */
-    x = x.replace(/(<staff-details>(?:(?!<\/staff-details>)[\s\S])*<\/staff-details>)(<clef><sign>TAB<\/sign><line>5<\/line><\/clef>)/g, '$2$1'); x = __v694(x); o.mxl = __h(x);
+    x = x.replace(/(<staff-details>(?:(?!<\/staff-details>)[\s\S])*<\/staff-details>)(<clef><sign>TAB<\/sign><line>5<\/line><\/clef>)/g, '$2$1'); x = __v694(x);
+    { const p = __v709pull(x); x = p.x; o.pullF = p.n; }   /* v70.9 pyq-pull 放行口径（见 __v709pull） */
+    o.mxl = __h(x);
     /* v68.8 ENG-6 放行口径（同 tv_pgbrk __rec）：剥掉 <print new-system="yes"/> 后的哈希、这一句的个数、part 数、有效换行数（内联算，基线 v68.5 也能跑） */
     o.nsN = (x.match(/<print new-system="yes"\/>/g) || []).length; o.mxlS = __h(x.replace(/<print new-system="yes"\/>/g, ''));
     o.nParts = (x.match(/<part id=/g) || []).length;
@@ -1085,7 +1093,7 @@ const showPlan = r => r.err ? r.err : (r.solo ? 'solo · ' + r.kindName : r.rows
         for (const shell of ['flow', 'classic']) {
           const A = await open(b, { shell }), R = await open(b, { shell, url: REF });
           await EV(A.pg, TB11_UNDO);   /* v70.8 TB11：被测页两个示例谱（及由两只老虎派生的夹具）改回 v70.7 原数据再对拍（见文件头 TB11_UNDO） */
-          const diff = [], brkd = []; let nOK = 0, nDlg = 0, nRel = 0, nMid = 0;
+          const diff = [], brkd = []; let nOK = 0, nDlg = 0, nRel = 0, nMid = 0, nPull = 0;
           for (let i = 0; i < CASES.length; i++) { const c = CASES[i];
             const x = await EV(A.pg, c => __recZ(c), c), y = await EV(R.pg, c => __recZ(c), c);
             if (x.err || y.err) { diff.push(nm(c) + ':' + (x.err || 'REF ' + y.err)); continue; }
@@ -1097,6 +1105,7 @@ const showPlan = r => r.err ? r.err : (r.solo ? 'solo · ' + r.kindName : r.rows
                fixtures/v707_off_snap.json 的 parts 段（--write-snap707；v70.8 第 0 步起 v708_off_snap.json、v70.9 第 0 步起 v709_off_snap.json、--write-snap709）；MusicXML / MIDI / song JSON / 弹窗仍逐字节 */
             const rel = x.brkN > 0, ks = KEYS.filter(k => k !== 'mxl' && k !== 'mid' && x[k] !== y[k] && !(x.st && V697.includes(k)) && !(V697.includes(k) && V7.eqOrSnap('parts', shell + '|' + nm(c) + '|' + k, String(x[k]), String(y[k]))));
             if (x.midPlain) { nMid++; if (x.mid !== y.mid) ks.push('mid'); }   /* v69.4：MIDI 只比没有本版有意改动内容的谱（__midPlain） */
+            { const pw = c.m ? 1 : 0; if (x.pullF !== pw || y.pullF !== 0) ks.push('pyq-pull 剥 ' + x.pullF + ' 个（应 ' + pw + '）· 基线 ' + y.pullF); nPull += x.pullF || 0; }   /* v70.9 pyq-pull 放行只用在记号夹具（pull[6]）一份 */
             if (rel) { nRel++; if (x.mxlS !== y.mxl) ks.push('mxl(剥掉 new-system 后仍不同)'); if (x.nsN !== x.brkN * x.nParts || x.nsN !== c.nsWant || y.nsN !== 0 || x.mxl === y.mxl) ks.push('nsN ' + x.nsN + '（应 ' + x.brkN + '×' + x.nParts + '＝' + c.nsWant + '）'); }
             else if (x.mxl !== y.mxl) ks.push('mxl');
             if (!!c.nsWant !== rel || (!c.nsWant && x.nsN !== 0)) brkd.push(nm(c) + ' brkN=' + x.brkN + ' nsN=' + x.nsN);
@@ -1108,8 +1117,8 @@ const showPlan = r => r.err ? r.err : (r.solo ? 'solo · ' + r.kindName : r.rows
           T(!diff.length && k1 === k2 && nMid >= 10, 'PAZ [' + shell + '] 缺省零差异：' + CASES.length + ' 份谱（16 预设＋210 小节长谱＋§6.3 多演奏者夹具 11 份＋v68.8 记号夹具 1 份）的书写态 #score、PV_GEO / SYS_GEO、成品快照（分页 withCleanSnap＋scoreExportClone）、不带任务的 beforeprint 切片、' +
             '不带 part 的 renderOffscreen（660 宽与打印口径，原有字段）、exportPNG 交给画布的 SVG 串、MusicXML（记号夹具剥掉 v68.8 的 new-system 再比；v69.4 放行口径 __v694 后比）、MIDI 字节（v69.4：只比 ' + nMid + ' 份没有反复 / 力度 / 踏板 / 倚音 / 弱起等的谱）、song JSON、' + (shell === 'flow' ? '输出模式总谱视图的 PV.content / PV.geo' : '单演奏者谱的「打印 / 导出」弹窗（' + nDlg + ' 份）') + '、musetab-* 键集合与基线 v68.5 逐字节相同',
             diff.slice(0, 6).join(' | ') || (nOK + ' 份全同' + (k1 === k2 ? '' : '；键集合不同 ' + k1 + ' ≠ ' + k2)));
-          T(!brkd.length && nRel === 1, 'PAZ-g [' + shell + '] v68.8 守卫：ENG-6 的 MusicXML 放行只用在记号夹具一份（有效换行 1 处 × 3 part＝3 个 new-system，剥掉后与基线逐字节相同），其余 ' + (CASES.length - 1) + ' 份都不带有效换行、MusicXML 仍逐字节对拍',
-            brkd.join(' | ') || '放行 ' + nRel + ' 份');
+          T(!brkd.length && nRel === 1 && nPull === 1, 'PAZ-g [' + shell + '] v68.8 守卫：ENG-6 的 MusicXML 放行只用在记号夹具一份（有效换行 1 处 × 3 part＝3 个 new-system，剥掉后与基线逐字节相同），其余 ' + (CASES.length - 1) + ' 份都不带有效换行、MusicXML 仍逐字节对拍；v70.9 pyq-pull 放行也只剥了记号夹具那 1 个字段',
+            brkd.join(' | ') || '放行 ' + nRel + ' 份 · pyq-pull 剥 ' + nPull + ' 个');
           allErrs.push(...A.errs, ...R.errs.map(e => 'REF:' + e)); await A.close(); await R.close();
         }
         V7.flush();
