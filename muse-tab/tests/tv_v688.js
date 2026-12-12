@@ -4,7 +4,7 @@
    MX  互通（ENG-6）：MX1 导出位置 · MX2 往返（行首序列 / 页内相对几何 / 再导出逐字节）· MX3 第三方与无效写法不收 · MX4 同小节换页优先（收尾 IO-1：那一位 brk 经 pyq-brk-pg 往返）· MX5 pull 覆盖 ·
        MX6 边界（第 1 / 末小节、brk 只认数字 1）· MX7 钢琴大谱表 / TAB 独奏 / 弱起 · MX8 锁行（锁定状态不往返，有意）· MX9 pull 不映射（有意，行界变化只记 ℹ️）·
        MX10 分谱副本与「看分谱时导出的是总谱」· MX11 两套外壳 UI 导出逐字节相同 · MX12 .mtab 往返 · MX13 xmllint ·
-       MX3b 多个 <software> 只认纯自家（收尾 IO-3）· MX14 新外壳排版工具组调过的行往返行界保留（收尾 IO-2）
+       MX3b 多个 <software> 只认纯自家（收尾 IO-3）· MX14 新外壳排版工具组调过的行往返两端 brk 保留（收尾 IO-2；行界相同自 v70.9 起只记 ℹ️，裁定 ⑨）
    IN  输入（每条在新外壳与 ?shell=classic 各跑一次，两外壳的结果串相同）：IN1 报障原样（点 #eb-dur 8 分钮 + 几何）· IN2 键盘 · IN3 补列规则表＋一步撤销 ·
        IN4 不补的边界与 v68.7 相同 · IN5 超拍小节 · IN6 TAB 空列 / 两位品位 / 五线谱行 · IN7 附点（含 I-10 超拍吸收）· IN8 撤销 · IN9 反例钉子（不沿用时值）·
        IN10 已有音符的列上 q w e r t y u . d D 与 v68.7 相同
@@ -201,7 +201,7 @@ const EV = (pg, fn, arg) => pg.evaluate(fn, arg).catch(e => ({ err: String(e.mes
         T(h.locked0 && h.x.ns.every(s => s === h.m1 + ':S,' + (h.m2 + 1) + ':S') && h.x.nsYes === 2 * h.x.parts && h.brk === (h.m1 - 1) + ',' + h.m2 && h.pull === '' && h.locked === false && h.same,
           'MX8 锁行（第 3 行 ' + (h.m1 + 1) + '–' + (h.m2 + 1) + ' 小节）：导出两端（下标 ' + h.m1 + ' 与 ' + (h.m2 + 1) + '）各一个 new-system、行内没有；读回两端 brk 保留、pull 全无、sysRowLocked＝false（锁定状态不往返，有意）、同版宽行界相同', J(h));
         T(r.i.ok === true && r.i.pull0 !== '' && r.i.x.allPrint === 0 && !r.i.x.nsNo && r.i.pull === '', 'MX9 pull 不映射（有意）：旧外壳行尾 ○＋（sysAct pull）的谱导出 0 个 print、全文没有 new-system="no"；读回没有 pull', J({ pull0: r.i.pull0, x: r.i.x, pull: r.i.pull }));
-        console.log('ℹ️ MX9 已知限制（不判）：旧外壳谱面行尾 ○＋（sysAct pull，只写 pull、不钉两端）调过的行 MusicXML 往返后回到自动断行（新外壳排版工具组的每行 ＋ / 并入上一行钉了两端 brk，行界保留，见 MX14）——原 ' + r.i.rows0.split(' ').slice(0, 6).join(' ') + ' … → 回 ' + r.i.rows1.split(' ').slice(0, 6).join(' ') + ' …' + (r.i.rows0 === r.i.rows1 ? '（这一例碰巧相同）' : ''));
+        console.log('ℹ️ MX9 已知限制（不判）：旧外壳谱面行尾 ○＋（sysAct pull，只写 pull、不钉两端）调过的行 MusicXML 往返后回到自动断行（新外壳排版工具组的每行 ＋ / 并入上一行钉了两端 brk；v70.9 起密行往返后也可能被乐句断行拆开，见 MX14）——原 ' + r.i.rows0.split(' ').slice(0, 6).join(' ') + ' … → 回 ' + r.i.rows1.split(' ').slice(0, 6).join(' ') + ' …' + (r.i.rows0 === r.i.rows1 ? '（这一例碰巧相同）' : ''));
         const j = r.j;
         T(j.n >= 2 && j.off.every(x => x.allPrint === 0) && j.on.every(x => x.parts >= 1 && x.ns.every(s => s === '2:S') && x.nsYes === x.parts) && j.total.ns.every(s => s === '2:S,4:P'),
           'MX10a 分谱副本：两只老虎×3（brk[1]、pull[6]、pgbrk[4]）' + j.n + ' 份——partSong(p,{brk:false}) 导出 0 个 print；{brk:true} 每个 part 恰一个 new-system 在下标 2、0 个 new-page（换页总是剥掉）；总谱 2:S,4:P', J({ ids: j.ids, off: j.off.map(x => x.allPrint), on: j.on.map(x => x.ns), total: j.total.ns }));
@@ -232,9 +232,13 @@ const EV = (pg, fn, arg) => pg.evaluate(fn, arg).catch(e => ({ err: String(e.mes
               setMode('write'); render(); const rows0 = __rowsP(), brk = __idx(song, 'brk'), pull = __idx(song, 'pull');
               const im = importMusicXML(exportMusicXML(song)).song; __ld(im);
               return { oks, auto, rows0, rows1: __rowsP(), brk, pull, rtBrk: __idx(song, 'brk'), rtPull: __idx(song, 'pull') }; }, { mi, acts }); }
-          const bad = Object.keys(out).filter(k => { const o = out[k]; return !o || o.err || o.rows0 === o.auto || o.rows1 !== o.rows0 || o.rtPull !== '' || !o.pull; });
-          T(!bad.length, 'MX14 新外壳排版工具组（每行 ＋ / 并入上一行 / 每行 ＋ 两次 / 每行 ＋ 后锁定此行）调过的行：MusicXML 往返后分页口径的行界逐行相同（与自动断行不同），读回没有 pull（只丢 pull 字段与锁定标记）',
-            bad.map(k => k + J(out[k])).join(' | ') || Object.keys(out).map(k => k + ' ' + out[k].rows0.split(' ').slice(0, 4).join(' ') + '… brk ' + out[k].brk + ' pull ' + out[k].pull).join(' · ')); }
+          const bad = Object.keys(out).filter(k => { const o = out[k]; return !o || o.err || o.rows0 === o.auto || o.rtBrk !== o.brk || o.rtPull !== '' || !o.pull; });
+          T(!bad.length, 'MX14 新外壳排版工具组（每行 ＋ / 并入上一行 / 每行 ＋ 两次 / 每行 ＋ 后锁定此行）调过的行（与自动断行不同）：两端钉成的 brk 经 MusicXML 往返原样读回，读回没有 pull（只丢 pull 字段与锁定标记）',
+            bad.map(k => k + J(out[k])).join(' | ') || Object.keys(out).map(k => k + ' ' + out[k].rows0.split(' ').slice(0, 4).join(' ') + '… brk ' + out[k].brk + ' pull ' + out[k].pull).join(' · '));
+          /* v70.9a 主会话裁定 ⑨（2026-12-12）：「往返后分页口径的行界逐行相同」改为已知限制、只报告——V5c 乐句断行的压缩上限（自然宽 >1.25 倍行宽不可行）把往返丢了 pull 的密行拆开；
+             引擎侧两种钉行豁免都有副作用（规格 §2.10.2 裁定 ⑨）。完整解法 pyq-pull（自家文件带「并入上一行」与锁定）已备在 wip/v709a-pyqpull，待负责人拍板；合入后这里恢复为判定 */
+          { const diff = Object.keys(out).filter(k => out[k] && out[k].rows1 !== out[k].rows0);
+            console.log('ℹ️ MX14 已知限制（不判，裁定 ⑨）：MusicXML 往返后的行界' + (diff.length ? '与往返前不同 ' + diff.length + '/' + Object.keys(out).length + '——' + diff.map(k => k + ' ' + out[k].rows0.split(' ').slice(0, 4).join(' ') + ' → ' + out[k].rows1.split(' ').slice(0, 4).join(' ')).join(' · ') : '全部与往返前相同')); } }
       }
       allErrs.push(...A.errs); await A.close();
       /* MX4b（收尾 IO-1）界面路径：新外壳排版工具组「此处换行」→「本行换页」（同一行首）；旧外壳 sysBreakAt → sysPageBreak（小节线菜单同函数）。
