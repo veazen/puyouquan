@@ -15,14 +15,29 @@
    B8 相邻两房：收钩（data-vhook）与下一房起钩的笔画净距（中心距 − 线宽 1）≥3.75px（0.5 sp；voltaGap）——预设 6、致爱丽丝、parts 记号夹具（tv_parts __marksFx 同构）；从 line 几何直接算，不用普查框
    B9 同谱表各段段号右缘差 ≤0.5px、点选热区随之移（verseR；两只老虎（双声部）、铁匠、夏威夷骊歌）：段号 text（右对齐，x＝右缘）按「y 相邻 ≤63 且 x 差 <30」成组，
       组内 x 极差 ≤0.5；每个段号的点选框（同 data-lyrsel、y＝基线−13）中心在段号左侧 2–12px，组内框 x 极差 ≤0.5
+   B10（v70.9.1，A9 扩到用户能选的版宽）末行孤小节 0：SEED29＋EX21 × 新外壳「内容大小」按钮档版宽 round(870÷s)（s＝0.7…1.5 步 0.1，固定版宽谱口径：1243 / 1088 / 967 / 870 / 791 / 725 / 669 / 621 / 580）
+      ＋ v70.9c 分档版宽 900 / 969 / 1008 / 1050 / 1145；A9 同口径（末系统只有 1 小节或自然宽和 < 本行可用宽÷3，单系统谱、行首强制断点 / 钉行除外）。豁免按规则判、不按名单：
+      (a) 全曲 ≤2 个系统的短谱（GEO-F2，PROJECT.md §9.0 已登记、留 v71.x：硬 T 只在 ≥3 个系统时试）；
+      (b) 现有硬约束内躲不开：末行只有 1 小节，且末两小节排进同一行违反第二遍硬约束——刚杆放不下（同 DP：rg > aw 且 (rg > aw×LB_SQZ 或 rigid2 和 > aw)）、
+          压缩比 f＝(w−aw)/(w−rg) >0.5，或乐句断行开门（PHR_GATE 真、非纯和弦谱）时自然宽 >1.25×行宽；谱里有 pull 时只认刚杆一条（含 pull 连接的行不受后两条约束，裁定 ⑥）。
+          w / rg / rigid2 用引擎自己的量：同一次离屏排版里 measureLayout 的末两小节 w / rigid / rigid2（＝DP 的 W / R / R2），aw＝末行 vstat.aw；
+          末两小节进不了同一行时，末行再往前并只会更挤（刚杆和、自然宽只增；f 是新旧两段的中项，新并入小节的 W÷(W−R) ≥1，只升不降），末小节只能独占一行。
+          自检：倒数第二行也只有 1 小节、末行行首不换调时，这两小节的量须等于两行 vstat 之和（±0.01px），取错小节先红在这里；
+      豁免逐条打 ℹ️（曲目、版宽、原因）；计数上限门 B10_CAP 只降不升（低于上限时打 ℹ️ 提示调低）。
+   B11（v70.9.1 编辑器真入口）：新外壳（1440×900）打开圣母颂（曲库种子 lib-os-lc6389103，layout.fixed），点「排版」、右栏「版式」页（竖条浮出或停靠）的「内容缩小」一次
+      （每个入口先断言可见、点得中再点，v68.9 教训）→ 内容大小 90%、引擎版宽 967；layoutSystems() 与打印分页（PRINT_PAGING）的行相同，末行不是孤小节（A9 口径）
    不变量 B2 / B7 已预置在 keys.js 的 GATED（B0 是新加的工具自检，建议集成人随本组合入一并加进 GATED）；断言一律用 gateT(ctx)（没翻门打 ℹ️ 实测值、记绿；V709_GATE=all 判红绿）。编号只在本套件内唯一（与 §1.2 的 B-1–B-11 不同）。
-   修前红（§7.3）：MUSETAB_URL＝第 0 步页（git show v709-0r:muse-tab/index.html 的副本）、V709_GATE=all——a 必红 B1 B3 B6 B8 B9，守门 B2 B7 须绿。 */
+   修前红（§7.3）：MUSETAB_URL＝第 0 步页（git show v709-0r:muse-tab/index.html 的副本）、V709_GATE=all——a 必红 B1 B3 B6 B8 B9，守门 B2 B7 须绿。
+   v70.9.1 修前红：MUSETAB_URL＝bc319da 页（线上 v70.9，git show bc319da:muse-tab/index.html 的副本）——B10、B11 红；A2 两处改动各回退其一的变异页上两条也红（PROJECT.md 记数）。 */
 const fs = require('fs'), path = require('path');
 const K9 = require('./keys.js');
 const GC = require('../geom_census.js');
 const SS = require('../snap_src.js');
 const V7081 = { commit: 'e828b574c9bbd4cc70ae252b4e100d2c6f22bf79', blob: '3190a818eab1a253cf2afba3beb13c7ea7aa2101' };   /* 线上 v70.8.1（e828b57:muse-tab/index.html） */
-const IDS = ['B0', 'B1', 'B2', 'B3', 'B4', 'B5', 'B5b', 'B6', 'B7', 'B8', 'B9'];
+const IDS = ['B0', 'B1', 'B2', 'B3', 'B4', 'B5', 'B5b', 'B6', 'B7', 'B8', 'B9', 'B10', 'B11'];
+/* B10 豁免计数上限门（v70.9.1 修后页实测；只降不升——哪一条修好了就把对应的数调低，不许为了转绿调高）：
+   (a) 两行以内短谱 3 处（两只老虎（双声部）种子与 EX3 @791、EX6 反复与段落示例 @580）；(b) 硬约束内躲不开 5 处（圣母颂 @669 / 621 / 580 全曲每行 1 小节、城市 @621 / 580） */
+const B10_CAP = { a: 3, b: 5 };
 
 /* 页内：离屏排一首（拷贝），返回断行与 vstat；ms＞0 只画前 ms 行（断行、vstat 仍按全曲）；prep 拿本次 song 对象查 PHR_GATE（门开与否，引擎版宽） */
 function offPage() {
@@ -39,6 +54,25 @@ function offPage() {
   };
   window.__brkSvg = (s, pw) => { const svg = document.body.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'svg'));
     try { renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(s))), target: svg, pageW: pw, paperW: pw + 30, crop: false }); return svg; } catch (e) { svg.remove(); throw e; } };
+  /* v70.9.1 B10：同 __brkOff（只画首行；断行、vstat 按全曲），另取引擎自己的末两小节量——包住全局 layoutSystems，在离屏这次排版里（song / PAGE_W 是离屏的）
+     照 B0 设 FN_KT / JP_MEMO 后 measureLayout 末两小节：w、rigid（缺省 w）、rigid2（缺省 rigid）＝断行 DP 的 W / R / R2；另记 LB_SQZ、末小节 pull、全谱有无 pull、纯和弦谱、末小节行首换调 */
+  window.__b10Off = (s, pw) => {
+    const o = layoutSystems; let tail = null;
+    window.layoutSystems = function () {
+      const S = o.apply(this, arguments);
+      if (RENDER_OFF && Array.isArray(S) && song && Array.isArray(song.measures) && song.measures.length >= 2) {
+        const f0 = FN_KT, j0 = JP_MEMO; FN_KT = fnKeyTab(); if (!JP_MEMO && tabJpAny()) JP_MEMO = new Map();
+        try {
+          const M = song.measures, n = M.length;
+          const q = [M[n - 2], M[n - 1]].map(m => { const L = measureLayout(m), R = L.rigid || L.w; return { w: L.w, r: R, r2: L.rigid2 != null ? L.rigid2 : R }; });
+          tail = { q, sqz: (typeof LB_SQZ !== 'undefined' && LB_SQZ) || 1.02, pull: M[n - 1].pull === 1, anyPull: M.some(m => m && m.pull === 1), chordOnly: !!song.chordOnly,
+            ks: typeof keySigChangeAt === 'function' ? !!keySigChangeAt(n - 1) : false };
+        } finally { FN_KT = f0; JP_MEMO = j0; }
+      }
+      return S;
+    };
+    try { const r = __brkOff(s, pw, 1); r.tail = tail; return r; } finally { window.layoutSystems = o; }
+  };
   return true;
 }
 /* 段落起点（测试侧照规格 §2.10.2 / layoutSystems secSt 同义：第 0 小节、反复开始、排练号、房子、此处换页、上一小节反复结束 / 段落线 / 终止线） */
@@ -309,6 +343,97 @@ module.exports = {
         });
       }
       T(!bad.length && L.length === 3, 'B9 同谱表各段段号右缘差 ≤0.5px、点选框随之移（两只老虎（双声部）、铁匠、夏威夷骊歌，870）', bad.join('；') || rep.join(' · '));
+    }
+
+    /* ===== B10：用户能选的版宽下末行孤小节（v70.9.1；按钮档 round(870÷s) ＋ 分档版宽；豁免按规则 (a) / (b)，见文件头） ===== */
+    if (ctx.want('B10')) {
+      const L = SEED.concat(EX);
+      const BTN = [0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5].map(s => Math.round(870 / s)), TIER = [900, 969, 1008, 1050, 1145];
+      const WS = [...new Set(BTN.concat(TIER))];
+      const RR = await EV(pg, a => { const out = [];
+        a.L.forEach(s => a.WS.forEach(pw => { try { out.push(__b10Off(s, pw)); } catch (e) { out.push({ err: String(e && e.message || e).slice(0, 200) }); } }));
+        return out; }, { L: L.map(s => s.song), WS });
+      if (RR.err) T(false, 'B10 离屏批量', RR.err);
+      else {
+        const exA = [], exB = [], bad = [], self = [], errs = [];
+        let orph = 0;
+        RR.forEach((r, k) => {
+          const s = L[Math.floor(k / WS.length)], pw = WS[k % WS.length], tag = nm(s) + '@' + pw;
+          if (!r || r.err || !r.v || !r.tail) { errs.push(tag + ' ' + ((r && r.err) || (!r || !r.v ? '没有 vstat' : '没取到末两小节量'))); return; }
+          if (r.pageW !== pw) { errs.push(tag + ' 引擎版宽 ' + r.pageW + ' ≠ ' + pw); return; }
+          const M = r.sysMea, V = r.v, n = M.length;
+          if (n < 2) return;
+          const l = n - 1, one1 = M[l][0] === M[l][1], thin = V.nat[l] < V.aw[l] / 3;
+          if ((V.fix && V.fix[l]) || !(one1 || thin)) return;
+          orph++;
+          const rs = rowsStr(M), rsT = rs.length > 44 ? '…' + rs.slice(-36) : rs;
+          if (n <= 2) { exA.push(tag + '（' + rs + '）：全曲 ' + n + ' 个系统——两行以内的短谱（GEO-F2，硬 T 只在 ≥3 个系统时试，留 v71.x）'); return; }
+          const t = r.tail, q = t.q, aw = V.aw[l], w = q[0].w + q[1].w, rg = q[0].r + q[1].r, rg2 = q[0].r2 + q[1].r2, f = w > aw ? (w - aw) / Math.max(1, w - rg) : 0;
+          /* 自检：倒数第二行也只有 1 小节、末小节行首不换调时，末两小节的量＝两行 vstat 之和（量错小节、算错口径先红在这里） */
+          if (one1 && M[l - 1][0] === M[l - 1][1] && !t.ks && (Math.abs(w - V.nat[l - 1] - V.nat[l]) > 0.01 || Math.abs(rg - V.rig[l - 1] - V.rig[l]) > 0.01))
+            self.push(tag + ' 末两小节 w ' + w.toFixed(2) + ' / rg ' + rg.toFixed(2) + ' ≠ 末两行 vstat ' + (V.nat[l - 1] + V.nat[l]).toFixed(2) + ' / ' + (V.rig[l - 1] + V.rig[l]).toFixed(2));
+          const why = !one1 ? ''
+            : (rg > aw && (rg > aw * t.sqz || rg2 > aw)) ? '刚杆和 ' + (rg / aw).toFixed(3) + '×行宽放不下'
+            : (!t.anyPull && f > 0.5) ? '压缩比 f ' + f.toFixed(3) + '（>0.5，第二遍不可行）'
+            : (!t.anyPull && r.gate === true && !t.chordOnly && w > 1.25 * aw) ? '自然宽 ' + (w / aw).toFixed(3) + '×行宽（>1.25，乐句断行开门）' : '';
+          if (why) exB.push(tag + '（' + rsT + '）：末两小节排进同一行' + why + '，末小节只能独占一行' + (M.every(m => m[0] === m[1]) ? '（全曲每行 1 小节）' : ''));
+          else bad.push(tag + '（' + rsT + '；' + (one1 ? '末行 1 小节' : '末行自然宽 ' + V.nat[l].toFixed(1) + ' < ' + (aw / 3).toFixed(1)) + '；末两小节同一行 f ' + f.toFixed(3) + '、' + (w / aw).toFixed(3) + '×行宽、刚杆 ' + (rg / aw).toFixed(3) + '×行宽）');
+        });
+        exA.forEach(x => ctx.note('B10 豁免 (a) ' + x));
+        exB.forEach(x => ctx.note('B10 豁免 (b) ' + x));
+        const capOk = exA.length <= B10_CAP.a && exB.length <= B10_CAP.b;
+        if (capOk && (exA.length < B10_CAP.a || exB.length < B10_CAP.b)) ctx.note('B10 豁免计数低于上限门（(a) ' + exA.length + '／' + B10_CAP.a + '、(b) ' + exB.length + '／' + B10_CAP.b + '）：把 B10_CAP 调低（只降不升）');
+        T(!bad.length && !self.length && !errs.length && capOk,
+          'B10 末行孤小节 0（SEED29＋EX21 共 ' + L.length + ' 份 × 新外壳内容大小按钮档 round(870÷s) ' + BTN.join(' / ') + ' ＋ 分档版宽 ' + TIER.join(' / ') + '＝' + RR.length + ' 项；A9 口径；' +
+          '豁免按规则：(a) 全曲 ≤2 个系统 ≤' + B10_CAP.a + '、(b) 末两小节同一行违反第二遍硬约束 ≤' + B10_CAP.b + '）',
+          '孤小节 ' + orph + ' 项：豁免 (a) ' + exA.length + '／' + B10_CAP.a + '、(b) ' + exB.length + '／' + B10_CAP.b + '、不豁免 ' + bad.length +
+          (bad.length ? '｜' + bad.join('；') : '') + (self.length ? '｜自检：' + self.join('；') : '') + (errs.length ? '｜出错：' + errs.slice(0, 6).join('；') : ''));
+      }
+    }
+
+    /* ===== B11：编辑器真入口——新外壳圣母颂点一次右栏「内容缩小」（v70.9.1） ===== */
+    if (ctx.want('B11')) {
+      const ave = SEED.find(x => x.id === 'lib-os-lc6389103');
+      if (!ave) T(false, 'B11 取圣母颂种子（lib-os-lc6389103）', 'api/seed-library.json 里没有');
+      else {
+        const E = await ctx.open('x=1', { w: 1440, h: 900 }), P = E.pg;
+        await EV(P, () => {
+          /* 可见且点得中：自身 visibility、祖先 display / opacity、中心点 elementFromPoint 落在自身（同 tv_layout2 __vis / __hit） */
+          window.__b11Vis = q => { const e = typeof q === 'string' ? document.querySelector(q) : q; if (!e || !e.isConnected) return false; const r = e.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) return false;
+            if (getComputedStyle(e).visibility !== 'visible') return false;
+            for (let x = e; x && x.nodeType === 1; x = x.parentElement) { const cs = getComputedStyle(x); if (cs.display === 'none' || cs.opacity === '0') return false; }
+            const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!h && (h === e || e.contains(h)); };
+          /* 编辑器当前谱的行（layoutSystems）与打印分页（PRINT_PAGING）的行；末行 A9：只有 1 小节或自然宽和 < 本行可用宽÷3（行首强制断点 / 钉行除外，同离屏 vstat.fix） */
+          window.__b11Read = () => { const rd = () => layoutSystems().map(s => ({ m: [s.measures[0].mi, s.measures[s.measures.length - 1].mi], v: s.vstat || null }));
+            const ed = rd(), pp = PRINT_PAGING; PRINT_PAGING = true; let pr; try { pr = rd(); } finally { PRINT_PAGING = pp; }
+            const last = ed[ed.length - 1], MS = song.measures;
+            return { flow: typeof flowOn === 'function' && !!flowOn(), mode: FLOW && FLOW.mode && FLOW.mode.cur, fixed: !!layoutCfg().fixed, scale: layoutCfg().scale, pw: PAGE_W, sys: ed.length,
+              rows: ed.map(x => x.m), print: pr.map(x => x.m), lastOne: last.m[0] === last.m[1], lastThin: !!(last.v && last.v.nat < last.v.aw / 3),
+              lastFix: !!(sysBrkBefore(MS, last.m[0]) || sysRowLocked(last.m[0], last.m[1])) }; };
+          return true; });
+        const r0 = await EV(P, s => { const t = document.querySelector('#flw-tour'); if (t) t.remove();
+          addDoc(migrate(JSON.parse(JSON.stringify(s))), () => {}); while (docs.length > 1) closeDocAt(0); try { closeModal(); } catch (_) {} render(); return __b11Read(); }, ave.song);
+        const st = { load: r0 && !r0.err && r0.flow && r0.fixed && r0.scale === 1 && r0.pw === 870 };
+        /* ① 排版模式：模式键可见、点得中再点 */
+        st.modeVis = await EV(P, () => __b11Vis('#flw-mode-engrave'));
+        if (st.modeVis === true) { await P.click('#flw-mode-engrave'); await P.waitForFunction(() => FLOW.mode.cur === 'engrave', null, { timeout: 8000 }).catch(() => {}); await P.waitForTimeout(600); }
+        /* ② 右栏「版式」页：停靠时已在；竖条时先断言「版式」键可见再点开（浮出），同 tv_layout2 L10 */
+        st.rd = await EV(P, () => (FLOW.rd && FLOW.rd.dockOn && FLOW.rd.dockOn()) ? 'dock' : (__b11Vis('#flw-rstrip [data-fa="rd:tab"][data-p="lay"]') ? 'strip' : 'none'));
+        if (st.rd === 'strip') { await P.click('#flw-rstrip [data-fa="rd:tab"][data-p="lay"]'); await P.waitForTimeout(500); }
+        /* ③ 「内容缩小」：先断言可见、点得中再点一次 */
+        const BTN = '#flw-rp-lay .flw-lpb[data-fa="lay:scale"][data-d="-1"]';
+        st.btnVis = await EV(P, q => __b11Vis(q), BTN);
+        if (st.btnVis === true) { await P.click(BTN); await P.waitForFunction(() => Math.abs(layoutCfg().scale - 0.9) < 1e-9 && PAGE_W === 967, null, { timeout: 10000 }).catch(() => {}); await P.waitForTimeout(600); }
+        const r1 = await EV(P, () => __b11Read());
+        const ok1 = r1 && !r1.err && r1.scale === 0.9 && r1.pw === 967 && J(r1.rows) === J(r1.print) && !r1.lastFix && !r1.lastOne && !r1.lastThin;
+        const rows = x => x && x.rows ? x.rows.map(m => m[1] - m[0] + 1).join('+') : '—';
+        ctx.note('B11 圣母颂 载入 ' + (r0 && r0.scale) + ' / ' + (r0 && r0.pw) + '：' + rows(r0) + ' → 右栏（' + st.rd + '）「内容缩小」后 ' + (r1 && r1.scale) + ' / ' + (r1 && r1.pw) + '：' + rows(r1) +
+          '（末行第 ' + (r1 && r1.rows ? ((m => m[0] === m[1] ? '' + (m[0] + 1) : (m[0] + 1) + '–' + (m[1] + 1))(r1.rows[r1.rows.length - 1])) : '—') + ' 小节）');
+        T(st.load && st.modeVis === true && st.rd !== 'none' && st.btnVis === true && ok1,
+          'B11 编辑器真入口：新外壳打开圣母颂（layout.fixed）→「排版」→ 右栏「版式」页「内容缩小」各先断言可见再点 → 90%、引擎版宽 967，编辑器与打印分页同行、末行不是孤小节',
+          J({ 载入: r0 && { scale: r0.scale, pw: r0.pw, fixed: r0.fixed, flow: r0.flow, rows: rows(r0) }, 入口: st,
+            点后: r1 && { scale: r1.scale, pw: r1.pw, mode: r1.mode, rows: rows(r1), print: r1.print && r1.print.map(m => m[1] - m[0] + 1).join('+'), 末行: r1.rows && r1.rows[r1.rows.length - 1], lastOne: r1.lastOne, lastThin: r1.lastThin, lastFix: r1.lastFix, err: r1.err } }));
+      }
     }
   }
 };
