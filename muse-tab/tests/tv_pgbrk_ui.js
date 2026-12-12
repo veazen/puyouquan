@@ -36,6 +36,8 @@
    v70.9a 有意迁移（规格 docs/spec-2026-12-v709.md §6.4「写死几何 / 行结构」、§7.4 表 1）：夹具 L45 的「每行 4 小节、行首 0 4 8 12 16 …」在 V5c（jpPhrase）下变了，
        规格表只点了 U1b / U1c / U2 / U2e（R5 只扰动了末行孤小节），实跑写死第 13 / 17 小节行首的各条都同因红——打开的每一页先把 V709.orphan、jpPhrase 置 0
        （tests/v709/keys.js set；页面没有 V709 时什么也不做）跑原期望；
+       U1–U5（含 U1b / U1c / U2 / U2e）另照规格表「行首改从 layoutSystems() 取」：第 4 行行首 R / 行尾 E 一律读 layoutSystems()，两种形态 × 键置 0 / V709＝1 共四遍——
+       键置 0 那遍先断言 R＝12、E＝15（v70.8.1 每行 4 小节）再按原期望逐字比，V709＝1 那遍照页面现值，并断言画出来的行（FLOW.lay.rowsNow）＝layoutSystems()（U1r；审核① C1-m1）；
    U20 V709＝1（照页面现值）：L45 的第 4 行行首从 layoutSystems() 取（不写死 13），选中该行「本行换页」悬停读数＝「第 N 小节起」、真实点击写 measures[N−1].pgbrk、
        toast「已从第 N 小节起另起一页」、版面检查里那一行是第 2 页首行（规格 §7.4「行首改从 layoutSystems() 取」）
    env：MUSETAB_URL 被测页（缺省 ../index.html）· ONLY=U1,U9 · SHOTS=目录 存截图 · NEED_ENGINE=0（不要求引擎在场；缺省要求） */
@@ -142,65 +144,76 @@ function INIT() {
   /* ================= U1 U2 U3 U5 工具组 / 右栏「此处换页」================= */
   /* v69.1 B：两种形态各跑——新形态键在行工具条，可见字「换页」（≤4 字）、读屏名仍「本行换页」（含可见字，WCAG 2.5.3）、悬停同原；「此处换行」可见字「换行」；
      右栏「本行」区整段撤（读数进行工具条读屏名「本行：第 N 行 · 第 a–b 小节」，「本行恢复默认」＝行工具条「复原」#flw-rowt-reset） */
-  if (['U1', 'U2', 'U3', 'U5'].some(want)) for (const nx0 of [true, false]) jobs.push(() => SAFE('U1', 'U1–U5' + (nx0 ? ' ?next=0' : ''), async () => {
-    const pg = await open(1440, 900, { tag: 'U1' + (nx0 ? '-nx0' : ''), url: nx0 ? NX0U : URL0 });
-    const X = nx0 ? '（?next=0）' : '（新形态）', LB = nx0 ? '本行换页' : '换页', LBRK = nx0 ? '此处换行' : '换行';
+  /* v70.9a（规格 §7.4 表 1；审核① C1-m1）：U1b / U1c / U2 / U2e 等的第 4 行行首 R、行尾 E 一律从 layoutSystems() 取，四遍——两种形态 × 断行两键置 0（＝v70.8.1 每行 4 小节：
+     R＝12、E＝15，先断言这一点，再按原期望逐字比）/ V709＝1（照页面现值，另断言画出来的行 FLOW.lay.rowsNow()＝layoutSystems()，§2.10.3） */
+  if (['U1', 'U2', 'U3', 'U5'].some(want)) for (const [nx0, v1] of [[true, false], [false, false], [true, true], [false, true]]) jobs.push(() => SAFE('U1', 'U1–U5' + (nx0 ? ' ?next=0' : '') + (v1 ? ' V709＝1' : ''), async () => {
+    const pg = await open(1440, 900, { tag: 'U1' + (nx0 ? '-nx0' : '') + (v1 ? '-v1' : ''), url: nx0 ? NX0U : URL0, v709: v1 });
+    const X = (nx0 ? '（?next=0）' : '（新形态）') + (v1 ? '（V709＝1）' : ''), LB = nx0 ? '本行换页' : '换页', LBRK = nx0 ? '此处换行' : '换行';
     await L45(pg, 0); const base = await redBase(pg);
-    ENGINE = await EV(pg, () => __engine());
-    NOTE('U1', 'ℹ️  引擎（A 轨分页遵守 pgbrk）' + (ENGINE ? '在' : '不在') + '被测页里');
+    if (!v1) { ENGINE = await EV(pg, () => __engine());
+      NOTE('U1', 'ℹ️  引擎（A 轨分页遵守 pgbrk）' + (ENGINE ? '在' : '不在') + '被测页里'); }
+    const eng1 = v1 ? await EV(pg, () => __engine()) : ENGINE;
     await mode(pg, 'engrave');
+    const lr = await EV(pg, () => ({ ls: (() => { const pp = PRINT_PAGING; PRINT_PAGING = true; try { return layoutSystems().map(s => [s.measures[0].mi, s.measures[s.measures.length - 1].mi]); } finally { PRINT_PAGING = pp; } })(),
+      drawn: FLOW.lay.rowsNow().map(r => [r.m1, r.m2]), v: (typeof V709 === 'object' && V709) ? { orphan: V709.orphan, jpPhrase: V709.jpPhrase } : null }));
+    const R = lr.ls[3] ? lr.ls[3][0] : -1, E = lr.ls[3] ? lr.ls[3][1] : -1, N = R + 1, MID = R + 2 <= E ? R + 2 : E;   /* N＝第 4 行行首的小节号（1 起）；MID＝本行中间（非行首）那一小节 */
+    T('U1', (v1 ? R > 0 && E > R : R === 12 && E === 15) && J(lr.drawn) === J(lr.ls),
+      'U1r ' + X + '第 4 行从 layoutSystems() 取：第 ' + N + '–' + (E + 1) + ' 小节' + (v1 ? '（V709＝1 ' + J(lr.v) + '）' : '（断行两键置 0＝v70.8.1 每行 4 小节）') + '，画出来的行＝layoutSystems() 的行',
+      J({ ls: lr.ls.slice(0, 6).map(r => (r[0] + 1) + '–' + (r[1] + 1)), drawn: J(lr.drawn) === J(lr.ls) }));
     const a0 = await EV(pg, () => __tb());
     await pg.click('#flw-eng-pbrk', { force: true }); await wait(pg, 200);   /* aria-disabled 的键 Playwright 不点：force 照真实点击派发 */
     const a1 = await EV(pg, () => ({ pbs: __pbs(), toasts: __toasts.slice(-2), undo: undoStack.length }));
     T('U1', !!a0 && a0.vis && a0.dis === 'true' && a0.why === '第 1 行本来就在第 1 页' && /^本行换页/.test(a0.al) && !/即将推出/.test(a0.title + a0.al) && a1.pbs.length === 0 && a1.toasts.includes('第 1 行本来就在第 1 页'),
       'U1 ' + X + '工具组「本行换页」可见、不再「即将推出」；第 1 行 aria-disabled、原因「第 1 行本来就在第 1 页」，真实点击 toast 同一句、不改谱', J({ a0, a1 }));
-    await pick(pg, 13);
+    await pick(pg, R + 1);
     const a2 = await EV(pg, () => __tb());
     /* v68.7 S1 迁移（规格 §6.C4，P2 悬停只写「名称 · 读数」）：悬停 /第 13 小节（本行行首）起另起一页/ → ＝「本行换页 · 第 13 小节起」（名称 + 换页落点读数，UX-9 的「第几小节」照留）；修前红：5cddfb8 悬停是整句说明，不等于新串 */
-    T('U1', a2.vis && a2.dis === null && a2.pr === 'false' && a2.t === LB && a2.al === '本行换页' && a2.al.indexOf(a2.t) >= 0 && a2.title === '本行换页 · 第 13 小节起', 'U1b ' + X + '选中第 4 行（第 13–16 小节）后可点、未按下、字「' + LB + '」（读屏名「本行换页」含可见字）、悬停「本行换页 · 第 13 小节起」（名称 + 落点）', J(a2));
+    T('U1', a2.vis && a2.dis === null && a2.pr === 'false' && a2.t === LB && a2.al === '本行换页' && a2.al.indexOf(a2.t) >= 0 && a2.title === '本行换页 · 第 ' + N + ' 小节起', 'U1b ' + X + '选中第 4 行（第 ' + N + '–' + (E + 1) + ' 小节）后可点、未按下、字「' + LB + '」（读屏名「本行换页」含可见字）、悬停「本行换页 · 第 ' + N + ' 小节起」（名称 + 落点）', J(a2));
     /* U1c（收尾 UX-1）：光标在行中间（第 15 小节）时，字与悬停说明都说清作用于本行行首第 13 小节——与紧挨着的「此处换行」（作用于光标所在小节）字面上区分开 */
-    await pick(pg, 14);
+    await pick(pg, MID);
     const a3 = await EV(pg, () => ({ tb: __tb(), brk: (() => { const b = document.getElementById('flw-eng-brk'); return b ? (b.querySelector('.flw-glb, .flw-rtl') || b).textContent : null; })() }));
     /* v68.7 S1 迁移（规格 §6.C4，P2 悬停只写「名称 · 读数」）：/第 13 小节（本行行首）/ → ＝「本行换页 · 第 13 小节起」（光标在第 15 小节时落点仍读出行首 13，意图不变）；修前红同上 */
-    T('U1', a3.tb.t === LB && a3.brk === LBRK && a3.tb.title === '本行换页 · 第 13 小节起', 'U1c ' + X + '光标在第 15 小节（第 4 行中间）：换页键字「' + LB + '」、悬停读数「第 13 小节起」（本行行首），与「' + LBRK + '」（光标所在小节）字面不同', J(a3));
-    await pick(pg, 13);
-    await shot(pg, 'U1-engrave-1440' + (nx0 ? '-nx0' : ''));
+    T('U1', MID > R && a3.tb.t === LB && a3.brk === LBRK && a3.tb.title === '本行换页 · 第 ' + N + ' 小节起', 'U1c ' + X + '光标在第 ' + (MID + 1) + ' 小节（第 4 行中间）：换页键字「' + LB + '」、悬停读数「第 ' + N + ' 小节起」（本行行首），与「' + LBRK + '」（光标所在小节）字面不同', J(a3));
+    await pick(pg, R + 1);
+    await shot(pg, 'U1-engrave-1440' + (nx0 ? '-nx0' : '') + (v1 ? '-v1' : ''));
 
     /* U2 真实点击 → 换页；再点取消；再点 + Ctrl+Z */
     const J0 = await EV(pg, () => JSON.stringify(song)), u0 = await EV(pg, () => undoStack.length);
     await pg.click('#flw-eng-pbrk'); await settle(pg);
-    const b1 = await EV(pg, () => ({ pbs: __pbs(), tb: __tb(), rp: __rp(), undo: undoStack.length, toast: __toasts.slice(-1)[0], pull: song.measures[12].pull,
-      rep: (() => { const R = FLOW.lay.report(); if (!R) return null; const r = R.rows.find(x => x.m1 === 12); const p1 = R.pageRanges[1]; return { pg: r ? r.pg : null, p1a: p1 ? p1.a : null, n: R.pages }; })() }));
-    T('U2', J(b1.pbs) === '[12]' && b1.tb.pr === 'true' && b1.tb.t === LB && b1.tb.al === '本行换页' && b1.tb.al.indexOf(b1.tb.t) >= 0 && b1.tb.title === '本行换页 · 已从第 13 小节起' /* v68.7 S1 迁移：/已从第 13 小节（本行行首）起另起一页/ → ＝「本行换页 · 已从第 13 小节起」（P2 名称 + 读数）；修前红：5cddfb8 悬停为整句 */ && b1.undo === u0 + 1 && b1.toast === '已从第 13 小节起另起一页（Ctrl+Z 撤销）',
-      'U2 ' + X + '第 4 行真实点击：measures[12].pgbrk＝1、aria-pressed=true、字仍是「本行换页」且读屏名含可见字（收尾 UX-9，WCAG 2.5.3；此前按下后字变「已换页」、读屏名「此处换页」）、悬停说明「已从第 13 小节…」、撤销栈 +1、toast「已从第 13 小节起另起一页（Ctrl+Z 撤销）」', J(b1));
-    TE('U2', ENGINE, !!b1.rep && b1.rep.pg === 1 && b1.rep.p1a === 12, 'U2e 版面检查（快照那一次分页）：第 13 小节那一行在第 2 页、是第 2 页首行', J(b1.rep));
+    const b1 = await EV(pg, R => ({ pbs: __pbs(), tb: __tb(), rp: __rp(), undo: undoStack.length, toast: __toasts.slice(-1)[0], pull: song.measures[R].pull,
+      rep: (() => { const P = FLOW.lay.report(); if (!P) return null; const r = P.rows.find(x => x.m1 === R); const p1 = P.pageRanges[1]; return { pg: r ? r.pg : null, p1a: p1 ? p1.a : null, n: P.pages }; })() }), R);
+    T('U2', J(b1.pbs) === J([R]) && b1.tb.pr === 'true' && b1.tb.t === LB && b1.tb.al === '本行换页' && b1.tb.al.indexOf(b1.tb.t) >= 0 && b1.tb.title === '本行换页 · 已从第 ' + N + ' 小节起' /* v68.7 S1 迁移：/已从第 13 小节（本行行首）起另起一页/ → ＝「本行换页 · 已从第 13 小节起」（P2 名称 + 读数）；修前红：5cddfb8 悬停为整句 */ && b1.undo === u0 + 1 && b1.toast === '已从第 ' + N + ' 小节起另起一页（Ctrl+Z 撤销）',
+      'U2 ' + X + '第 4 行真实点击：measures[' + R + '].pgbrk＝1、aria-pressed=true、字仍是「本行换页」且读屏名含可见字（收尾 UX-9，WCAG 2.5.3；此前按下后字变「已换页」、读屏名「此处换页」）、悬停说明「已从第 ' + N + ' 小节…」、撤销栈 +1、toast「已从第 ' + N + ' 小节起另起一页（Ctrl+Z 撤销）」', J(b1));
+    TE('U2', eng1, !!b1.rep && b1.rep.pg === 1 && b1.rep.p1a === R, 'U2e ' + X + '版面检查（快照那一次分页）：第 ' + N + ' 小节那一行在第 2 页、是第 2 页首行', J(b1.rep));
     /* v68.7 S1 迁移（规格 §6.C4 去重 / 功能保全 #22）：右栏「本行」不再有「本行换页」（与行 2 同名同效）——原断言「右栏那一枚与工具组同步」改为「右栏没有 lay:pbrk、只留读数与「本行恢复默认」，行 2 那一枚是唯一入口且按下」；修前红：5cddfb8 右栏有 lay:pbrk（rp 非空）、有小节数 / 断行 / 此处换行 / 并入上一行 */
-    const u3r = await EV(pg, () => { const r = document.getElementById('flw-rp-lay'), t = document.getElementById('flw-rowt'), rs = document.getElementById('flw-rowt-reset');
+    const u3r = await EV(pg, () => { const rw = FLOW.lay.rowsNow(), ri = rw.findIndex(x => sel.mi >= x.m1 && sel.mi <= x.m2), r = document.getElementById('flw-rp-lay'), t = document.getElementById('flw-rowt'), rs = document.getElementById('flw-rowt-reset');
       return { rowt: (document.getElementById('flw-lay-rowt') || {}).textContent || '', reset: !!(r && r.querySelector('[data-fa="lay:reset"]')), rowh: !!document.getElementById('flw-lay-rowh'),
         dup: r ? ['lay:bars', 'lay:lock', 'lay:brk', 'lay:join', 'lay:pbrk'].filter(k => r.querySelector('[data-fa="' + k + '"]')) : ['无右栏'], note: !!(r && r.querySelector('.flw-rxnote')),
-        tAl: t && t.getAttribute('aria-label'), tRs: !!rs && __vis(rs) && rs.dataset.fa === 'lay:reset' && !!rs.closest('#flw-rowt'), tPb: !!(t && t.contains(document.getElementById('flw-eng-pbrk'))) }; });
-    if (nx0) T('U3', b1.rp === null && b1.tb.vis && b1.tb.pr === 'true' && /^第 \d+ 行 · 第 13–\d+ 小节$/.test(u3r.rowt) && u3r.reset && !u3r.dup.length && !u3r.note,
-      'U3（?next=0）右栏「本行」只留读数「第 N 行 · 第 13–… 小节」与「本行恢复默认」（小节数 / 断行 / 此处换行 / 并入上一行 / 本行换页只在行 2），行 2「本行换页」按下', J({ rp: b1.rp, u3r }));
-    else T('U3', b1.rp === null && b1.tb.vis && b1.tb.pr === 'true' && !u3r.rowh && !u3r.rowt && !u3r.reset && !u3r.dup.length && !u3r.note && /^本行：第 4 行 · 第 13–16 小节$/.test(u3r.tAl || '') && u3r.tRs && u3r.tPb,
-      'U3（新形态）右栏「本行」区整段撤（无读数 / 无「本行恢复默认」/ 无同名键）；读数进行工具条读屏名「本行：第 4 行 · 第 13–16 小节」，「复原」（lay:reset）与按下的「换页」都在行工具条', J({ rp: b1.rp, u3r }));
+        tAl: t && t.getAttribute('aria-label'), tRs: !!rs && __vis(rs) && rs.dataset.fa === 'lay:reset' && !!rs.closest('#flw-rowt'), tPb: !!(t && t.contains(document.getElementById('flw-eng-pbrk'))), ri, rm: ri >= 0 ? [rw[ri].m1, rw[ri].m2] : null }; });
+    /* 换页后本行（光标所在行）的序号与行尾照画出来的行读；键置 0 那遍＝第 4 行 · 第 13–16 小节（原期望） */
+    const E3 = u3r.rm ? u3r.rm[1] : -1, rowOk3 = !!u3r.rm && u3r.rm[0] === R && (v1 || (u3r.ri === 3 && E3 === 15));
+    if (nx0) T('U3', rowOk3 && b1.rp === null && b1.tb.vis && b1.tb.pr === 'true' && new RegExp('^第 \\d+ 行 · 第 ' + N + '–\\d+ 小节$').test(u3r.rowt) && u3r.reset && !u3r.dup.length && !u3r.note,
+      'U3 ' + X + '右栏「本行」只留读数「第 N 行 · 第 ' + N + '–… 小节」与「本行恢复默认」（小节数 / 断行 / 此处换行 / 并入上一行 / 本行换页只在行 2），行 2「本行换页」按下', J({ rp: b1.rp, u3r }));
+    else T('U3', rowOk3 && b1.rp === null && b1.tb.vis && b1.tb.pr === 'true' && !u3r.rowh && !u3r.rowt && !u3r.reset && !u3r.dup.length && !u3r.note && (u3r.tAl || '') === '本行：第 ' + (u3r.ri + 1) + ' 行 · 第 ' + N + '–' + (E3 + 1) + ' 小节' && u3r.tRs && u3r.tPb,
+      'U3 ' + X + '右栏「本行」区整段撤（无读数 / 无「本行恢复默认」/ 无同名键）；读数进行工具条读屏名「本行：第 ' + (u3r.ri + 1) + ' 行 · 第 ' + N + '–' + (E3 + 1) + ' 小节」，「复原」（lay:reset）与按下的「换页」都在行工具条', J({ rp: b1.rp, u3r }));
     await pg.click('#flw-eng-pbrk'); await settle(pg);
     const b2 = await EV(pg, () => ({ pbs: __pbs(), tb: __tb(), rp: __rp(), J: JSON.stringify(song), toast: __toasts.slice(-1)[0] }));
-    T('U2', J(b2.pbs) === '[]' && b2.tb.pr === 'false' && b2.tb.t === LB && b2.J === J0 && b2.toast === '已取消第 13 小节前的换页（Ctrl+Z 撤销）',
-      'U2b ' + X + '再点取消：pgbrk 删掉、JSON 与点之前逐字节相同、按下态还原、toast「已取消第 13 小节前的换页」', J({ pbs: b2.pbs, tb: b2.tb, toast: b2.toast, same: b2.J === J0 }));
-    T('U3', b2.rp === null && b2.tb.pr === 'false', 'U3b 取消后行 2 那一枚还原、右栏仍没有第二枚（v68.7 S1 迁移：原「右栏同步还原」；修前红：5cddfb8 b2.rp 非空）', J({ rp: b2.rp, tb: b2.tb }));
+    T('U2', J(b2.pbs) === '[]' && b2.tb.pr === 'false' && b2.tb.t === LB && b2.J === J0 && b2.toast === '已取消第 ' + N + ' 小节前的换页（Ctrl+Z 撤销）',
+      'U2b ' + X + '再点取消：pgbrk 删掉、JSON 与点之前逐字节相同、按下态还原、toast「已取消第 ' + N + ' 小节前的换页」', J({ pbs: b2.pbs, tb: b2.tb, toast: b2.toast, same: b2.J === J0 }));
+    T('U3', b2.rp === null && b2.tb.pr === 'false', 'U3b ' + X + '取消后行 2 那一枚还原、右栏仍没有第二枚（v68.7 S1 迁移：原「右栏同步还原」；修前红：5cddfb8 b2.rp 非空）', J({ rp: b2.rp, tb: b2.tb }));
     /* v68.7 S1 迁移（规格 §6.C4）：原「真实点右栏「本行换页」＝同一动作」→ 改点行 2 #flw-eng-pbrk（同一 lay:pbrk 动作、同一状态），另断言右栏不再有 lay:pbrk；修前红：5cddfb8 b3.rp 非空 */
     await pg.click('#flw-eng-pbrk'); await settle(pg);
     const b3 = await EV(pg, () => ({ pbs: __pbs(), tb: __tb(), rp: __rp() }));
-    T('U3', J(b3.pbs) === '[12]' && b3.tb.pr === 'true' && b3.rp === null, 'U3c 再点行 2「本行换页」：pgbrk 写上、按下；右栏没有第二枚（同名键只在行 2）', J(b3));
+    T('U3', J(b3.pbs) === J([R]) && b3.tb.pr === 'true' && b3.rp === null, 'U3c ' + X + '再点行 2「本行换页」：pgbrk 写上、按下；右栏没有第二枚（同名键只在行 2）', J(b3));
     /* U5 Ctrl+Z / Ctrl+Y 之后按下态跟着走（工具组签名含本行换页） */
     await pg.keyboard.press('Control+z'); await settle(pg);
     const c1 = await EV(pg, () => ({ pbs: __pbs(), tb: __tb(), rp: __rp(), J: JSON.stringify(song) }));
     T('U5', J(c1.pbs) === '[]' && c1.J === J0 && c1.tb.pr === 'false' && c1.tb.t === LB && c1.rp === null /* v68.7 S1 迁移：右栏那一枚已撤（规格 §6.C4），原 c1.rp.pr === 'false' → c1.rp === null；修前红：5cddfb8 c1.rp 非空 */, 'U5 ' + X + 'Ctrl+Z 一次：JSON 回到原样、工具组与右栏的按下态 / 字跟着还原', J({ tb: c1.tb, rp: c1.rp, same: c1.J === J0 }));
     await pg.keyboard.press('Control+y'); await settle(pg);
     const c2 = await EV(pg, () => ({ pbs: __pbs(), tb: __tb() }));
-    T('U5', J(c2.pbs) === '[12]' && c2.tb.pr === 'true' && c2.tb.t === LB, 'U5b ' + X + 'Ctrl+Y 重做：又是按下态（aria-pressed=true）', J(c2));
-    await shot(pg, 'U2-pressed-1440' + (nx0 ? '-nx0' : ''));
-    await redEnd('U1–U5' + (nx0 ? '-nx0' : ''), pg, base);
+    T('U5', J(c2.pbs) === J([R]) && c2.tb.pr === 'true' && c2.tb.t === LB, 'U5b ' + X + 'Ctrl+Y 重做：又是按下态（aria-pressed=true）', J(c2));
+    await shot(pg, 'U2-pressed-1440' + (nx0 ? '-nx0' : '') + (v1 ? '-v1' : ''));
+    await redEnd('U1–U5' + (nx0 ? '-nx0' : '') + (v1 ? '-v1' : ''), pg, base);
     await close(pg);
   }));
 

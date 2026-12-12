@@ -2,7 +2,7 @@
 /* v69.6「纠错二」观看页与移调组（五线谱全面复核 F7 / F9 / F11，不新增 song 字段）。file:// 直载、真实浏览器；曲库谱读 api/seed-library.json。
    VN  观看页记谱法（F7 ①）：VN1 ⚙ 设置「记谱法」三选一（简谱 / 五线 / 对照，按钮 ≤4 字）可见、亮当前一档 · VN2 点「简谱」全部旋律声部（含低音谱表）成简谱、
        「对照」＝原谱号＋简谱行；原发布数据 / 撤销栈 / 编辑器原谱都不动 · VN3 变调重建后仍保留所选记谱法 · VN4 本地谱友圈观看退出后编辑器原谱逐字节还原（两套外壳）
-   FL  播放跟滚（F7 ②）：FL1 1024×768 / 844×390 观看页逐系统跟滚：放得下的系统整个落在顶栏与播放条之间，放不下（骊歌 5 行谱）的当前谱表整条落在里面 ·
+   FL  播放跟滚（F7 ②）：FL1 1024×768 / 844×390 观看页逐系统跟滚：放得下的系统整个落在顶栏与播放条之间，放不下（骊歌 5 行谱，v70.9 起在 1024×540 测）的当前谱表整条落在里面；滚到文档底的系统整个可见即可 ·
        FL2 独奏轨（单行）跟到该谱表 · FL3 编辑器（两套外壳）跟滚落点仍是原口径（vy − max(220, 谱型条底 + 60)）
    TS  首屏提示（F7 ③）：TS1 歌谱不提「指法 / 变调夹」、吉他谱提「变调夹」 · TS2 手机 390 提示条底边在底部播放条之上（不盖 ▶ 播放）
    SC  分享卡（F7 ④）：SC1 390 宽骊歌首系统不被拦腰截断（裁切高 ≥ 第一个系统下沿）、普通谱照旧裁到最后一个完整系统 · SC2 卡面调号＝页头写法 1=♭A ·
@@ -131,22 +131,30 @@ const vis = (pg, sel) => pg.evaluate(s => { const e = document.querySelector(s);
             const top = vb.bottom, bot = dk.top;
             const s0 = r.top + g.y0 * k, s1 = r.top + g.y1 * k, t0 = r.top + bx.y * k, t1 = r.top + (bx.y + bx.h) * k;
             const fits = (g.y1 - g.y0) * k <= bot - top - 16;
+            /* 放得下＝系统整个、放不下＝当前谱表整条落在顶栏与播放条之间 */
+            const inBand = fits ? (s0 >= top - 1 && s1 <= bot + 1) : (t0 >= top - 1 && t1 <= bot + 1);
+            /* v70.9（主会话裁定 ⑧）已滚到文档底：末几个系统贴不到上沿，整个可见即合格（只豁免文档底，中段落点照旧要贴上沿） */
+            const se = document.scrollingElement || document.documentElement, atEnd = window.scrollY >= se.scrollHeight - window.innerHeight - 1;
             /* 滚过的话落点贴可视区上沿（留白 ≤16）：放得下＝系统顶边，放不下＝系统顶边或当前谱表顶边（可视区尽量放满） */
-            const land = !moved || (s0 >= top - 1 && s0 <= top + 16) || (!fits && t0 >= top - 1 && t0 <= top + 16);
-            const ok = land && (fits ? (s0 >= top - 1 && s1 <= bot + 1) : (t0 >= top - 1 && t1 <= bot + 1));
-            res.push({ si, mi, fits, moved, ok, s: [Math.round(s0), Math.round(s1)], t: [Math.round(t0), Math.round(t1)], band: [Math.round(top), Math.round(bot)] });
+            const land = !moved || (s0 >= top - 1 && s0 <= top + 16) || (!fits && t0 >= top - 1 && t0 <= top + 16) || (atEnd && inBand);
+            const ok = land && inBand;
+            res.push({ si, mi, fits, moved, ok, end: atEnd, h: Math.round(s1 - s0), s: [Math.round(s0), Math.round(s1)], t: [Math.round(t0), Math.round(t1)], band: [Math.round(top), Math.round(bot)] });
           }
           return res;
         });
         allErrs.push(...A.errs); await A.close();
         return out;
       };
-      const r1 = await runFollow({ width: 1024, height: 768 }, 'lc6650166');
+      /* v70.9（主会话裁定 ⑧，规格 §7.4 表 1）：竖向按墨迹排＋曲库种子固定版宽后骊歌系统高约 454–524px，1024×768 的可视带（642）全放得下，
+         「放不下」分支没人测 → 骊歌改 1024×540（可视带 414，最矮的系统也多出约 40px）；圣母颂 1024×768 与 FL1b 不变 */
+      const r1 = await runFollow({ width: 1024, height: 540 }, 'lc6650166');
       const r2 = await runFollow({ width: 844, height: 390 }, 'lc6389103', true);
       const r3 = await runFollow({ width: 1024, height: 768 }, 'lc6389103');
       const okA = x => Array.isArray(x) && x.length >= 2 && x.every(y => y.ok);
       T(okA(r1) && r1.some(y => !y.fits) && okA(r3) && r3.some(y => y.fits) && r1.some(y => y.moved) && r3.some(y => y.moved),
-        'FL1 1024×768 观看页逐系统跟滚：圣母颂系统整个落在顶栏与播放条之间（顶边贴上沿）；骊歌 5 行谱放不下，从系统顶边起铺满、当前谱表整条在里面', J({ r1: r1.filter ? r1.filter(y => !y.ok) : r1, r3: r3.filter ? r3.filter(y => !y.ok) : r3, n: [r1.length, r3.length] }));
+        'FL1 观看页逐系统跟滚：圣母颂（1024×768）系统整个落在顶栏与播放条之间（顶边贴上沿）；骊歌（1024×540）5 行谱放不下，从系统顶边起铺满、当前谱表整条在里面；滚到文档底的系统整个可见即可',
+        J({ r1: r1.filter ? r1.filter(y => !y.ok) : r1, r3: r3.filter ? r3.filter(y => !y.ok) : r3, n: [r1.length, r3.length],
+          h1: r1.map ? r1.map(y => y.h) : null, room1: r1[0] && r1[0].band ? r1[0].band[1] - r1[0].band[0] - 16 : null, h3: r3.map ? r3.map(y => y.h) : null, room3: r3[0] && r3[0].band ? r3[0].band[1] - r3[0].band[0] - 16 : null }));
       T(okA(r2), 'FL1b 手机横屏 844×390 圣母颂：每次换行后当前谱表（系统放不下）整条可见、不被播放条盖住', J(r2.filter ? r2.filter(y => !y.ok).slice(0, 3) : r2));
       /* FL2 独奏轨：单行跟滚（whole=false）——钢琴左手那一行整条落进可视区 */
       { const A = await open(b, { vp: { width: 1024, height: 768 } });

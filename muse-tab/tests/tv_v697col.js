@@ -261,7 +261,9 @@ const refUrl = () => {
           });
         } finally { AV_CLR = keep; AV_LCLR = keepL; window.renderCore = rc; }
       }, PADS.map(s => ({ name: s.name, song: s.song })));
-      T(Array.isArray(a5) && a5.every(x => !x.bad.length && x.passes <= 2) && a5.some(x => x.pads > 0 && x.passes === 2) && a5.some(x => x.bPad), 'A5 行距补空：净空临时调到 18（人声歌词对音符 26）时记号 / 歌词挪出原有行距 → 补空后重排一遍（第二遍收敛、歌词行确有补空），A 组各类（含压到下一行 / 歌词 / 下一系统）与歌词 × 音符仍 0 处',
+      /* v70.9（规格 §7.4 表 1、§6.7 第 16 行；审核① C1-M1）：天际线（sky）下一次 render 至多 3 遍 renderCore（§2.4.4 AV_PASS 0..2，
+         与 tv_v709eng V8a 同一上限）——遍数门 ≤3；「至少一份补空后 2 遍收敛」与「歌词行确有补空」不变 */
+      T(Array.isArray(a5) && a5.every(x => !x.bad.length && x.passes <= 3) && a5.some(x => x.pads > 0 && x.passes === 2) && a5.some(x => x.bPad), 'A5 行距补空：净空临时调到 18（人声歌词对音符 26）时记号 / 歌词挪出原有行距 → 补空后重排（每份至多 3 遍、至少一份第二遍收敛、歌词行确有补空），A 组各类（含压到下一行 / 歌词 / 下一系统）与歌词 × 音符仍 0 处',
         J(a5));
       /* A6 只在真的相撞时才挪 */
       const ALL = SAMPLES.map(s => ({ name: s.name, song: s.song })).concat(await EV(A.pg, () => __gcPresets()));

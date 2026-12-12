@@ -15,6 +15,8 @@
            分页断行组合入（集成第 2 次，v709a-int2）加 V4 V5 与 B0 B1 B3 B4 B5 B6 B8 B9（合入后页 V709＝1 下实跑绿；B2 / B7 守门项实跑仍绿）。
            分页断行组补修（v709a-brkfix，主会话裁定 ⑤⑥⑦）加 B5b（锁行安全合成样本；补修后页绿、5b6882a 页与去掉锁行豁免的副本红）。
            集成第 3 次（tv_v709int，v709a-int3a）加 I0 N3′ N4′ C1（Z′ / Z′b 第 0 步已预置）。
+           审核修第 1 轮（v709a-fix1）加 V1 V2 V13：审核② 已复签 §6.7 第 22 行（inkNeed 下限容差「实距 ≥ need − 0.75px」），翻门前当前页 V709_GATE=all
+           本机 / 模拟 CI 字体都绿（217 / 178 / 19 对）。
    gate(id)       id 在 GATED 里，或 env V709_GATE=all（修前红：第 0 步页上 V709_GATE=all 跑出红单，§7.3）。
    gateT(ctx)     断言包装（段文件用）：返回 (ok, 名称, 细节) => …——名称以编号开头；翻了门照常判；没翻门打一行 ℹ️（达标与否＋实测值），断言记绿。
    v709Set(k, v)  页内函数（install(pg) 注入为 window.v709Set；set(pg, k, v) 一步到位）：页面没有 V709（旧页、现场重生子进程用的 e828b57 页）直接返回 undefined；
@@ -72,7 +74,7 @@ const LIB10 = ['lib-os-lc6389103', 'lib-os-lc5701612', 'lib-os-lc6650166', 'lib-
 
 /* 翻门（§8.3 0a 第 5 项；Z′ 的撇号是 U+2032） */
 const GATED = ['B2', 'Z′', 'Z′b', 'F5', 'V7', 'V8a', 'V12', 'V14', 'B7', 'JL1', 'V3', 'V6', 'V8b', 'V9', 'V10', 'V11', 'V4', 'V5', 'B0', 'B1', 'B3', 'B4', 'B5', 'B6', 'B8', 'B9', 'B5b',
-  'I0', 'N3′', 'N4′', 'C1'];
+  'I0', 'N3′', 'N4′', 'C1', 'V1', 'V2', 'V13'];
 const gate = id => process.env.V709_GATE === 'all' || GATED.includes(String(id));
 const gateT = ctx => (ok, nm, d) => {
   const id = String(nm).split(' ')[0];
