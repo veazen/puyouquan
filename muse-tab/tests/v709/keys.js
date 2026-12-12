@@ -4,6 +4,8 @@
            live 已在 index.html 的 const V709 行里}。live 的几项按行内顺序排在最前（I0 钉它们）；其余是规格 §6.1 已定、还没合入的键——B7 的「改断行」置 0 键表从第 0 步起写全
            （v709Set 对还没加的键只多一个没人读的属性，§7.2 B7）。**加键**＝同一提交在 index.html 的 V709 行尾追加、把这里该项改 live 并挪到已加的键之后（保持行内顺序），同改 tv_v709int I0；
            以后再加改列宽的键同一提交补 brk。
+   VAL     现行值表（tv_v709int I0 ①：页内 V709 与 LIVE 逐字同序、值＝这里）：live 键在 V709 行里的现行值，K 缺省 val 1；改 V709 行某键现行值的提交
+           （如裁定 ⑦ 的阶梯外降级 orphan＝0 / jpPhrase＝0）同一提交在该项写 {val: 0}——I0 读它，不硬写「全为 1」。
    IO_KEYS V709IO 键表（§5.3，互通线；不并进 V709）。
    LIB10   曲库 lib-os 10 首的 id（§1.0「按 id 冻结」：A6 自然排满率、A11 / W3 版宽 ±3% 与 W3_CAP、K11 曲库页数、plan:41「10 首」口径；第二批另起名单）。
    GATED   已翻门的断言编号：gate(id) 为真才判红绿。0a 预置不变量（eng-m8）B2 Z′ Z′b F5 V7 V8a V12 V14 B7 JL1；V8b 不预置（新功能，随竖向组合入的同一提交加）；
@@ -12,6 +14,7 @@
            「实距 ≥ need − 0.75px」待审核② 复签（§6.7 第 22 行）后由集成人翻；V4 / V5 归分页断行组（vjust / pgMm），随其合入翻。
            分页断行组合入（集成第 2 次，v709a-int2）加 V4 V5 与 B0 B1 B3 B4 B5 B6 B8 B9（合入后页 V709＝1 下实跑绿；B2 / B7 守门项实跑仍绿）。
            分页断行组补修（v709a-brkfix，主会话裁定 ⑤⑥⑦）加 B5b（锁行安全合成样本；补修后页绿、5b6882a 页与去掉锁行豁免的副本红）。
+           集成第 3 次（tv_v709int，v709a-int3a）加 I0 N3′ N4′ C1（Z′ / Z′b 第 0 步已预置）。
    gate(id)       id 在 GATED 里，或 env V709_GATE=all（修前红：第 0 步页上 V709_GATE=all 跑出红单，§7.3）。
    gateT(ctx)     断言包装（段文件用）：返回 (ok, 名称, 细节) => …——名称以编号开头；翻了门照常判；没翻门打一行 ℹ️（达标与否＋实测值），断言记绿。
    v709Set(k, v)  页内函数（install(pg) 注入为 window.v709Set；set(pg, k, v) 一步到位）：页面没有 V709（旧页、现场重生子进程用的 e828b57 页）直接返回 undefined；
@@ -21,10 +24,12 @@
                   tv_v698nota R4、tv_pgbrk MX1b 用 set(pg, '*', 0) 在被测页里把 V709 整行置 0（§7.4 表 1；为什么不用 offPage 见两处注释）。
                   FLOW 输出模式的页面快照不在这里清：跨键比较输出 / 分谱的断言（K4、K9）每次切键后新开页，或先退出输出模式再进（触发 dropPages）。
    offPage(file, {v708, v709, v709io})  被测页的全 0 副本：选中的每一行按 ^const 名 = \{[^}]*\};$ 必须恰 1 处，整行替换成各键 0，写进 os.tmpdir() 返回文件路径
-                  （缺省 {v709:true}）；不合规就抛错（调用方判红）。tests/v708/int.js 的 allOffPage 改调它（V708、V709 两行同置 0，§7.4）。 */
+                  （缺省 {v709:true}）；不合规就抛错（调用方判红）。tests/v708/int.js 的 allOffPage 改调它（V708、V709 两行同置 0，§7.4）。
+   keyPage(file, {键: 值})  被测页的「只改这几个键」副本（tv_v709int I0 ③：只把 sky 置 0 / sky 与读点依赖键同置 0）：V709 行同样须恰 1 处、给的键须都在行里，
+                  只换这几个键的值、其余逐字不动，写进 os.tmpdir() 返回文件路径；不合规就抛错（调用方判红）。 */
 const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
 
-const K = (k, pkg, o) => Object.assign({ k, pkg, cls: '', glob: false, dep: '', brk: false, live: false }, o || {});
+const K = (k, pkg, o) => Object.assign({ k, pkg, cls: '', glob: false, dep: '', brk: false, live: false, val: 1 }, o || {});
 const KEYS = [
   /* a 第 0 步 12 键（live；顺序＝V709 行内顺序） */
   K('stEx', 'a', { cls: '耦合', glob: true, dep: 'sky', live: true }),
@@ -59,13 +64,15 @@ const IND = names(x => x.cls === '独立');             /* V12 逐键单关（�
 const COUP = names(x => x.cls === '耦合');            /* 不测单关：由 B7、I0、§6.3 数值表兜 */
 const GLOB = names(x => x.glob);                      /* §6.3 离屏数值表归因的键 */
 const SKYDEP = names(x => /\bsky\b/.test(x.dep));     /* 读点依赖 sky（I0：只把 sky 置 0 的副本＝这些与 sky 同置 0 的副本；只计已加的键） */
+const VAL = Object.fromEntries(KEYS.filter(x => x.live).map(x => [x.k, x.val]));   /* 现行值表（I0 ①；顺序＝LIVE） */
 
 /* 曲库 lib-os 10 首（api/seed-library.json 的 id；按 id 冻结，§1.0） */
 const LIB10 = ['lib-os-lc6389103', 'lib-os-lc5701612', 'lib-os-lc6650166', 'lib-os-lc4985985', 'lib-os-lc4985973',
   'lib-os-lc6838113', 'lib-os-lc5654485', 'lib-os-lc5705406', 'lib-os-lc6491461', 'lib-os-lc5100543'];
 
 /* 翻门（§8.3 0a 第 5 项；Z′ 的撇号是 U+2032） */
-const GATED = ['B2', 'Z′', 'Z′b', 'F5', 'V7', 'V8a', 'V12', 'V14', 'B7', 'JL1', 'V3', 'V6', 'V8b', 'V9', 'V10', 'V11', 'V4', 'V5', 'B0', 'B1', 'B3', 'B4', 'B5', 'B6', 'B8', 'B9', 'B5b'];
+const GATED = ['B2', 'Z′', 'Z′b', 'F5', 'V7', 'V8a', 'V12', 'V14', 'B7', 'JL1', 'V3', 'V6', 'V8b', 'V9', 'V10', 'V11', 'V4', 'V5', 'B0', 'B1', 'B3', 'B4', 'B5', 'B6', 'B8', 'B9', 'B5b',
+  'I0', 'N3′', 'N4′', 'C1'];
 const gate = id => process.env.V709_GATE === 'all' || GATED.includes(String(id));
 const gateT = ctx => (ok, nm, d) => {
   const id = String(nm).split(' ')[0];
@@ -115,5 +122,21 @@ const offPage = (file, o) => {
   if (!fs.existsSync(t)) { const x = t + '.' + process.pid; fs.writeFileSync(x, src); fs.renameSync(x, t); }
   return t;
 };
+/* 被测页的「只改这几个键」副本（I0 ③） */
+const keyPage = (file, vals) => {
+  const f = fileOf(file);
+  if (!f) throw new Error('keyPage：被测页不是文件路径 / file:// 地址：' + file);
+  let src = fs.readFileSync(f, 'utf8');
+  const re = /^const V709 = \{[^}]*\};$/mg, hit = src.match(re) || [];
+  if (hit.length !== 1) throw new Error('keyPage：「const V709 = {…};」应恰一处、独占一行，实为 ' + hit.length + ' 处（' + f + '）');
+  const parts = hit[0].slice('const V709 = {'.length, -2).split(',').map(p => p.trim()), ks = parts.map(p => p.split(':')[0].trim());
+  const miss = Object.keys(vals || {}).filter(k => !ks.includes(k));
+  if (miss.length) throw new Error('keyPage：V709 行里没有键 ' + miss.join(' '));
+  const line = 'const V709 = {' + parts.map((p, i) => Object.prototype.hasOwnProperty.call(vals, ks[i]) ? ks[i] + ':' + vals[ks[i]] : p).join(', ') + '};';
+  src = src.replace(/^const V709 = \{[^}]*\};$/m, () => line);
+  const t = path.join(os.tmpdir(), 'pyq_v709key_' + crypto.createHash('sha1').update(src).digest('hex').slice(0, 12) + '.html');
+  if (!fs.existsSync(t)) { const x = t + '.' + process.pid; fs.writeFileSync(x, src); fs.renameSync(x, t); }
+  return t;
+};
 
-module.exports = { KEYS, IO_KEYS, LIVE, BRK, IND, COUP, GLOB, SKYDEP, LIB10, GATED, gate, gateT, v709Set, install, set, offPage, fileOf };
+module.exports = { KEYS, IO_KEYS, LIVE, VAL, BRK, IND, COUP, GLOB, SKYDEP, LIB10, GATED, gate, gateT, v709Set, install, set, offPage, keyPage, fileOf };
