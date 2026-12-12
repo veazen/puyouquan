@@ -330,6 +330,9 @@ const ALIAS_ALL = () => ALIAS.map(x => x[0]);
            且 acc 'n' 改回 ''——圣母颂 / 铁匠 / 去会情人 / 土拨鼠 / 天鹅之歌去掉后与基线种子逐字节相同、导出照比；骊歌 / 阿特拉斯 / 城市 / 侏儒另有「非字段变化」
            （T7 发夹回原列、T8 骊歌半断奏的保持音）剥不回基线种子，逐首点名（V708_LIB_RE）跳过，不计入 26：这 4 首的老数据（v70.7 种子原样）导出由 tv_v708int N3 对 v70.7 页逐字节守 */
         delete x.data.accCour;
+        /* v70.9a 有意迁移（规格 docs/spec-2026-12-v709.md §6.6 / §7.4，P-6）：种子写 layout.fixed——29 首原本都没有 layout 键，「旧谱」＝删掉整个 data.layout
+           （不是只删 layout.fixed：那样剩 layout:{}，sha 对不上 libSha，落进 libMiss） */
+        delete x.data.layout;
         x.data.measures.forEach(m => { delete m.voltaNo; delete m.rptN; delete m.navTxt; (m.voxes || []).forEach(v => (v || []).forEach(c => { if (!c) return;
           const H8 = v => v === '<' || v === '>' || v === 'cresc.' || v === 'dim.' || v === 'decresc.';
           if (c.dyn2 && H8(c.dyn) && !H8(c.dyn2)) { c.dyn = c.dyn2; delete c.dynTo; }   /* 审核修 C1-M1：A 案发夹在首槽——留下非发夹的那一个（同 STRIP698） */

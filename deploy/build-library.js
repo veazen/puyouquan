@@ -256,6 +256,11 @@ async function build() {
   if (bad.length) { console.error('❌ 质量门未过：\n  ' + bad.join('\n  ')); process.exit(1); }
   if (allow.length) console.log('   ③ 逐曲白名单（已签字，计数一致）' + allow.length + ' 首：' + allow.join('；'));
   console.log(`   ⑥–⑧ 记数：连字符 ${tot.hy | 0}（源谱矛盾 syllabic 规整 ${tot.sylFix | 0} 处）· 延长线 ${tot.ext | 0} · 速度点 ${tot.tp | 0}（印出 ${tot.tpShown | 0}）· 移调 / 八度谱号 part ${tot.trans | 0}`);
+  /* v70.9a（规格 docs/spec-2026-12-v709.md §6.6，P-6 按推荐执行）曲库谱一律固定版宽：写种子前给每条 data.layout 合入 fixed:true——
+     importMusicXML 本身不写（只在界面导入流程里写），示例 / 手工录入也没有；29 首原本都没有 layout 键，写入后是 layout:{fixed:true}、排在 data 末尾。
+     删掉整个 data.layout 后与 v70.8.1 种子逐字节相同（逐首签字见 PROJECT.md §7「v70.9 基线前移清单」；tv_v700data D1e 比 libSha 前同样删整个 data.layout）。
+     负责人改选 C（只写 lib-os / lib-pd 12 首）时：这里只给 /^lib-(os|pd)-/ 的 id 写 */
+  out.forEach(o => { o.data.layout = Object.assign({}, o.data.layout || {}, { fixed: true }); });
   const txt = JSON.stringify(out) + '\n';
   if (check) {
     const cur = fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8') : '';
