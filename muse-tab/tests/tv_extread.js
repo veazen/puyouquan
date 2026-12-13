@@ -73,7 +73,9 @@ function pageExport(arg) {
           return { q: R4(t), ev, hid: cols.some(c => r.k === 'vox' && c.hid === 1 && !c.deg) }; });
         /* v70.9.2 X4：本行（六线谱）这一小节的扫弦列 / 切音列数（有音的列；旋律行 arp 0、切音不核） */
         const C0 = ((r.k === 'vox' ? m.voxes : m.tabs) || [])[r.vs[0]] || [];
-        const arp = r.k === 'tab' ? C0.filter(c => c && c.strum && (c.notes || []).length).length : 0, mu = r.k === 'tab' ? C0.filter(c => c && c.mute && (c.notes || []).length).length : null;
+        /* v70.9.2 审核修第 1 轮（accept F3）：staccato 只写在看得见的切音列（下扫 / 上扫列、没有扫弦的 × 列） */
+        const muV = c => !!(c && c.mute) && (c.strum === 'd' || c.strum === 'u' || (!c.strum && (c.notes || []).some(z => z && z.x)));
+        const arp = r.k === 'tab' ? C0.filter(c => c && c.strum && (c.notes || []).length).length : 0, mu = r.k === 'tab' ? C0.filter(c => muV(c) && (c.notes || []).length).length : null;
         return { q: L[0].q, cap, n, L, short: !!((mi === 0 && s.pickup) || m.irr === 1), arp, mu }; }) }));
       out.push({ name, x, rows: R, free: !!s.freeMeter, x4: !!x4 });
     } catch (e) { out.push({ name, err: String(e && e.message || e).slice(0, 200) }); }
