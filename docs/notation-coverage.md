@@ -216,16 +216,16 @@
 | ☐ | 滑音进出 su / sd / ou / od | 部分 | TAB 斜杠加 S；五线谱没有；导出靠 other-technical | `tb_slide_inout` | v71.0 |
 | ☐ | 推弦 b（两音 / 单音 / 幅度） | 部分 | 不印幅度，¼ 推的目标圈写原品（TB17）；导出 bend-alter 错（TB6） | `tb_bend` | v71.x |
 | ☐ | 回落 bd / 预推 | 部分 | 旧数据照常渲染；入口已并入推弦弹窗 | `tb_bend_release` | — |
-| ☐ | 揉弦 v | 部分 | TAB 画波浪线；导出用 other-technical；第三方的 wavy-line：「五线谱＋六线谱」同一 part 的 v70.9.2 已读进（TB7，tv_v709io IO4），单独一个六线谱 part 的仍读不进（计入导入报告「颤音线」） | `tb_vibrato.musicxml` | v70.8 并行 |
-| ☐ | 闷音 P.M. | 部分 | 虚线加收钩，跨行写括号；第三方 words 写法：「五线谱＋六线谱」同一 part 的 v70.9.2 已读进（TB7，tv_v709io IO4），单独一个六线谱 part 的仍读不进（计入导入报告「文字」「延续虚线」） | `tb_pm.musicxml` | v70.8 并行 |
-| ☐ | let ring | 支持 | 与 P.M. 同机制 | `tb_letring` | — |
+| ☐ | 揉弦 v | 部分 | TAB 画波浪线；导出用 other-technical；第三方的 wavy-line：「五线谱＋六线谱」同一 part 的 v70.9.2 已读进（TB7，tv_v709io IO4；音上已有别的技法时计「揉弦」），单独一个六线谱 part 的仍读不进（计入导入报告「颤音线」）。TB7 只在不比 v70.9.1 多丢东西时走（审核修第 1 轮守门：五线谱有第二声部、歌词、力度、演奏法等时回落成五线谱＋六线谱两条轨，五线谱上的 wavy-line 照旧计「颤音线」） | `tb_vibrato.musicxml` | v70.8 并行 |
+| ☐ | 闷音 P.M. | 部分 | 虚线加收钩，跨行写括号；第三方 words 写法：「五线谱＋六线谱」同一 part 的 v70.9.2 已读进（TB7，tv_v709io IO4），words 后跟 `<dashes>` 或带收尾钩的 `<bracket line-end="down">`（MuseScore textLine 有钩时的写法，审核修第 1 轮 IO4 ②）都认，到同号同名的 stop 为止；回落成两条轨时 words 作五线谱行的标注、不再读成速度术语；单独一个六线谱 part 的仍读不进（计入导入报告「文字」「延续虚线」/「括线」） | `tb_pm.musicxml` | v70.8 并行 |
+| ☐ | let ring | 支持 | 与 P.M. 同机制；v70.9.2 导入：六线谱音上的 `<tied type="let-ring"/>`（MusicXML 3.1 起的写法）读成 lr，音上已有别的技法时计「let ring」（tv_v709io IO5） | `tb_letring` | — |
 | ☐ | 自然泛音 N.H. | 部分 | 相邻弦菱形叠压（TB10）；五线谱 / MIDI / MusicXML 音高按按品音（TB3） | `tb_harmonics` | TB3 未排期 · v71.x |
 | ☐ | 人工 / 拨片 / 点弦泛音 | 部分 | A.H. / P.H. / T.H. 字母；不记触弦品（TB19） | `tb_harm_art` | v71.x |
 | ☐ | 点弦 T | 部分 | 导出丢 T 后面的连线（TB6） | `tb_tap` | v71.x |
 | ☐ | 死音 × | 支持 | 五线谱画 × 符头 | `tb_dead` | — |
-| ☑ | 扫弦 d / u | 支持 | v70.9.2 TB2：导出每个音写 arpeggiate（下扫 up、上扫 down，按音高）＋整谱一条 pyq-strum，自家往返逐列还原（含弦范围）；第三方文件只有 arpeggiate，读成琶音（MusicXML 里扫弦与琶音分不开）；music21 读得到（tv_v709io IO1–IO8、tv_extread X4）。联排五线谱上的扫弦箭头归 TB5（:252） | `tb_strum` | v70.9 互通线 |
+| ☑ | 扫弦 d / u | 支持 | v70.9.2 TB2：导出每个音写 arpeggiate（下扫 up、上扫 down，按音高）＋整谱一条 pyq-strum，自家往返逐列还原（含弦范围）；第三方文件只有 arpeggiate，读成琶音（MusicXML 里扫弦与琶音分不开），带跳音点的读成扫弦切音（无向 / up→下扫、down→上扫）；music21 读得到（tv_v709io IO1–IO8、tv_extread X4）。联排五线谱上的扫弦箭头归 TB5（:252） | `tb_strum` | v70.9 互通线 |
 | ☑ | 琶音 arp / arpd | 支持 | v70.9.2 TB2：arp 写不带方向的 arpeggiate、arpd 写 down，自家与第三方往返都不丢（同上断言）。联排五线谱上的波浪线归 TB5（:252） | `tb_strum` | v70.9 互通线 |
-| ☐ | 切音（扫弦带点） | 部分 | v70.9.2 TB2：导出首音写 staccato＋pyq-strum，往返不丢、第三方扫弦列上的 staccato 读成切音（同上断言）；联排五线谱仍照普通符头、不画跳音点（未排期） | `tb_strum_mute` | v70.9 互通线 · 五线谱未排期 |
+| ☐ | 切音（扫弦带点） | 部分 | v70.9.2 TB2：看得见的切音列（扫弦列、没有扫弦的 × 列）导出首音写 staccato＋pyq-strum，往返不丢；第三方琶音记号＋跳音点读成扫弦切音、× 列上的跳音点读成切音，其余跳音点计「跳音」（同上断言）；琶音列上的切音（换琶音时留下的）谱面不画、导出不写 staccato、只在 pyq-strum 里往返（编辑器侧未排期）；联排五线谱仍照普通符头、不画跳音点（未排期） | `tb_strum_mute` | v70.9 互通线 · 五线谱未排期 |
 | ☐ | 拍弦 / 打板 / 摇把 / 拨片方向 | 支持 | 拨片方向导出为 down-bow / up-bow | `tb_perc_pick` | — |
 | ☐ | 右手指法 pima | 部分 | 4/4 压符干，3/4 压弦线（TB9） | `tb_pima` | v71.x |
 | ☐ | 左手指法 | 部分 | 圈数字与弦号惯例冲突（TB9） | `tb_lh_fing` | v71.x |

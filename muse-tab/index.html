@@ -5602,8 +5602,10 @@ const V708 = {g6:1, voltaHook:1, l1:1, l2:1, tieK:1, artBelow:1, jpAcc:1, jpStac
    下一行独占一行、原文格式固定（tests/v709/keys.js 的 offPage 按整行正则替换出全 0 副本），注释不要写到同一行。第 0 步只登记、尚无读点：谱面 / 导出 / 播放逐字节同 v70.8.1。 */
 const V709 = {stEx:1, sysRes:1, sky:1, vjust:1, vjEd:1, pgMm:1, orphan:1, jpPhrase:1, lyrVl:1, verseR:1, parenH:1, voltaGap:1};
 /* ================= v70.9.2 互通线回滚常量（规格 docs/spec-2026-12-v709.md §5.3；不并进 V709，免得 V709 全 0 不再是纯刻版回滚） =================
-   tb2 六线谱扫弦 / 琶音 / 切音的 MusicXML 互通：导出每音 <arpeggiate>、切音 <staccato/>、整谱一条 pyq-strum；导入读回 pyq-strum、第三方 arpeggiate / staccato，台账「扫弦」「切音」。
-   tb7 第三方「五线谱＋六线谱」同一 part 导入时只建一条六线谱轨（splitStaves），五线谱侧记号能并进六线谱列的并。1＝v70.9.2 行为，0＝回到 v70.9.1（导出 / 导入逐字节）。
+   tb2 六线谱扫弦 / 琶音 / 切音的 MusicXML 互通：导出每音 <arpeggiate>、看得见的切音 <staccato/>、整谱一条 pyq-strum；导入读回 pyq-strum、第三方 arpeggiate / staccato、
+       <tied type="let-ring"/>，台账「扫弦」「切音」（读不进的跳音点仍叫「跳音」）。
+   tb7 第三方「五线谱＋六线谱」同一 part 导入时，不比 v70.9.1 拆法多丢东西就只建一条六线谱轨（splitStaves），五线谱侧记号能并进六线谱列的并；不然照 v70.9.1 拆。
+   1＝v70.9.2 行为，0＝回到 v70.9.1（导出 / 导入逐字节）。
    下一行独占一行、原文格式固定（tests/v709/keys.js 的 offPage 按整行正则换出全 0 副本；tv_v709io I0X），注释不要写到同一行。 */
 const V709IO = {tb2:1, tb7:1};
 /* ================= 基础数据 ================= */
@@ -46905,10 +46907,12 @@ function exportMusicXML(s){
             `<note><grace slash="yes"/>${midiPitchXML(TUNt[g2.s-1]+(g2.f||0)+capoAt(ti))}<voice>1</voice><type>${gTy}</type><notations><technical><string>${g2.s}</string><fret>${g2.f||0}</fret></technical></notations></note>`).join('');
         }
         /* v70.9.2 互通线 TB2（V709IO.tb2；规格 docs/spec-2026-12-v709.md §5.2）：扫弦 / 琶音每个音写 <arpeggiate>——arpeggiate 的方向是音高方向：下扫 d（低音弦扫向高音弦）＝up，
-           上扫 u 与下琶音 arpd＝down，琶音 arp 不写 direction（缺省自低而高）；切音 mute 在本列首音写 <articulations><staccato/>（一列一个，同 MuseScore 和弦的演奏法挂首音）。
+           上扫 u 与下琶音 arpd＝down，琶音 arp 不写 direction（缺省自低而高）；看得见的切音 mute（下扫 / 上扫列、没有扫弦的 × 列）在本列首音写 <articulations><staccato/>（一列一个，同 MuseScore 和弦的演奏法挂首音）。
            d / u 与 arp / arpd 在 MusicXML 里分不开、弦范围 strumN / strumTop / strumBot / strumAnchor 也写不出：原值另记在 pyq-strum（见 miscXML 处），自家导入按它还原。tb2＝0 两项都是空串，逐字节同 v70.9.1 */
         const arpX = (V709IO.tb2 && col.strum)? (col.strum==='d'? '<arpeggiate direction="up"/>' : (col.strum==='u' || col.strum==='arpd')? '<arpeggiate direction="down"/>' : col.strum==='arp'? '<arpeggiate/>' : '') : '';
-        const muX = (V709IO.tb2 && col.mute)? '<articulations><staccato/></articulations>' : '';
+        /* 审核修第 1 轮（accept F3）：staccato 只写在看得见的切音列——下扫 / 上扫列、没有扫弦的 × 列（编辑器只在这两种列上画切音点）；琶音列、没有 × 的非扫弦列上的 mute
+           （换成琶音时留下的）别的软件会印成跳音点，不写，只记在 pyq-strum 里（自家导入照还原） */
+        const muX = (V709IO.tb2 && col.mute && (col.strum==='d' || col.strum==='u' || (!col.strum && (col.notes||[]).some(n=>n && n.x))))? '<articulations><staccato/></articulations>' : '';
         ns.forEach((n,idx)=>{
           const m = TUNt[n.s-1]+(n.f||0)+capoAt(ti);   /* v60.61 逐轨夹位 */
           const nh = n.x? '<notehead>x</notehead>' : '';
@@ -46992,7 +46996,7 @@ const MXL_LED = {
 const SKIP_LBL = {accent:'重音', staccato:'跳音', staccatissimo:'短跳音（楔形）', tenuto:'保持音', 'strong-accent':'强重音', 'detached-legato':'半断奏', notehead:'符头样式', 'notehead-paren':'括号符头', 'notehead-x':'叉形符头', 'notehead-diamond':'菱形符头', 'notehead-slash':'斜线符头', accidental:'提醒变音',
   'trill-mark':'颤音', mordent:'逆波音', 'inverted-mordent':'顺波音', turn:'回音', 'accidental-mark':'装饰音变音', 'wavy-line':'颤音线', dashes:'延续虚线', fingering:'指法',
   fermata:'延长号', slur:'圆滑线', slide:'滑音', glissando:'刮奏', pedal:'踏板', 'other-dynamics':'自定义力度', lyric:'歌词', 'octave-shift':'八度记号', 'bar-style':'小节线样式', words:'文字', dynamics:'力度', wedge:'渐强渐弱', metronome:'速度',
-  caesura:'停顿号', 'up-bow':'上弓', 'down-bow':'下弓', bracket:'括线', cue:'提示音符',
+  caesura:'停顿号', 'up-bow':'上弓', 'down-bow':'下弓', bracket:'括线', cue:'提示音符', tied:'连音线',   /* v70.9.2 TB7：只有「五线谱＋六线谱」合并时计 tied（六线谱同一拍没有的连音线） */
   numeral:'罗马数字和弦', function:'功能记号和弦', inversion:'和弦转位'};   /* v70.8b FN4 <harmony> 台账；「和弦类型」「和弦拍位」本身是中文名 */
 function downloadMusicXML(){
   const xml = exportMusicXML(song);
@@ -48046,9 +48050,10 @@ function importMusicXML(xmlStr){
   /* 六线谱行的音（kind 同上，'grace'＝收下的倚音） */
   const TAB_TECH_OT=['P.M.','vibrato','let ring','slide-in up','slide-in down','slide-out up','slide-out down','bend-target'];
   /* v70.9.2 互通线 TB2（V709IO.tb2；规格 docs/spec-2026-12-v709.md §5.2）：六线谱音上的 <arpeggiate> / <articulations><staccato/> 按列读成扫弦 / 切音（tabPartCols 列建完后定，读得进的不计）；
-     倚音、休止上的读不进，计「扫弦」「切音」（一组倚音、一个休止各至多一次）。只在导入含这类记号时出现，两外壳同一份 skipText；tb2＝0 照 v70.9.1 按元素名计 */
+     倚音、休止上的读不进，arpeggiate 计「扫弦」、staccato 计「跳音」（审核修第 1 轮 IO-n1：读不进的跳音点照 v70.9.1 叫跳音，不叫切音；一组倚音、一个休止各至多一次）。
+     只在导入含这类记号时出现，两外壳同一份 skipText；tb2＝0 照 v70.9.1 按元素名计 */
   let ledTbG={};
-  const ledTbOnce = k=>{ if(ledTbG[k]) return; ledTbG[k]=1; skO(k==='a'? '扫弦' : '切音'); };
+  const ledTbOnce = k=>{ if(ledTbG[k]) return; ledTbG[k]=1; skO(k==='a'? '扫弦' : 'staccato'); };
   const ledTab = (el, kind, mainEl)=>{
     ledKids(el, MXL_LED.tab.note); ledHead(el, true); ledAcc(el);
     if(V709IO.tb2 && (kind==='main' || kind==='rest')) ledTbG={};
@@ -48230,23 +48235,42 @@ function importMusicXML(xmlStr){
   const handNames = base=>{ const t=String(base).split('·'); return (t.length===2 && /^右手/.test(t[0]) && /^左手/.test(t[1]))? t : null; };
   let namedPairs=0;
   /* ===== v70.9.2 互通线 TB7（V709IO.tb7；规格 docs/spec-2026-12-v709.md §5.2）：第三方「五线谱＋六线谱」同一 part（吉他谱常见写法：谱表 1 五线谱、谱表 2 TAB，两谱表同一段音乐）=====
-     part 里恰好一张六线谱谱表（<clef><sign>TAB</sign>；这张谱表没写谱号而 staff-details 带 staff-tuning 也算；不按线数判——尤克里里 4 线）时不按钢琴拆：splitStaves 只返回这一张
+     part 恰好两张谱表、其中恰好一张六线谱谱表（<clef><sign>TAB</sign>；这张谱表没写谱号而 staff-details 带 staff-tuning 也算；不按线数判——尤克里里 4 线）时不按钢琴拆：splitStaves 只返回这一张
      （轨名＝part-name，不加「·右手 / ·左手」），导入后 song.tabStaff＝true（五线谱由六线谱联排画出）。五线谱侧的音不另建行，记号能并进六线谱列的并：
-     wavy-line（不跟 trill-mark；六线谱侧自己的也算）→ 揉弦 v · words「P.M.」/「let ring」（带 dashes 时到 stop 为止，不带只管下一列）→ pm / lr · arpeggiate → 扫弦、staccato → 扫弦列的切音（TB2 读）·
-     fermata → 列的延长号；六线谱同一列已有同名记号的算重复写法（slur 也认 hammer-on / pull-off / slide / glissando）。并不进的计数点名（按 MusicXML 名，或「P.M.」「let ring」；每列每类计 1）：
-     六线谱同一拍没有的音、音高对不上的音计 skip.notes（记号不再细分）；六线谱一音只记一个技法，已有技法的音再并 pm / lr / v 也计数。两张谱表的方向记号、和弦名都留给六线谱轨
-     （导航 / 排练号照读，其余照六线谱台账计）；并掉的「P.M.」「let ring」文字不再读成速度术语。计数在这一轨真的被解析时才记（TB7N：超出音轨上限被跳过的 part 只计 skip.parts）。tb7＝0 走 v70.9.1 原路径 */
+     wavy-line（不跟 trill-mark；六线谱侧自己的也算）→ 揉弦 v · words「P.M.」/「let ring」（带 dashes 或带收尾钩的 bracket 时到同号 stop 为止，不带只管下一列）、<tied type="let-ring"/> → pm / lr ·
+     arpeggiate → 扫弦、staccato → 扫弦列 / × 列的切音（TB2 读）· fermata → 列的延长号；六线谱同一列已有同名记号的算重复写法（slur 认 hammer-on / pull-off / slide）。
+     审核修第 1 轮（v7092-fix1；③ 互通审核 IO-M2 / IO-m1、accept F1 / F2）守门：只在比 v70.9.1 拆法不多丢东西时走 TB7，否则返回 null、照 v70.9.1 拆成五线谱行＋六线谱轨（内容都留下）：
+     ① 有跨谱表的音（预扫 P.xs：如六线谱在上而声部按 MuseScore 编号写 voice 5）、六线谱宿主声部的音没写弦 / 品；② 五线谱侧有六线谱同一拍配不上的音（按整张谱表的音高偏移配：
+     同拍两边最低音之差取众数，记谱高八度的写法偏移 12；不再按同音级任意八度配，accept F2）、五线谱谱号不是 G（低音谱号等：联排五线谱只按高音谱号画；贝斯谱整类待拍板）；③ 五线谱建成旋律行的谱（五线谱那张没写 staff-tuning）另有：五线谱有第二个有音高的声部
+     （v70.9.1 留成层行；六线谱自己的第二声部两种拆法都丢、都计数）、旋律行收得下而六线谱轨放不下的内容（歌词、重音 / 保持音 / 顿音等演奏法、
+     非扫弦非 × 列的跳音、颤音 / 波音 / 回音 / 震音等装饰音、六线谱没有对应击勾滑的圆滑线、六线谱没有的连音线 / 滑音 / 指法、力度、渐强渐弱、八度记号、踏板、导航以外的文字）。
+     五线谱那张也写 staff-tuning（stdTab，Guitar Pro 等）时 v70.9.1 把它也建成六线谱轨、这些同样读不进，照走 TB7 并按本列计 1。
+     走 TB7 时仍计数点名的：六线谱一音只记一个技法——已有别的技法的音再并 pm / lr / v（计「P.M.」「let ring」「揉弦」）；五线谱侧 v70.9.1 旋律行同样读不进的记号（推弦、泛音等技术记号，按 MusicXML 名）；
+     stdTab 时上面 ③ 那些。两张谱表的方向记号、和弦名都留给六线谱轨（导航 / 排练号照读，其余照六线谱台账计）；
+     并掉的「P.M.」「let ring」文字不再读成速度术语。计数在这一轨真的被解析时才记（TB7N：超出音轨上限被跳过的 part 只计 skip.parts）。tb7＝0 走 v70.9.1 原路径 */
   const TB7_PM=/^\s*(P\.\s*M\.?|PM\.?|palm[\s-]*mut(e|ing)\.?)\s*[-–—.\s]*$/i, TB7_LR=/^\s*let[\s-]*ring\.?\s*[-–—.\s]*$/i;
+  const TB7_NAV = wt=> /to\s*coda/i.test(wt) || /^D\.?\s?C\b/i.test(wt) || /^D\.?\s?S\b/i.test(wt) || /^fine$/i.test(wt);   /* 同 navScan 认的导航文字（六线谱轨照读） */
+  const TB7_LOSE = {articulations:['accent','strong-accent','tenuto','staccatissimo','detached-legato','breath-mark'], ornaments:['trill-mark','mordent','inverted-mordent','turn','accidental-mark','tremolo']};   /* 旋律行收得下、六线谱放不下（MXL_LED.vox） */
   const TB7N = new WeakMap(), tb7Orig = new WeakMap();
-  const tb7Staff = (at, nSt)=>{ if(!V709IO.tb7 || !at || !(nSt>=2)) return 0; const ks=[];
+  const tb7Staff = (at, nSt)=>{ if(!V709IO.tb7 || !at || nSt!==2) return 0; const ks=[];
     for(let k=1; k<=nSt; k++){ const cl=[...at.querySelectorAll(':scope > clef')].find(c=>(+(c.getAttribute('number')||1))===k), sg=cl? (txt(cl,'sign')||'') : '';
       const sd=[...at.querySelectorAll(':scope > staff-details')].find(d=>(+(d.getAttribute('number')||1))===k);
       if(/^tab$/i.test(sg) || (!sg && sd && sd.querySelector(':scope > staff-tuning'))) ks.push(k); }
     return ks.length===1? ks[0] : 0; };
   const tb7Split = (part, kT)=>{
-    const c=part.cloneNode(true), P=PRE.get(part), S=P && P.staves[kT-1], host=S? S.host : null;
-    const cnt={other:{}, notes:0}, add=nm=>{ cnt.other[nm]=(cnt.other[nm]||0)+1; };
-    const MO=[...part.children].filter(x=>x.localName==='measure'), MC=[...c.children].filter(x=>x.localName==='measure');
+    const kS=3-kT, P=PRE.get(part);   /* kS＝五线谱那一张（两张谱表） */
+    if(!P || P.xs) return null;   /* 有跨谱表的音（声部编号与谱表对不上，如六线谱在上而用 voice 5）：不硬合，照 v70.9.1 */
+    const MO=[...part.children].filter(x=>x.localName==='measure');
+    /* stdTab：五线谱那张也带 staff-tuning（Guitar Pro 等的写法）——v70.9.1 把它也建成六线谱轨（旋律行收得下的记号那边同样读不进），守门只看音符 */
+    const at1=MO[0] && MO[0].querySelector(':scope > attributes'), sdS=at1 && [...at1.querySelectorAll(':scope > staff-details')].find(d=>(+(d.getAttribute('number')||1))===kS);
+    const stdTab=!!(sdS && sdS.querySelector(':scope > staff-tuning'));
+    /* 守门①：五线谱有第二个有音高的声部（层 / 第 3 个起）——v70.9.1 留成层行，只建六线谱轨会整段丢掉（六线谱自己的第二声部两种拆法都丢、都计数） */
+    if(!stdTab){ const SS=P.staves[kS-1]; if(SS && (SS.layer!=null || (SS.drop||[]).length)) return null; }
+    /* 守门②：五线谱谱号只认 G（低音谱号、中音谱号等：联排五线谱只按高音谱号画，贝斯谱整类待拍板；stdTab 也一样） */
+    for(const m of MO) for(const cl of m.querySelectorAll(':scope > attributes > clef')) if((+(cl.getAttribute('number')||1))===kS && (txt(cl,'sign')||'').toUpperCase()!=='G') return null;
+    const c=part.cloneNode(true), S=P.staves[kT-1], host=S? S.host : null;
+    const cnt={other:{}, notes:0}, add=nm=>{ cnt.other[nm]=(cnt.other[nm]||0)+1; }, lose=[];
+    const MC=[...c.children].filter(x=>x.localName==='measure');
     /* 六线谱定弦（没写 <pitch> 的六线谱音按弦 / 品求音高；line 底→顶 ↔ 弦号 nS−line+1） */
     const at0=c.querySelector(':scope > measure > attributes'), sd0=at0 && [...at0.querySelectorAll(':scope > staff-details')].find(d=>(+(d.getAttribute('number')||1))===kT), tun=[];
     if(sd0){ const sts=[...sd0.querySelectorAll(':scope > staff-tuning')]; sts.forEach(st=>{ const L=+st.getAttribute('line')||1, step=txt(st,'tuning-step')||'E', alt=+(txt(st,'tuning-alter')||0), oct=+(txt(st,'tuning-octave')||2);
@@ -48263,55 +48287,80 @@ function importMusicXML(xmlStr){
         if(tg==='direction'){ DR.push({mi, t:(tcur+((+(txt(el,'offset')||0))||0))/div, el}); return; }
         if(tg!=='note') return;
         const st=+(txt(el,'staff')||1), gr=!!q(el,'grace'), ch=!!q(el,'chord'), du=(+(txt(el,'duration')||0))||0, tab=preHome(part, el, st)===kT;
-        if(tab){ if(vKey(el)!==host){ if(!gr && !ch) tcur+=du; return; }   /* 六线谱的非宿主声部：解析时同样丢（skip.voices），不参与合并 */
+        if(tab){ if(vKey(el)!==host){ if(!gr && !ch) tcur+=du; return; }   /* 六线谱的非宿主声部（纯休止声部）：解析时同样不收，不参与合并 */
           if(gr){ gT.push(el); return; } if(ch){ if(lastT) lastT.els.push(el); return; }
           lastT={mi, t:tcur/div, els:[el], rest:!!q(el,'rest'), gr:gT}; gT=[]; TC.push(lastT); tcur+=du; return; }
         const vk=vKey(el);
         if(gr){ (gS[vk]||(gS[vk]=[])).push(el); return; } if(ch){ if(lastS[vk]) lastS[vk].els.push(el); return; }
         const e={mi, t:tcur/div, els:[el], rest:!!q(el,'rest'), gr:gS[vk]||[]}; gS[vk]=[]; lastS[vk]=e; SC.push(e); tcur+=du; }); });
+    /* 六线谱宿主声部的音都要有弦 / 品（否则解析时整列跳过）；没有的不硬合 */
+    if(TC.some(e=>!e.rest && e.els.concat(e.gr).some(x=>!(x.querySelector(':scope > notations > technical > string') && x.querySelector(':scope > notations > technical > fret'))))) return null;
     const kOf=(mi, t)=>mi+':'+Math.round(t*1e4), TCm=new Map(); TC.forEach(e=>{ const k=kOf(e.mi, e.t); if(!TCm.has(k)) TCm.set(k, e); });
     const has=(E, sel)=>E.els.some(x=>!!x.querySelector(':scope > notations '+sel));
     /* 并技法：一音只记一个（已标的不同技法计数），实际落库时六线谱自带技法优先（解析时再判，见 tabPartCols） */
     const mt=(x, t, nm)=>{ if(!x) return; const o=x.getAttribute('data-pyq-mt'); if(o){ if(o!==t) add(nm); return; } x.setAttribute('data-pyq-mt', t); x.setAttribute('data-pyq-mn', nm); };
-    /* ① 六线谱侧自己的 wavy-line（揉弦） */
+    /* ① 六线谱侧自己的 wavy-line（揉弦；并不进时计「揉弦」——吉他语境，不叫「颤音线」，accept F5） */
     TC.forEach(e=>e.els.forEach(x=>{ const o=x.querySelector(':scope > notations > ornaments'), w=o && o.querySelector(':scope > wavy-line[type="start"]');
-      if(w && !o.querySelector(':scope > trill-mark')){ w.setAttribute('data-pyq-mg', '1'); mt(x, 'v', 'wavy-line'); } }));
-    /* ② 五线谱侧：按拍找六线谱列，按音高配对（同 MIDI，再同音级），记号能并的并、重复写法不计、其余每列每类计 1 */
+      if(w && !o.querySelector(':scope > trill-mark')){ w.setAttribute('data-pyq-mg', '1'); mt(x, 'v', '揉弦'); } }));
+    /* ② 五线谱侧：按拍找六线谱列，按整张谱表的音高偏移配对（accept F2），记号能并的并、重复写法不计、旋律行收得下而六线谱放不下的记进 lose（回落），其余每列每类计 1 */
+    const dif=new Map();
+    SC.forEach(sc=>{ if(sc.rest) return; const tc=TCm.get(kOf(sc.mi, sc.t)); if(!tc || tc.rest) return;
+      const a=sc.els.filter(x=>!!q(x,'pitch')).map(x=>midiOf(q(x,'pitch'))), b=tc.els.map(midiN).filter(v=>v!=null);
+      if(a.length && b.length){ const d=Math.min(...a)-Math.min(...b); dif.set(d, (dif.get(d)||0)+1); } });
+    let off=0, offN=-1; dif.forEach((n, d)=>{ if(n>offN || (n===offN && Math.abs(d)<Math.abs(off))){ off=d; offN=n; } });
     SC.forEach(sc=>{ if(sc.rest) return;
       const tc=TCm.get(kOf(sc.mi, sc.t)), pit=sc.els.filter(x=>!!q(x,'pitch')), gp=sc.gr.filter(x=>!!q(x,'pitch')).length;
       if(!tc || tc.rest){ cnt.notes+=pit.length+gp; return; }
       if(gp>tc.gr.length) cnt.notes+=gp-tc.gr.length;
       const tm=tc.els.map(x=>({x, m:midiN(x), u:false})), pair=new Map();
-      pit.forEach(x=>{ const m=midiOf(q(x,'pitch')); const h=tm.find(z=>!z.u && z.m===m) || tm.find(z=>!z.u && z.m!=null && (((z.m-m)%12)+12)%12===0);
+      pit.forEach(x=>{ const m=midiOf(q(x,'pitch')); const h=tm.find(z=>!z.u && z.m!=null && z.m===m-off);
         if(h){ h.u=true; pair.set(x, h.x); } else cnt.notes++; });
-      const seen=new Set(), once=nm=>{ if(seen.has(nm)) return; seen.add(nm); add(nm); }, lead=tc.els[0];
+      const seen=new Set(), once=nm=>{ if(seen.has(nm)) return; seen.add(nm); add(nm); }, lead=tc.els[0]; let stc=false;
+      /* L：旋律行收得下、六线谱放不下——记进 lose（五线谱建成旋律行的谱回落）；stdTab 时照走 TB7，按本列计 1（六线谱同一列也有同名记号的由六线谱台账计，这里不重复） */
+      const L=(nm, sel)=>{ lose.push(nm); if(!sel || !has(tc, sel)) once(nm); };
       sc.els.forEach(x=>{ const tn=pair.get(x); if(q(x,'pitch') && !tn) return;
-        if([...x.querySelectorAll(':scope > lyric')].some(ly=>[...ly.querySelectorAll(':scope > text')].some(t=>t.textContent.trim()))) once('lyric');
+        if([...x.querySelectorAll(':scope > lyric')].some(ly=>[...ly.querySelectorAll(':scope > text')].some(t=>t.textContent.trim()))) L('lyric');
         const nt=q(x,'notations'); if(!nt) return;
         [...nt.children].forEach(n1=>{ const tg=n1.tagName; if(tg==='tuplet' || ledHalf(n1)) return;
-          if(tg==='tied'){ if(!has(tc,'tied') && !tc.els.some(z=>!!q(z,'tie'))) once('tied'); return; }
-          if(tg==='slur'){ if(!['slur','technical > hammer-on','technical > pull-off','slide','glissando'].some(s=>has(tc, s))) once('slur'); return; }
-          if(tg==='arpeggiate'){ if(!has(tc,'arpeggiate') && !lead.hasAttribute('data-pyq-ms')) lead.setAttribute('data-pyq-ms', n1.getAttribute('direction')==='down'? 'arpd' : 'arp'); return; }
+          if(tg==='tied'){ if(n1.getAttribute('type')==='let-ring'){ mt(tn, 'lr', 'let ring'); return; }
+            if(!has(tc,'tied') && !tc.els.some(z=>!!q(z,'tie'))) L('tied'); return; }
+          if(tg==='slur'){ if(!['technical > hammer-on','technical > pull-off','slide'].some(s=>has(tc, s))) L('slur', 'slur'); return; }
+          if(tg==='slide' || tg==='glissando'){ if(!has(tc,'slide')) L(tg, tg); return; }
+          if(tg==='arpeggiate'){ if(!has(tc,'arpeggiate') && !lead.hasAttribute('data-pyq-ms')) lead.setAttribute('data-pyq-ms', n1.getAttribute('direction')==='down'? 'down' : 'up'); return; }
           if(tg==='fermata'){ if(!has(tc,'fermata')) lead.setAttribute('data-pyq-mf', '1'); return; }
           if(LED_BOX.indexOf(tg)>=0){ [...n1.children].forEach(g=>{ const t2=g.tagName; if(ledHalf(g)) return;
               if(tg==='technical' && (t2==='string' || t2==='fret')) return;
-              if(tg==='articulations' && t2==='staccato'){ if(!has(tc,'articulations > staccato')) lead.setAttribute('data-pyq-mst', '1'); return; }
-              if(tg==='ornaments' && t2==='wavy-line'){ if(!n1.querySelector(':scope > trill-mark')){ if(g.getAttribute('type')==='start') mt(tn, 'v', 'wavy-line'); return; } }
+              if(tg==='articulations' && t2==='staccato'){ stc=true; return; }
+              if(tg==='ornaments' && t2==='wavy-line' && !n1.querySelector(':scope > trill-mark')){ if(g.getAttribute('type')==='start') mt(tn, 'v', '揉弦'); return; }
+              if(tg==='technical' && t2==='fingering'){ if(!has(tc,'technical > fingering')) L('fingering'); return; }
+              if((TB7_LOSE[tg]||[]).indexOf(t2)>=0){ L(t2==='tremolo'? '震音' : t2, tg+' > '+t2); return; }
               if(!has(tc, tg+' > '+t2)) once(t2==='tremolo'? '震音' : t2); }); return; }
-          if(!has(tc, tg)) once(tg); }); }); });
-    /* ③ words「P.M.」/「let ring」（任一谱表；带 dashes 时到同号 stop 为止）→ 覆盖的六线谱列每个音 pm / lr；并掉的 direction-type 从克隆里删 */
-    const stopOf=(el, n)=>[...el.querySelectorAll(':scope > direction-type > dashes')].find(d=>d.getAttribute('type')==='stop' && (d.getAttribute('number')||'1')===n);
+          if(!has(tc, tg)) once(tg); }); });
+      /* 五线谱侧的跳音：本列是扫弦（任一谱表有 arpeggiate）或 × 列时并成切音（TB2 读），否则六线谱放不下（回落） */
+      if(stc){ if(has(tc,'arpeggiate') || lead.hasAttribute('data-pyq-ms') || tc.els.some(z=>/x/i.test(txt(z,'notehead')||''))){ if(!has(tc,'articulations > staccato')) lead.setAttribute('data-pyq-mst', '1'); }
+        else L('staccato', 'articulations > staccato'); } });
+    /* ③ words「P.M.」/「let ring」（任一谱表；带 dashes 或 bracket 时到同号、同名的 stop 为止——MuseScore textLine() 带收尾钩的线写 bracket，③ 互通审核 IO-M1）
+       → 覆盖的六线谱列每个音 pm / lr；并掉的 direction-type 从克隆里删 */
+    const LN=':scope > direction-type > dashes, :scope > direction-type > bracket';
+    const stopOf=(el, tg, n)=>[...el.querySelectorAll(':scope > direction-type > '+tg)].find(d=>d.getAttribute('type')==='stop' && (d.getAttribute('number')||'1')===n);
     DR.forEach((d, di)=>{ if(!d.el.parentNode) return;
       const w=[...d.el.querySelectorAll(':scope > direction-type > words')].find(x=>TB7_PM.test(x.textContent) || TB7_LR.test(x.textContent)); if(!w) return;
-      const pm=TB7_PM.test(w.textContent), ds=[...d.el.querySelectorAll(':scope > direction-type > dashes')].find(x=>x.getAttribute('type')==='start');
+      const pm=TB7_PM.test(w.textContent), ds=[...d.el.querySelectorAll(LN)].find(x=>x.getAttribute('type')==='start');
       let end=null;
-      if(ds){ const n=ds.getAttribute('number')||'1';
-        for(let j=di+1; j<DR.length; j++){ const sp=stopOf(DR[j].el, n); if(sp){ end=DR[j]; sp.parentNode.remove(); if(!DR[j].el.querySelector(':scope > direction-type')) DR[j].el.remove(); break; } } }
+      if(ds){ const n=ds.getAttribute('number')||'1', tg=ds.tagName;
+        for(let j=di+1; j<DR.length; j++){ const sp=stopOf(DR[j].el, tg, n); if(sp){ end=DR[j]; sp.parentNode.remove(); if(!DR[j].el.querySelector(':scope > direction-type')) DR[j].el.remove(); break; } } }
       const cols=TC.filter(e=>!e.rest && (e.mi>d.mi || (e.mi===d.mi && e.t>=d.t-1e-6)));
       const hit=end? cols.filter(e=>e.mi<end.mi || (e.mi===end.mi && e.t<end.t-1e-6)) : [];
       (hit.length? hit : cols.slice(0, 1)).forEach(e=>e.els.forEach(x=>mt(x, pm? 'pm' : 'lr', pm? 'P.M.' : 'let ring')));
       w.parentNode.remove(); if(ds) ds.parentNode.remove(); if(!d.el.querySelector(':scope > direction-type')) d.el.remove(); });
-    /* ④ 克隆只留六线谱：五线谱侧的音换成等长 forward（时间游标，同 splitStaves），两张谱表的方向记号 / 和弦名都留下，谱号 / staff-details 只留这一张 */
+    /* 守门③：五线谱那张谱表上剩下的方向记号里，旋律行收得下、六线谱轨放不下的（力度、渐强渐弱、八度记号、踏板、导航以外的文字；stdTab 时照走 TB7，留在克隆里由六线谱台账计）；
+       守门④：配不上的音（stdTab 也回落：v70.9.1 把带弦 / 品的留在另一条六线谱轨）、②记下的记号 */
+    DR.forEach(d=>{ if(!d.el.parentNode || (+(txt(d.el,'staff')||1))!==kS) return;
+      [...d.el.querySelectorAll(':scope > direction-type')].forEach(dt=>[...dt.children].forEach(ch=>{ const tg=ch.tagName; if(ledHalf(ch)) return;
+        if(tg==='dynamics' || tg==='wedge' || tg==='octave-shift' || tg==='pedal') lose.push(tg);
+        else if(tg==='words'){ const wt=(ch.textContent||'').trim(); if(wt && !TB7_NAV(wt)) lose.push('words'); } })); });
+    if(cnt.notes || (!stdTab && lose.length)) return null;
+    /* ⑤ 克隆只留六线谱：五线谱侧的音换成等长 forward（时间游标，同 splitStaves），两张谱表的方向记号 / 和弦名都留下，谱号 / staff-details 只留这一张 */
     MC.forEach(m=>[...m.children].forEach(el=>{ const tg=el.tagName;
       if(tg==='backup' || tg==='forward'){ el.setAttribute('data-pyq-cur', '1'); return; }
       if(tg==='note'){ const st=+(txt(el,'staff')||1);
@@ -48331,7 +48380,7 @@ function importMusicXML(xmlStr){
   const splitStaves = (part, pi)=>{
     const at=part.querySelector(':scope > measure > attributes'); const nSt=at? +(txt(at,'staves')||1) : 1;
     if(!(nSt>=2)) return [part];
-    { const kT=tb7Staff(at, nSt); if(kT) return [tb7Split(part, kT)]; }   /* v70.9.2 TB7（tb7＝0 时 tb7Staff 恒 0，走下面原路径） */
+    { const kT=tb7Staff(at, nSt), c7=kT? tb7Split(part, kT) : null; if(c7) return [c7]; }   /* v70.9.2 TB7（tb7＝0 时 tb7Staff 恒 0；守门不过时 tb7Split 返回 null——都走下面原路径） */
     const base=pname(part)||part.getAttribute('id')||'Piano'; const out2=[];
     const own2 = nSt===2? ((misNm && misNm[pi]) || (ownSw && pname(part)? ownStaffNames(base) : null) || handNames(base)) : null;
     if(own2) namedPairs++;
@@ -48443,10 +48492,10 @@ function importMusicXML(xmlStr){
   const isTabPart = part=>{ const at=part.querySelector(':scope > measure > attributes'); if(!at) return false;
     const cs=txt(at,'clef > sign'); return cs==='TAB' || cs==='tab' || !!at.querySelector('staff-details > staff-tuning'); };
   /* v65.2 上限与编辑器同口径：旋律 ≤MAX_VOICES、吉他 ≤MAX_VOICES、总轨 ≤MAX_TRACKS（此前只取前 4 个 part 且不提示）；超出的逐个点名 */
-  const parts=[]; { let nVx=0, nTb=0;
+  const parts=[], skPid=new Set(); { let nVx=0, nTb=0;   /* skPid：超出音轨上限被跳过的 part id（v70.9.2 TB2 pyq-strum 没用上的条目不重复计） */
     partsAll.forEach(p=>{ const tb=isTabPart(p);
       if((nVx+nTb<MAX_TRACKS) && (tb? nTb<MAX_VOICES : nVx<MAX_VOICES)){ parts.push(p); if(tb) nTb++; else nVx++; }
-      else { skip.parts++; skip.partNames.push(pname(p)||p.getAttribute('id')||'?'); } }); }
+      else { skip.parts++; skip.partNames.push(pname(p)||p.getAttribute('id')||'?'); skPid.add(p.getAttribute('id')||''); } }); }
   /* v70.5 B 组（规格 §4.3、§4.5 D-20、§4.2 R3 例外）同谱表第二声部＝层：上面第一遍截断一字不改（收哪些宿主与六线谱、skip.parts 与 v70.4 恒等），
      第二遍按谱面顺序把剩下的轨数（旋律行含层＋六线谱 ≤ MAX_TRACKS，每行一个 MIDI 通道）分给层；放不下的层（vBy.cap）、宿主是简谱的层（vBy.jp）不建，
      它的有音高的音在宿主行计 skip.voices；rank≥2（vBy.rank3）同样。层＝宿主虚拟 part 的克隆，紧跟宿主（data-pyq-lay），读同一个谱号 / 移调 / <group> / part id——
@@ -49098,37 +49147,51 @@ function importMusicXML(xmlStr){
   });
   /* v44.7 TAB 声部列解析：每列 notes:[{s,f,x?}] 由 <technical><string>/<fret> 反解；tie/和音/休止/ferm/时值同 vox */
   /* v70.9.2 互通线 TB2（V709IO.tb2；规格 docs/spec-2026-12-v709.md §5.2）六线谱列的扫弦 / 琶音 / 切音：
-     ① 自家导出的 <miscellaneous-field name="pyq-strum">（键「part:小节:列」，值＝这一列非缺省的 strum、strumN / strumTop / strumBot / strumAnchor、mute）——位置对得上就按原值还原：
-        part id、小节、列都在，且取值合法；有音的列还要「记了扫弦 ⇔ 本列确有 <arpeggiate>、记了切音 ⇔ 本列确有 <staccato/>」（别家软件另存时删改过的列不硬套）。对不上的、没被用到的计「扫弦」/「切音」；
-     ② 其余列（第三方文件）：本列任一音带 <arpeggiate>（无向 / up）→ 'arp'，down → 'arpd'（下扫 / 上扫在 MusicXML 里与琶音分不开，回落成琶音）；本列已有扫弦时 <staccato/> → mute，没有扫弦的计「切音」。
-     tbC：列对象 → {a 本列 arpeggiate 的读法, m TB7 从五线谱侧并来的, s 1＝六线谱音上的 staccato、2＝五线谱侧并来的}。tb2＝0 不读（台账照 v70.9.1 按元素名计；TB7 并来的五线谱侧琶音 / 跳音计「琶音」/ staccato） */
-  const tbC = new WeakMap(), PS_STRUM = new Set(['d','u','arp','arpd']), psUsed = new Set();
+     ① 自家导出的 <miscellaneous-field name="pyq-strum">（键「part:小节:列」，值＝这一列非缺省的 strum、strumN / strumTop / strumBot / strumAnchor、mute）——取值合法、且与本列记号对得上就按原值还原：
+        扫弦（连同弦范围）要「记了扫弦 ⇔ 本列有 <arpeggiate>」且方向一致（d / arp 自低而高＝up 或不写，u / arpd＝down）；切音要本列有 <staccato/>，或是导出本来就不写 staccato 的看不见的切音
+        （琶音列、没有 × 的非扫弦列，accept F3）。没有音的列（导出成休止的扫弦列）不查。只按位置与这几样校验：同值互换、音高改动查不出（PYQ-FORMAT）。
+     ② 其余列（第三方文件、对不上的条目）：本列任一音带 <arpeggiate> 且本列有 <staccato/>（琶音记号＋跳音点）→ 扫弦切音 d / u＋mute（无向 / up→d、down→u：切音只画在扫弦列上）；
+        只有 <arpeggiate>（无向 / up）→ 'arp'、down → 'arpd'（下扫 / 上扫在 MusicXML 里与琶音分不开，回落成琶音）；没有 arpeggiate 的 × 列上的 <staccato/> → mute（切音列）；
+        其余列上的 <staccato/> 读不进，计「跳音」（v70.9.1 的叫法，③ 互通审核 IO-n1）。
+     ③ 条目没被如实用上的：扫弦（含弦范围）与切音各至多计一次「扫弦」/「切音」（③ 互通审核 IO-m3：此前对不上时同一列的切音按条目、按第三方读各计一次）；
+        条目记了切音、本列跳音点又读不进的，只计「切音」不另计「跳音」。整条坏掉（JSON 读不出 / 不是对象）计「扫弦」1。
+     tbC：列对象 → {a 本列六线谱音上 arpeggiate 的方向（'up' / 'down'；无向记 'up'；没有＝null）, m TB7 从五线谱侧并来的方向, s 1＝六线谱音上的 staccato、2＝五线谱侧并来的}。
+     tb2＝0 不读（台账照 v70.9.1 按元素名计；TB7 并来的五线谱侧琶音 / 跳音计「琶音」/ staccato） */
+  const tbC = new WeakMap(), PS_STRUM = new Set(['d','u','arp','arpd']), PS_DOWN = {u:1, arpd:1}, psUsed = new Set();
   let PS = null;
   if(V709IO.tb2){ const mf=root.querySelector('identification > miscellaneous > miscellaneous-field[name="pyq-strum"]');
     if(mf){ try{ const o=JSON.parse(mf.textContent||'null'); if(o && typeof o==='object' && !Array.isArray(o)) PS=o; else skO('扫弦'); }catch(_){ skO('扫弦'); } } }
   const tbMark = (col, el, nt)=>{
     if(!V709IO.tb2){ if(el.hasAttribute('data-pyq-ms')) skO('琶音'); if(el.hasAttribute('data-pyq-mst')) skO('staccato'); return; }
-    let I=tbC.get(col); if(!I) tbC.set(col, I={a:'', m:'', s:0});
-    const ar=nt && nt.querySelector(':scope > arpeggiate'); if(ar && !I.a) I.a = ar.getAttribute('direction')==='down'? 'arpd' : 'arp';
-    const ms=el.getAttribute('data-pyq-ms'); if(ms && !I.m) I.m = ms;
+    let I=tbC.get(col); if(!I) tbC.set(col, I={a:null, m:null, s:0});
+    const ar=nt && nt.querySelector(':scope > arpeggiate'); if(ar && I.a==null) I.a = ar.getAttribute('direction')==='down'? 'down' : 'up';
+    const ms=el.getAttribute('data-pyq-ms'); if(ms && I.m==null) I.m = ms;
     if(nt && nt.querySelector(':scope > articulations > staccato')) I.s |= 1;
     if(el.hasAttribute('data-pyq-mst')) I.s |= 2; };
-  const psFit = (e, c, I)=>{ if(!e || typeof e!=='object' || Array.isArray(e)) return false;
+  const tbVis = (st, c)=> st==='d' || st==='u' || (!st && (c.notes||[]).some(n=>n && n.x));   /* 看得见的切音列（同导出 muX）：下扫 / 上扫列、没有扫弦的 × 列 */
+  const psOk = e=>{ if(!e || typeof e!=='object' || Array.isArray(e)) return false;
     if(e.strum!==undefined && !PS_STRUM.has(e.strum)) return false;
     if(['strumN','strumTop','strumBot'].some(k=>e[k]!==undefined && !(Number.isInteger(e[k]) && e[k]>0 && e[k]<=12))) return false;
     if(e.strumAnchor!==undefined && e.strumAnchor!=='t') return false;
     if(e.mute!==undefined && e.mute!==true) return false;
-    if((c.notes||[]).length && (!!e.strum!==!!(I && I.a) || !!e.mute!==!!(I && (I.s&1)))) return false;
     return true; };
   const psBad = e=>{ const ok=e && typeof e==='object'; if(!ok || e.strum || !e.mute) skO('扫弦'); if(ok && e.mute) skO('切音'); };
+  const PS_SK = ['strum','strumN','strumTop','strumBot','strumAnchor'];
   const tbCols = (pid, mi2, cols)=>{ if(!V709IO.tb2) return;
-    cols.forEach((c, ci)=>{ const I=tbC.get(c), key=pid+':'+mi2+':'+ci, e=(PS && Object.prototype.hasOwnProperty.call(PS, key))? PS[key] : undefined;
-      if(e!==undefined){ psUsed.add(key);
-        if(psFit(e, c, I)){ ['strum','strumN','strumTop','strumBot','strumAnchor','mute'].forEach(k=>{ if(e[k]!==undefined) c[k]=e[k]; }); return; }
-        psBad(e); }
-      if(!I) return;
-      const a=I.a || I.m; if(a) c.strum=a;
-      if(I.s){ if(c.strum) c.mute=true; else skO('切音'); } }); };
+    cols.forEach((c, ci)=>{ const I=tbC.get(c), key=pid+':'+mi2+':'+ci, e0=(PS && Object.prototype.hasOwnProperty.call(PS, key))? PS[key] : undefined;
+      if(e0!==undefined) psUsed.add(key);
+      if(!I && e0===undefined) return;
+      const A = I? (I.a!=null? I.a : I.m) : null, St = !!(I && I.s), hasN = (c.notes||[]).length>0, e = (e0!==undefined && psOk(e0))? e0 : null;
+      const useE = !!e && (!hasN || (e.strum? (A!=null && (A==='down')===!!PS_DOWN[e.strum]) : A==null));
+      if(useE) PS_SK.forEach(k=>{ if(e[k]!==undefined) c[k]=e[k]; });
+      else if(A!=null) c.strum = St? (A==='down'? 'u' : 'd') : (A==='down'? 'arpd' : 'arp');
+      const vis = tbVis(c.strum||'', c), eMu = !!(e0 && typeof e0==='object' && e0.mute===true);
+      if(useE && e.mute && (!hasN || St || !vis)) c.mute = true;
+      else if(St && vis) c.mute = true;
+      else if(St && !eMu) skO('staccato');
+      if(e0!==undefined){ const ok = !!e0 && typeof e0==='object' && !Array.isArray(e0);
+        if(!ok || PS_SK.some(k=>e0[k]!==undefined && c[k]!==e0[k])) skO('扫弦');
+        if(ok && e0.mute!==undefined && !(e0.mute===true && c.mute)) skO('切音'); } }); };
   const tabPartCols = tabParts.map(part=>{
     let div=24, pendTabGrace=[], pendTabGraceDur=8;   /* v52.7 TAB 倚音：累积挂给下一个主音列 */
     let pendTabChord='';   /* v65.3 B3a ④ TAB 列和弦：<harmony> 挂给下一列 */
@@ -49215,8 +49278,10 @@ function importMusicXML(xmlStr){
           const stopT = tech.querySelector('hammer-on[type="stop"]')? 'h' : tech.querySelector('pull-off[type="stop"]')? 'p'
             : (nt3 && [...nt3.querySelectorAll('slide')].some(x=>x.getAttribute('type')==='stop'))? 'sl' : ot.includes('bend-target')? 'b' : '';
           if(stopT) nObj._stop=stopT; }
-        /* v70.9.2 TB7：wavy-line / P.M. / let ring 并来的技法——六线谱一音只记一个，本音已有技法的计数点名（data-pyq-mn） */
-        { const mt=el.getAttribute('data-pyq-mt'); if(mt){ if(!nObj.tech) nObj.tech=mt; else skO(el.getAttribute('data-pyq-mn')||mt); } }
+        /* v70.9.2 审核修第 1 轮（③ 互通审核 IO-m2）：MusicXML 3.1 起的 let ring 写法 <tied type="let-ring"/> 读成 lr（本音已有别的技法的计「let ring」）；tb2＝0 照 v70.9.1 不读 */
+        if(V709IO.tb2 && nt3 && nt3.querySelector(':scope > tied[type="let-ring"]')){ if(!nObj.tech) nObj.tech='lr'; else if(nObj.tech!=='lr') skO('let ring'); }
+        /* v70.9.2 TB7：wavy-line / P.M. / let ring 并来的技法——六线谱一音只记一个，本音已有别的技法的计数点名（data-pyq-mn；与本音自带的同一技法＝重复写法，不计） */
+        { const mt=el.getAttribute('data-pyq-mt'); if(mt){ if(!nObj.tech) nObj.tech=mt; else if(nObj.tech!==mt) skO(el.getAttribute('data-pyq-mn')||mt); } }
         if(q(el,'chord') && cols.length){ const last=cols[cols.length-1]; (last.notes=last.notes||[]).push(nObj); tbMark(last, el, nt3); ledTab(el, 'chord', tabMainEl); return; }
         const colObj={dur,dotted,notes:[nObj],...(tup?{tup}:{}),...(tupM2?{tupM:tupM2}:{}),...(ferm?{ferm:true}:{}),...(pkIn?{pk:pkIn}:{})};
         if(pendTabGrace.length){ colObj.grace={notes:pendTabGrace.slice(0,3), dur:pendTabGraceDur}; pendTabGrace=[]; pendTabGraceDur=8; }   /* v52.7 */
@@ -49229,9 +49294,9 @@ function importMusicXML(xmlStr){
       return cols;
     });
   });
-  /* v70.9.2 TB2：pyq-strum 里落在已解析六线谱轨上、却对不到列的条目（小节 / 列不存在）计「扫弦」/「切音」；不在已解析轨上的（part 超出上限被跳过，已计 skip.parts）不重复计 */
-  if(PS){ const pids=new Set(tabParts.map(p=>p.getAttribute('id')||''));
-    Object.keys(PS).forEach(k=>{ if(psUsed.has(k)) return; const pid=k.split(':')[0]; if(pids.has(pid)) psBad(PS[k]); }); }
+  /* v70.9.2 TB2：pyq-strum 里没用上的条目（小节 / 列不存在、part 不存在或不是六线谱轨——审核修第 1 轮 IO-m3 起也计）计「扫弦」/「切音」；
+     part 超出音轨上限被跳过的（已计 skip.parts）不重复计 */
+  if(PS) Object.keys(PS).forEach(k=>{ if(psUsed.has(k)) return; if(!skPid.has(k.split(':')[0])) psBad(PS[k]); });
   /* v65.3 B3a ④ 两音技法落点：h/p/sl/tp 的 tk → 本轨后续第一个同弦音（遇休止列断开），与编辑器 applyGtech 写的 {mi,ci,si} 同构 */
   tabPartCols.forEach(meas2=>{ const flat=[]; meas2.forEach((cols2,mi2)=>cols2.forEach((c2,ci2)=>flat.push({c:c2,mi:mi2,ci:ci2})));
     const want = t=> t==='h'||t==='p'||t==='sl'||t==='tp'? t : (t==='b'||t==='bd')? 'b' : '';
@@ -54593,7 +54658,7 @@ document.getElementById('b-feat').onclick = ()=>{
       ${fx(svgi('loop',15),'完整反复体系','𝄆𝄇、第一/二段（开口括线）、D.C./D.S./𝄋/Fine/⊕ Coda、段落终止线——谱面标准绘制，播放全识别。')}
       ${fx(svgi('play',15),'练习级播放','物理建模音色（吉他双弦失谐＋琴体共鸣）、小节格选段循环、暂停/从头、力度记号实时生效、混音摆位。')}
       ${fx(svgi('save',15),'创作者工具','本机实时保存、我的曲谱、SHA-256 版权时间戳存证与谱友圈发布管理。')}
-    <li><span class="v">v70.9.2</span><div><b>MusicXML：吉他六线谱的扫弦、琶音、切音不再丢</b><br>导出 MusicXML 时，六线谱上的扫弦、琶音写成带方向的琶音记号，切音写成跳音点，在其他打谱软件里也看得到；再导入谱友圈，扫弦方向、扫弦范围和切音原样还原。别的软件导出的六线谱，琶音记号读成琶音，扫弦上的跳音读成切音。导入第三方「五线谱＋六线谱」写在同一个声部里的吉他谱时，不再拆成钢琴的「右手 / 左手」两条轨，而是一条六线谱加上方的联排五线谱；五线谱上的揉弦、P.M.、let ring、琶音等记号并到六线谱上，并不过去的列在导入报告里；「P.M.」也不再被当成速度文字。</div></li>
+    <li><span class="v">v70.9.2</span><div><b>MusicXML：吉他六线谱的扫弦、琶音、切音不再丢 · 「五线谱＋六线谱」吉他谱导入成一条六线谱</b><br>① <b>导出</b>：六线谱上的扫弦、琶音写成琶音记号（下扫、上扫、下琶音写方向），扫弦切音和 × 切音写成跳音点，在其他打谱软件里也看得到；再导入谱友圈，扫弦方向、扫弦范围和切音原样还原。琶音列上没有画出来的切音不写跳音点（免得别的软件多印），只在再导入谱友圈时还原。<br>② <b>导入别的软件的六线谱</b>：琶音记号读成琶音（MusicXML 里扫弦与琶音分不开）；带跳音点的琶音记号读成扫弦切音，× 音上的跳音点读成切音；let ring 的连线写法读成 let ring；读不进的跳音点照旧列在导入报告里（叫「跳音」）。<br>③ <b>「五线谱＋六线谱」写在同一件乐器里的吉他谱</b>：五线谱上的内容六线谱都记得下时，不再拆成钢琴的「右手 / 左手」两条轨，而是一条六线谱加上方的联排五线谱，谱种由「吉他弹唱谱」变为「吉他独奏谱」，导入面板里「转成简谱」「五线＋简谱对照」两种做法不再可选；五线谱上的揉弦、P.M.、let ring（虚线、带收尾钩的括线两种写法都认）、琶音、延长号并到六线谱上，六线谱一个音只记一个技法，并不过去的列在导入报告里。五线谱上有第二声部、歌词、力度或渐强渐弱、重音或跳音等演奏法、圆滑线、六线谱上没有的音、低音谱号或速度文字时，照旧拆成五线谱与六线谱两条轨，内容都留下。<br>④ 吉他谱第 1 小节的「P.M.」「let ring」不再被当成速度文字，改作标注。</div></li>
     <li><span class="v">v70.9.1</span><div><b>修复：某些版宽下最后一行只剩一个小节</b><br>「内容大小」调到某些比例（例如《圣母颂》调到 90%），或旧界面里窗口宽度恰好落在某些值时，最后一行只剩 1 个小节的情况修好了：只重新分配最后两行（倒数第二行可能只剩一个小节、排得较松），前面的行不动，不多占行，也不多占页——这样改排会多出一页时保持原样（例如旧界面 1280 宽窗口里的《送别（歌谱）》）。默认大小下个别谱也会变（例如很长的谱末尾由 …4+1 变成 …3+2）。原本就不止一个小节的末行、自己点过「此处换行」「本行换页」「锁定此行」的位置都不变。两行以内的短谱（例如《两只老虎（双声部）》放大到 110% 时排成 3+1）暂不处理；最后两个小节要压掉一半以上的弹性空白才排得进一行时（例如《圣母颂》130% 以上、《城市》140% 以上），最后一个小节仍独占一行。</div></li>
     <li><span class="v">v70.9</span><div><b>多行五线谱上下间距按墨迹排 · 页面上下撑满 · 末行尽量不只剩一个小节</b><br>① <b>上下间距按实际墨迹排</b>：钢琴谱、人声＋钢琴、合唱谱、弹唱五线谱这类多行五线谱，谱表之间、谱行之间的距离改按音符、歌词、力度等实际印出来的部分来定——空的地方收紧，挤的地方让开，上下不再相撞；页数普遍变少，曲库 10 首公版名曲在电脑上从 81 页减到 51 页。<br>② <b>页面上下撑满</b>：除最后一页外，排得较满的页把谱行上下匀开、最后一行贴到版心底，不再上密下空；只有一行或排得很空的页不撑；个别谱表多的页拉到间距上限仍排不满时，空白留在页底。<br>③ <b>上下页边至少 10 毫米</b>：量到最外面的墨迹，打印时谱不再贴近纸边；版心因此略小，个别原本刚好排满的长谱可能多一页。<br>④ <b>断行</b>：尽量不让最后一行只剩一个小节（自己点了「此处换行」「本行换页」「锁定此行」的位置除外）；简谱等每行放得下 4 小节的谱按 4 小节一句断行。<br>⑤ <b>细节</b>：多段歌词的段距跟着排版里的歌词行距和疏密变，调小时末段不再越出谱行；同一行各段的段号右边对齐；括号力度的括号不再比里面的字矮；相邻两个房子的收钩与起钩不再贴在一起。<br>⑥ <b>曲库谱版面统一</b>：曲库里的官方谱在电脑上不管用新旧哪种界面、屏幕多宽，都按同一版面排（手机仍按屏宽重排）。<br>⑦ <b>老谱会变的地方</b>：多行五线谱的上下间距、页数和每页的行数；末行只剩一个小节的谱、每行放得下 4 小节的谱会重新断行；多段歌词、段号、括号力度、相邻房子的位置略有移动；谱的数据不变。用排版工具压得很密的行，导出 MusicXML 再导入后可能重新断开——重新调一次，或改用曲谱文件（.mtab.json）。已发布谱的分享卡与谱库缩略图不随本次更新自动重画，下次保存后更新。</div></li>
     <li><span class="v">v70.8.1</span><div><b>和弦级数跟着转调走 · 和弦写法按标准发声 · 导入 MusicXML / MIDI 更全</b><br>① <b>转调后的级数</b>：中途转调（包括只标「转1=X」、不换调号的写法）之后，和弦级数、和弦框宽度、级数构建器、调内功能条和级数直写都按新调算——比如转到 1=G 后，G 和弦显示为 1，不再是 5；旧外壳的构建器在转调小节也一样。<br>② <b>降号调的借用和弦</b>：♭D、♭G、♭A 等调里，要重升、重降才拼得出的借用和弦按惯例显示 ♭2、♭3、♭5、♭6，减和弦显示 ♯n（♭D 调的 A 显示 ♭6，不再是 ♯5）。换调时这类和弦的写法会变：♭D 调的 A 换回 C 调写成 A♭（以前写 G♯）；按惯例拼写的借用和弦来回换调多少次，级数都不变，换回原调和弦名也不走样。按升号拼的 ♯1、♯4、♯5 大三、属七、小三和弦（如 C 调的 F♯7、C♯m）经 ♭D、♭G 等调换回来会改写成降号写法（G♭7、D♭m），音高不变；♭A 调里写 E、B 仍按字母显示 ♯5、♯2。级数里的重升、重降印成 ×、♭♭（以前印成字母 x、bb）。<br>③ <b>和弦写法按标准和弦发声</b>：A-、A-7、Am7-5、CΔ7、C°7 这类写法，现在按标准的小三、小七、半减七、大七、减七和弦发声、出指法、导出，谱上照原样印你写的名字。<b>C2、D2 这类写法改按挂二和弦（sus2，不含三音）发声、出指法、导出</b>，新写的 C2 存成 Csus2。级数直写多认 6-、6-7、4Δ、7°7、♯4°7、5+、6m7-5（存成 Am、Am7、Fmaj7 等）；C7+9、C7-9 存成 C7♯9、C7♭9；Cdim(maj7) 不再被改成 Cdim7。<br>④ <b>导入 MusicXML</b>：D-7、Bø7、C+ 这类和弦不再发错音；无和弦记号（N.C.）不再变成「CN.C.」；长音中间换的和弦不再丢，导出时也写出来；持续几个小节的变拍不再退回 4/4；读不了的和弦记进导入报告。<br>⑤ <b>导入 MIDI</b>：三连音按三连记（八分、四分、十六分三连），不再错位成十六分音符；均分节奏的谱结果不变（极少数略带抖动的一拍四个十六分会记成十六分三连），时值抖动大的演奏录音不认三连（照旧按十六分记），时值准的摇摆律动（长短 2:1）按三连记；最后一个音停在三连音中间时补齐休止。新外壳导入后，提示条报出被近似处理的音有几个，点「第 N 小节」跳到第一处，悬停看明细（并成和音的、截短的重叠音、位置挪了超过半格的）。<br>⑥ <b>同一张谱表上的第二声部</b>：上面那个声部换谱号时，第二声部的谱号落在正确的拍上（用旧外壳、旧版本打开或拆成独立一行时不再错位），编辑时可能把第二声部里看不见的休止切成两段；上面那个声部改名时，第二声部的默认名「原名·2」跟着改，自己改过的名字不动。<br>⑦ <b>其他</b>：被拆散的双音震音不再和下一对错配；还没发布的谱，分享卡上的二维码直接指向 www.puyouquan.com。<br>⑧ <b>老谱会变的地方</b>：转调段里的和弦级数、降号调里借用和弦的级数写法、级数里的重升重降印法、C2 / D2 与 A-、CΔ7、C°7 这类写法的播放和导出、拆散过的双音震音的播放、长音中间标了和弦的小节（按和弦名留宽，和弦框不再相叠）、尤克里里 Asus2（A2）的指法图（补上 B 音）；谱上印的和弦名和存的数据都不变。</div></li>
