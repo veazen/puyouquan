@@ -205,6 +205,9 @@ const pdfPages = buf => buf ? (buf.toString('latin1').match(/\/Type\s*\/Page[^s]
           const recOf = c => { __ld(__mk(c)); const r = __rec(); r.pgno = document.querySelectorAll('#score .pgfolio').length; r.pno = document.querySelectorAll('#score .pageno').length;
             r.st = !!song.tabStaff || (song.voxNotations || []).some(n => n === 'staff' || n === 'bass' || n === 'alto'); return r; };
           await EV(A.pg, TB11_UNDO);   /* v70.8 TB11：被测页两个示例谱改回 v70.7 原数据再对拍（见文件头 TB11_UNDO） */
+          /* v70.9.2 有意迁移（规格 docs/spec-2026-12-v709.md §5.3：与旧提交逐字节比 MusicXML 的，比较前页内 V709IO.tb2 置 0；旧页没有 V709IO 就照原样）：
+             PB1 / MX1 / MX1b 的 mxl 都在本块里取，块尾还原；tb2 只管 MusicXML 导出 / 导入，谱面、几何、JSON 不读它 */
+          const io709 = await EV(A.pg, () => { if (typeof V709IO === 'object' && V709IO && Object.prototype.hasOwnProperty.call(V709IO, 'tb2')) { const b0 = V709IO.tb2; V709IO.tb2 = 0; return b0; } return null; });
           /* v69.7 刻版质量（B 组）有意改五线谱刻版：带五线谱刻版（五线谱声部 / 联排五线谱）的谱，谱面类各项（#score、viewBox、PV_GEO / SYS_GEO——列宽变了换行也会变、
              成品快照、打印切片）窄范围放行；MusicXML、song JSON、页码 / 页号仍逐字节。纯简谱 / 六线谱的谱一项不放 */
           const V697 = ['score', 'vb', 'geo', 'sys', 'snap', 'print', 'after'], v697 = (x, ks) => ks.filter(k => !(x.st && V697.includes(k)));
@@ -259,6 +262,7 @@ const pdfPages = buf => buf ? (buf.toString('latin1').match(/\/Type\s*\/Page[^s]
           T(!bd.length && bS > 0, `MX1b [${shell}] v68.8 有意改动（ENG-6）只此一处：${CB.length} 份带「此处换行」的谱（L60 两处 / brk+pull 覆盖 / 钢琴大谱表 / TAB 独奏 / 谱行 SJG / 预设#11）的 #score、几何、成品快照、打印切片、song JSON 与基线 v68.4 逐字节相同；` +
             'MusicXML 剥掉 <print new-system="yes"/> 后与基线逐字节相同，这一句恰为「有效换行数 × part 数」个（pull 覆盖的那份 0 个、与基线整份逐字节相同）',
             bd.slice(0, 6).join(' | ') || bOK + ' 份全符 · new-system 共 ' + bS + (z709 ? ' · V709 页内置 0 共 ' + Object.keys(z709).length + ' 键' : ' · 页内没有 V709'));
+          if (io709 != null && !io709.err) await EV(A.pg, b0 => { V709IO.tb2 = b0; }, io709);
           allErrs.push(...R.errs.map(e => 'REF:' + e)); await R.close();
         } else NOREF('PB1 [' + shell + '] 跨版本对拍');
         /* 本版内：中性字段 ≡ 不带字段（JSON 当然不同，其余逐字节） */

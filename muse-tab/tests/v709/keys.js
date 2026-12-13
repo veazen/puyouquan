@@ -23,6 +23,8 @@
            v7091-fix1 页 B13 / B14 / B15 红、v7091-impl 页 B12 / B12b 红（PROJECT.md 记数）。
            v70.9.1 审核修第 3 轮加 B13b（歌词页签逐位填词、改字不逐笔重判）B13c（'N|' 键口径）：修后页实跑绿；v7091-fix2 页 B13b / B13c 红、
            mutL / mutZ 变异 B13b 红、mutN 变异（'N|' 键整键去掉歌词）B13c 红（PROJECT.md 记数）。
+           v70.9.2 互通线（TB2 / TB7）加 I0X IO1–IO8（tv_v709io，共 52 个）：实现后页实跑绿；1c0efc6 页（线上 v70.9.1，V709_GATE=all）I0X IO1–IO6 IO8 红、IO7 绿（不变量）。
+           IO8 的 music21 口径（和弦各音都带 arpeggiate 按和弦计 1）由 music21 10.5.2 xmlToChord 按类型去重定下，进门（PROJECT.md 记数）。
    gate(id)       id 在 GATED 里，或 env V709_GATE=all（修前红：第 0 步页上 V709_GATE=all 跑出红单，§7.3）。
    gateT(ctx)     断言包装（段文件用）：返回 (ok, 名称, 细节) => …——名称以编号开头；翻了门照常判；没翻门打一行 ℹ️（达标与否＋实测值），断言记绿。
    v709Set(k, v)  页内函数（install(pg) 注入为 window.v709Set；set(pg, k, v) 一步到位）：页面没有 V709（旧页、现场重生子进程用的 e828b57 页）直接返回 undefined；
@@ -80,7 +82,8 @@ const LIB10 = ['lib-os-lc6389103', 'lib-os-lc5701612', 'lib-os-lc6650166', 'lib-
 
 /* 翻门（§8.3 0a 第 5 项；Z′ 的撇号是 U+2032） */
 const GATED = ['B2', 'Z′', 'Z′b', 'F5', 'V7', 'V8a', 'V12', 'V14', 'B7', 'JL1', 'V3', 'V6', 'V8b', 'V9', 'V10', 'V11', 'V4', 'V5', 'B0', 'B1', 'B3', 'B4', 'B5', 'B6', 'B8', 'B9', 'B5b',
-  'I0', 'N3′', 'N4′', 'C1', 'V1', 'V2', 'V13', 'B10', 'B11', 'B12', 'B12b', 'B13', 'B13b', 'B13c', 'B14', 'B15'];
+  'I0', 'N3′', 'N4′', 'C1', 'V1', 'V2', 'V13', 'B10', 'B11', 'B12', 'B12b', 'B13', 'B13b', 'B13c', 'B14', 'B15',
+  'I0X', 'IO1', 'IO2', 'IO3', 'IO4', 'IO5', 'IO6', 'IO7', 'IO8'];
 const gate = id => process.env.V709_GATE === 'all' || GATED.includes(String(id));
 const gateT = ctx => (ok, nm, d) => {
   const id = String(nm).split(' ')[0];

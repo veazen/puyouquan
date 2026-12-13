@@ -317,7 +317,10 @@ async function trem2Suite(b, pg0, T) {
       const dump = async u => { const p2 = await ctx.newPage(); await p2.goto(u); await p2.waitForTimeout(800);
         const o = await p2.evaluate(A => A.map(x => { const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); document.body.appendChild(svg);
           renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(x.song))), target: svg, paperW: 870, crop: true }); const h = svg.innerHTML; svg.remove();
-          return { id: x.id, h, x: exportMusicXML(JSON.parse(JSON.stringify(x.song))) }; }), ALL); await p2.close(); return o; };
+          /* v70.9.2 有意迁移（规格 docs/spec-2026-12-v709.md §5.3）：MusicXML 与 16de944 逐字节比——页内有 V709IO 时 tb2 临时置 0 再导出，旧页照原样 */
+          const io = typeof V709IO === 'object' && !!V709IO && Object.prototype.hasOwnProperty.call(V709IO, 'tb2'), ib = io ? V709IO.tb2 : null; let xx;
+          if (io) V709IO.tb2 = 0; try { xx = exportMusicXML(JSON.parse(JSON.stringify(x.song))); } finally { if (io) V709IO.tb2 = ib; }
+          return { id: x.id, h, x: xx }; }), ALL); await p2.close(); return o; };
       const A1 = await dump(F), B1 = await dump(refU);
       /* v70.7 基线前移②（v70.8 第 0 步起改认 fixtures/v708_off_snap.json、v70.9 第 0 步起改认 v709_off_snap.json 的 trem 段，--write-snap709）：谱面与 16de944 不同的（v70.7 力度 / 连音 / 指法字形与谱面字体），改认仓库内 v70.7 快照 fixtures/v707_off_snap.json 的 trem 段（--write-snap707）；MusicXML 仍对 16de944 逐字节 */
       const V7 = V709S, n7 = [];

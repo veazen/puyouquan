@@ -138,7 +138,10 @@ const HELP = () => {
     return rec.map(r => [r[0], r[1] ? R(69 + 12 * Math.log2(r[1] / 440)) : 0, R(r[2] - t0), R(r[3]), R(r[4]), r[5]])
       .sort((a, b) => a[2] - b[2] || a[1] - b[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0) || a[3] - b[3] || a[4] - b[4] || (a[5] === b[5] ? 0 : a[5] ? 1 : -1)); };
   window.__b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return btoa(s); };
-  window.__exp = s => { const o0 = song; try { const m = migrate(JSON.parse(JSON.stringify(s))); const r = exportMIDI(m); return { mid: window.__b64(r.bytes || r), mxl: exportMusicXML(migrate(JSON.parse(JSON.stringify(s)))) }; } finally { song = o0; } };
+  /* v70.9.2 有意迁移（规格 docs/spec-2026-12-v709.md §5.3：与旧提交逐字节比 MusicXML 的，比较前页内 V709IO.tb2 置 0；旧页没有 V709IO 就照原样）：
+     __exp 只给 Z 段摘要用（Z1 对冻结的 v70.4 摘要），扫弦 / 切音的新写法由 tv_v709io IO1–IO3 管；MIDI 不受 tb2 影响 */
+  window.__exp = s => { const o0 = song, io = typeof V709IO === 'object' && !!V709IO && Object.prototype.hasOwnProperty.call(V709IO, 'tb2'), b = io ? V709IO.tb2 : null;
+    try { const m = migrate(JSON.parse(JSON.stringify(s))); const r = exportMIDI(m); if (io) V709IO.tb2 = 0; return { mid: window.__b64(r.bytes || r), mxl: exportMusicXML(migrate(JSON.parse(JSON.stringify(s)))) }; } finally { song = o0; if (io) V709IO.tb2 = b; } };
   window.__off = s => { const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); document.body.appendChild(svg); let h = null;
     try { renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(s))), target: svg, paperW: 870, crop: true }); h = svg.innerHTML; } finally { svg.remove(); }
     return h; };

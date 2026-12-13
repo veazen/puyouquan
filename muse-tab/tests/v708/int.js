@@ -68,10 +68,13 @@ const N3_HELP = () => {
       .sort((a, b) => a.w - b.w || a.m - b.m || (a.trk < b.trk ? -1 : a.trk > b.trk ? 1 : 0) || a.d - b.d); };
   window.__n3 = (s0, tieOff) => {
     const C = x => JSON.parse(JSON.stringify(x)), hasV = typeof V708 === 'object', bak = hasV ? V708.tieK : null;
+    /* v70.9.2 有意迁移（规格 docs/spec-2026-12-v709.md §5.3）：MusicXML 与 v70.7 页逐字节比——页内有 V709IO 时 tb2 临时置 0 再导出（同 tv_v709int N3′），导完还原；旧页照原样 */
+    const io = typeof V709IO === 'object' && !!V709IO && Object.prototype.hasOwnProperty.call(V709IO, 'tb2'), ib = io ? V709IO.tb2 : null;
     if (hasV && tieOff) V708.tieK = 0;
     try {
       let xml, mid; const o0 = song;
-      try { xml = exportMusicXML(migrate(C(s0))); } catch (e) { xml = 'ERR ' + e.message; } finally { song = o0; }
+      if (io) V709IO.tb2 = 0;
+      try { xml = exportMusicXML(migrate(C(s0))); } catch (e) { xml = 'ERR ' + e.message; } finally { song = o0; if (io) V709IO.tb2 = ib; }
       try { mid = Array.from(exportMIDI0(migrate(C(s0))).bytes).join(','); } catch (e) { mid = 'ERR ' + e.message; } finally { song = o0; }
       if (tieOff) return { xml, mid };
       const json = JSON.stringify(migrate(C(s0)));

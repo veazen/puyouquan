@@ -563,7 +563,10 @@ const HELP = () => {
       try { exportPNG(2); } finally { window.Image = OI; }
       /* v69.6 放行口径：PNG 是 encodeURIComponent 过的 SVG 串（CSS 变量已解析成色值）——解开再过 __v696，同一函数两页都跑 */
       { const m = /^data:image\/svg\+xml;charset=utf-8,/.exec(src || ''); let x = src || ''; if (m) { try { x = m[0] + decodeURIComponent(x.slice(m[0].length)); } catch (_) {} } o.png = __h(x); } }
-    let x = ''; try { x = exportMusicXML(song) || ''; } catch (e) { x = 'ERR ' + e.message; }
+    /* v70.9.2 有意迁移（规格 docs/spec-2026-12-v709.md §5.3：与旧提交逐字节比 MusicXML 的，比较前页内 V709IO.tb2 置 0；旧页没有 V709IO 就照原样），导完还原；
+       __recZ 只给 PAZ 用，扫弦 / 切音的新写法由 tv_v709io IO1–IO3 管 */
+    let x = ''; { const io = typeof V709IO === 'object' && !!V709IO && Object.prototype.hasOwnProperty.call(V709IO, 'tb2'), b0 = io ? V709IO.tb2 : null; if (io) V709IO.tb2 = 0;
+      try { x = exportMusicXML(song) || ''; } catch (e) { x = 'ERR ' + e.message; } finally { if (io) V709IO.tb2 = b0; } }
     /* v69.2 互操作 P0 放行口径（只此一处）：TAB part 首小节 <attributes> 里旧顺序「<staff-details>…</staff-details><clef>TAB</clef>」改写成新顺序再比——
        基线页（旧顺序）被换成新顺序，被测页本来就是新顺序（无匹配，原样）；其余任何字节不同照旧判红。顺序本身由 tv_xsd X1 / X5 守 */
     x = x.replace(/(<staff-details>(?:(?!<\/staff-details>)[\s\S])*<\/staff-details>)(<clef><sign>TAB<\/sign><line>5<\/line><\/clef>)/g, '$2$1'); x = __v694(x); o.mxl = __h(x);

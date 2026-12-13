@@ -103,7 +103,10 @@ const HELP = () => {
   window.__off = s => { const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); document.body.appendChild(svg); let h = null;
     try { renderOffscreen({ song: migrate(JSON.parse(JSON.stringify(s))), target: svg, paperW: 870, crop: true }); h = svg.innerHTML; } finally { svg.remove(); }
     return h; };
-  window.__xml = s => { const o0 = song; try { return exportMusicXML(migrate(JSON.parse(JSON.stringify(s)))); } finally { song = o0; } };
+  /* v70.9.2 有意迁移（规格 docs/spec-2026-12-v709.md §5.3：与旧提交逐字节比 MusicXML 的，比较前页内 V709IO.tb2 置 0；旧页没有 V709IO 就照原样）：
+     __xml 只给 Z1 用（两页同一 helper），扫弦 / 切音的新写法由 tv_v709io IO1–IO3 管 */
+  window.__xml = s => { const o0 = song, io = typeof V709IO === 'object' && !!V709IO && Object.prototype.hasOwnProperty.call(V709IO, 'tb2'), b = io ? V709IO.tb2 : null;
+    if (io) V709IO.tb2 = 0; try { return exportMusicXML(migrate(JSON.parse(JSON.stringify(s)))); } finally { song = o0; if (io) V709IO.tb2 = b; } };
   /* 夹具：单声部五线谱，tempo 60，n 小节 × 4 个四分音符（1 2 3 4） */
   window.__V = (deg, dur, x) => Object.assign({ dur: dur || 4, dotted: false, deg, acc: '', oct: 0, lyrics: [], tie: false }, x || {});
   window.__mk = (n, o) => { o = o || {}; const nv = o.nv || 1, nts = o.nts || Array(nv).fill('staff');

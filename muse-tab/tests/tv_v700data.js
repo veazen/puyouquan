@@ -15,6 +15,11 @@
    基线（CI 没有 6d8d6f8 的历史，零差异对拍读文件，同 §1 第 8 条口径）：fixtures/v700data_base.json 由 `node tv_v700data.js --write-base` 用
    git show 6d8d6f8:muse-tab/index.html 与 6d8d6f8:api/kindname.js 生成（基线 16 预设原始 JSON、曲库 10 首数据摘要、基线导出摘要、基线谱名 / pzOf / 音轨名推乐器）。
    修前红：MUSETAB_URL=file://<6d8d6f8 编辑器副本> MUSETAB_API=<6d8d6f8 的 api/server.js> 复跑，D1–D7 各段至少一条红。
+   v70.9.2 互通线 TB2（规格 docs/spec-2026-12-v709.md §5.4）：`node tv_v700data.js --write-base709` 用被测页（V709IO 全 1）导出基线里存下的预设 0 / 1 / 3 / 4 JSON（D1e 同一份数据），
+   MusicXML 的 sha 写进新段 out709（MIDI 不前移；只改这一段，其余逐字节不动）；`--write-base` 照旧按 6d8d6f8 生成全表、原样保留 out709。
+   D1e 拆两条：D1e① 页内 V709IO.tb2＝0（页内没有 V709IO 就直接比）时 16 预设＋曲库 MIDI / MusicXML＝out；D1e② 缺省（tb2＝1）时这 4 个预设的 MusicXML＝out709，
+   其余 12 个预设与曲库 MusicXML、全部 MIDI 仍＝out，且这 4 个与 tb2＝0 导出的差别只有六线谱列上的 <arpeggiate>、首音 <articulations><staccato/> 与一条 pyq-strum（逐首计数：
+   预设 0 多 3 列 arpeggiate、预设 1 多 56 列 arpeggiate＋8 列 staccato、预设 3 多 24 列、预设 4 多 28 列，各多 1 条 pyq-strum；基线 JSON 的 strum / mute 列数同此、其余 12 个为 0）。
    env：MUSETAB_URL 编辑器、MUSETAB_API 服务端 server.js（默认仓库 api/server.js）、CHROMIUM_PATH。 */
 'use strict';
 const { chromium } = require('playwright');
@@ -24,6 +29,9 @@ const http = require('http');
 
 const ROOT = path.resolve(__dirname, '../..');
 const WRITE = process.argv.includes('--write-base');
+const WRITE709 = process.argv.includes('--write-base709');   /* v70.9.2 互通线：只写 out709 段 */
+const IO709 = [0, 1, 3, 4];   /* 带扫弦的 4 个预设（基线 JSON 下标） */
+const IO709_WANT = { 0: { arp: 3, st: 0 }, 1: { arp: 56, st: 8 }, 3: { arp: 24, st: 0 }, 4: { arp: 28, st: 0 } };   /* 规格 §5.4：只许多出的列数 */
 const BASE_COMMIT = '6d8d6f84ae84c0a64818b7d0327cb7e73a45770e';
 const BASE_F = path.join(__dirname, 'fixtures/v700data_base.json');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'pyq_v700d_'));
@@ -186,7 +194,20 @@ async function publish(ck, id, data) {
 const PAGE_HELPERS = () => {
   window.__b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return btoa(s); };
   window.__exp = s => { const m = migrate(JSON.parse(JSON.stringify(s))); const r = exportMIDI(m); return { mid: window.__b64(r.bytes || r), mxl: exportMusicXML(migrate(JSON.parse(JSON.stringify(s)))) }; };
+  /* v70.9.2 TB2：页内 V709IO.tb2 临时置 0 导出（没有 V709IO 的页照常导出），导完还原 */
+  window.__exp0 = s => { const io = typeof V709IO === 'object' && !!V709IO && Object.prototype.hasOwnProperty.call(V709IO, 'tb2'), b = io ? V709IO.tb2 : null;
+    if (io) V709IO.tb2 = 0; try { return window.__exp(s); } finally { if (io) V709IO.tb2 = b; } };
+  window.__io709 = () => typeof V709IO === 'object' && V709IO ? JSON.stringify(V709IO) : null;
 };
+/* v70.9.2 TB2：六线谱 part（id T…）里的列（非倚音的音一组，<chord/> 并入前一组）——数「带 arpeggiate 的列」与 staccato */
+const tabStrumCount = x => { let arp = 0, st = 0; const re = /<part id="(T\d+)">([\s\S]*?)<\/part>/g; let m;
+  while ((m = re.exec(x))) { let cur = null; (m[2].match(/<note\b[\s\S]*?<\/note>/g) || []).forEach(n => { if (/<grace\b/.test(n)) return;
+      if (!(/<chord\/>/.test(n) && cur)) { cur = { a: false }; }
+      if (/<arpeggiate\b/.test(n) && !cur.a) { cur.a = true; arp++; } st += (n.match(/<staccato\/>/g) || []).length; }); }
+  return { arp, st, ps: (x.match(/<miscellaneous-field name="pyq-strum">/g) || []).length }; };
+/* tb2＝1 导出去掉 TB2 的三样东西（六线谱 part 里的 arpeggiate 与首音 staccato 块、pyq-strum 一条、因此空掉的 <miscellaneous>）后应＝tb2＝0 导出 */
+const strip709 = x => x.replace(/<part id="T\d+">[\s\S]*?<\/part>/g, p => p.replace(/<arpeggiate(?: direction="(?:up|down)")?\/>/g, '').replace(/<articulations><staccato\/><\/articulations>/g, ''))
+  .replace(/<miscellaneous-field name="pyq-strum">[^<]*<\/miscellaneous-field>/g, '').replace(/<miscellaneous><\/miscellaneous>/g, '');
 async function openEditor(b, q) {
   const ctx = await b.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
   const pg = await ctx.newPage(); pg.on('pageerror', e => errs.push('PAGEERR:' + e.message));
@@ -217,8 +238,26 @@ async function writeBase(b) {
   await pg._ctx.close();
   const json = { commit: BASE_COMMIT, note: '由 node tv_v700data.js --write-base 用 git show ' + BASE_COMMIT.slice(0, 7) + ' 的 muse-tab/index.html 与 api/kindname.js 生成；CI 直接读本文件',
     nwInsts: base.nwInsts, instPq: base.instPq, instIcon: base.instIcon, inst: base.inst, instFam: base.instFam, presets: base.presets, libSha, out, kind, ik };
+  /* v70.9.2：out709 由 --write-base709 单独写，这里原样保留 */
+  try { const prev = JSON.parse(fs.readFileSync(BASE_F, 'utf8')); if (prev && prev.out709) { json.out709 = prev.out709; json.out709Note = prev.out709Note; } } catch (_) {}
   fs.writeFileSync(BASE_F, JSON.stringify(json));
   console.log('写入 ' + path.relative(ROOT, BASE_F) + '：预设 ' + base.presets.length + ' · 曲库 ' + LIB.length + ' · 导出摘要 ' + Object.keys(out).length + ' · 谱名 ' + Object.keys(kind).length);
+}
+
+/* ========== --write-base709（v70.9.2 互通线 TB2，规格 §5.4）：被测页（V709IO 全 1）导出基线 JSON 的预设 0 / 1 / 3 / 4，MusicXML sha 写进 out709；其余各段逐字节不动 ========== */
+async function writeBase709(b) {
+  const pg = await openEditor(b);
+  const io = await pg.evaluate(() => window.__io709());
+  let ok = false; try { const o = JSON.parse(io || 'null'); ok = !!o && Object.keys(o).length > 0 && Object.values(o).every(v => v === 1); } catch (_) {}
+  if (!ok) { await pg._ctx.close(); throw new Error('--write-base709 要在 V709IO 全为 1 的页上跑：页内 V709IO＝' + io); }
+  const out709 = {};
+  for (const i of IO709) { const e = await pg.evaluate(s => window.__exp(s), BASE.presets[i].data); out709['preset:' + i] = { mxl: sha(e.mxl) }; }
+  await pg._ctx.close();
+  const raw = JSON.parse(fs.readFileSync(BASE_F, 'utf8'));
+  raw.out709 = out709;
+  raw.out709Note = '由 node tv_v700data.js --write-base709 用 V709IO 全 1 的被测页导出 presets[' + IO709.join(', ') + ']（MusicXML sha；MIDI 不前移，仍读 out）；--write-base 原样保留本段';
+  fs.writeFileSync(BASE_F, JSON.stringify(raw));
+  console.log('写入 ' + path.relative(ROOT, BASE_F) + ' 的 out709：' + IO709.map(i => '预设 ' + i + ' ' + out709['preset:' + i].mxl.slice(0, 12)).join(' · '));
 }
 
 /* §4.3 别名：[音轨名, 期望 instKey（''＝不认）] */
@@ -245,6 +284,7 @@ const ALIAS_ALL = () => ALIAS.map(x => x[0]);
   let srv = null;
   try {
     if (WRITE) { await writeBase(b); return; }
+    if (WRITE709) { await writeBase709(b); return; }
     const pg = await openEditor(b);
     const hasFn = await pg.evaluate(() => ({ gm: typeof gmProgFor === 'function', fix: typeof lbIntentFix === 'function', io: typeof PQ_KIND.intentOf === 'function' }));
 
@@ -316,11 +356,26 @@ const ALIAS_ALL = () => ALIAS.map(x => x[0]);
       /* v70.8 曲库重导后剥字段也回不到基线种子的 4 首（骊歌 / 阿特拉斯 / 城市 / 侏儒，见下）——点名，多一首少一首都红 */
       const V708_LIB_RE = ['lib-os-lc6650166', 'lib-os-lc4985985', 'lib-os-lc4985973', 'lib-os-lc6838113'];
       let n = 0, anyIntent = false;
+      /* v70.9.2 互通线 TB2（规格 §5.4）：D1e① 在 V709IO.tb2＝0 下导出（全部＝out）；D1e② 缺省（tb2＝1）——4 个扫弦预设 MusicXML＝out709、只多 TB2 的三样，其余＝out */
+      const exBad1 = [], diff709 = [], cnt709 = {}, has709 = !!BASE.out709;
+      const io709 = await pg.evaluate(() => window.__io709());
       for (let i = 0; i < BASE.presets.length; i++) {
-        const e = await pg.evaluate(s => window.__exp(s), BASE.presets[i].data), w = BASE.out['preset:' + i]; n++;
+        const e = await pg.evaluate(s => window.__exp0(s), BASE.presets[i].data), w = BASE.out['preset:' + i]; n++;
         if (/pyq-intent/.test(e.mxl)) anyIntent = true;
         if (sha(e.mid) !== w.mid) exBad.push(BASE.presets[i].name + ' MIDI'); if (sha(e.mxl) !== w.mxl) exBad.push(BASE.presets[i].name + ' MusicXML');
+        const e1 = await pg.evaluate(s => window.__exp(s), BASE.presets[i].data);
+        if (sha(e1.mid) !== w.mid) exBad1.push(BASE.presets[i].name + ' MIDI');
+        if (IO709.includes(i)) {
+          const w9 = has709 && BASE.out709['preset:' + i];
+          if (!w9 || sha(e1.mxl) !== w9.mxl) exBad1.push(BASE.presets[i].name + ' MusicXML≠out709');
+          const c = tabStrumCount(e1.mxl), c0 = tabStrumCount(e.mxl), W = IO709_WANT[i]; cnt709[i] = c;
+          if (strip709(e1.mxl) !== e.mxl) diff709.push(BASE.presets[i].name + ' 去掉 TB2 三样后≠tb2＝0 导出');
+          if (c.arp - c0.arp !== W.arp || c.st - c0.st !== W.st || c.ps - c0.ps !== 1) diff709.push(BASE.presets[i].name + ' 多出 ' + JSON.stringify({ arp: c.arp - c0.arp, st: c.st - c0.st, ps: c.ps - c0.ps }) + '≠' + JSON.stringify(Object.assign({ ps: 1 }, W)));
+        } else if (sha(e1.mxl) !== w.mxl) exBad1.push(BASE.presets[i].name + ' MusicXML');
       }
+      /* 基线 JSON 的扫弦 / 切音列数（规格 §5.4「已核」）：预设 0 / 1 / 3 / 4 为 3 / 56 / 24 / 28、预设 1 切音 8，其余 12 个为 0 */
+      const sm = BASE.presets.map(p => { let st = 0, mu = 0; (p.data.measures || []).forEach(m => (m.tabs || []).forEach(cs => (cs || []).forEach(c => { if (c && c.strum) st++; if (c && c.mute) mu++; }))); return [st, mu]; });
+      const smOk = sm.every((x, i) => IO709.includes(i) ? (x[0] === IO709_WANT[i].arp && x[1] === IO709_WANT[i].st) : (!x[0] && !x[1]));
       for (const x0 of LIB) {
         /* v70.4 有意迁移：曲库重建后阿特拉斯 / 侏儒带双音震音 col.trem2（新可选字段）——「旧谱」＝去掉 trem2（去掉后与基线种子逐字节相同，导出与基线编辑器逐字节相同）；
            带 trem2 的导出（tremolo start / stop、交替发声）由 tv_trem W9 / W10 验收，基线文件不动 */
@@ -339,13 +394,20 @@ const ALIAS_ALL = () => ALIAS.map(x => x[0]);
           delete c.accShow; delete c.dyn2; delete c.dyn2To; delete c.artic2; if (c.acc === 'n') c.acc = '';
           (c.adds || []).forEach(a => { if (!a) return; delete a.accShow; if (a.acc === 'n') a.acc = ''; }); })); });
         if (sha(JSON.stringify(x.data)) !== BASE.libSha[x.id]) { if (V708_LIB_RE.includes(x.id)) reSkip.push(x.id); else libMiss.push(x.id); continue; }
-        const e = await pg.evaluate(s => window.__exp(s), x.data), w = BASE.out['lib:' + x.id]; n++;
+        const e = await pg.evaluate(s => window.__exp0(s), x.data), w = BASE.out['lib:' + x.id]; n++;
         if (/pyq-intent/.test(e.mxl)) anyIntent = true;
         if (sha(e.mid) !== w.mid) exBad.push(x.title + ' MIDI'); if (sha(e.mxl) !== w.mxl) exBad.push(x.title + ' MusicXML');
+        const e1 = await pg.evaluate(s => window.__exp(s), x.data);
+        if (sha(e1.mid) !== w.mid) exBad1.push(x.title + ' MIDI'); if (sha(e1.mxl) !== w.mxl) exBad1.push(x.title + ' MusicXML');
       }
       T(BASE.presets.length === 16 && LIB.length === 10 && !libMiss.length && reSkip.slice().sort().join() === V708_LIB_RE.slice().sort().join() && n === 26 - V708_LIB_RE.length && !exBad.length && !anyIntent,
-        'D1e 旧谱（基线 16 预设原始 JSON＋曲库 lib-os-* 10 首去掉 v70.8 新字段，migrate 后）MIDI / MusicXML 与基线 6d8d6f8 编辑器逐字节相同（' + n + ' 份 × 2；v70.8 重导有非字段变化的 4 首点名跳过，老数据由 tv_v708int N3 守），不出现 pyq-intent',
-        JSON.stringify({ n, exBad: exBad.slice(0, 8), libMiss, reSkip, anyIntent }));
+        'D1e① 旧谱（基线 16 预设原始 JSON＋曲库 lib-os-* 10 首去掉 v70.8 新字段，migrate 后）在 V709IO.tb2＝0 下（页内没有 V709IO 就直接比）MIDI / MusicXML 与基线 6d8d6f8 编辑器逐字节相同（' + n + ' 份 × 2；v70.8 重导有非字段变化的 4 首点名跳过，老数据由 tv_v708int N3 守），不出现 pyq-intent',
+        JSON.stringify({ n, exBad: exBad.slice(0, 8), libMiss, reSkip, anyIntent, V709IO: io709 }));
+      console.log('ℹ️ D1e② 扫弦预设 tb2＝1 导出（六线谱带 arpeggiate 的列 / staccato / pyq-strum）：' + IO709.map(i => '预设 ' + i + ' ' + JSON.stringify(cnt709[i] || null)).join(' · '));
+      T(has709 && smOk && !exBad1.length && !diff709.length && n === 26 - V708_LIB_RE.length,
+        'D1e② 同一批旧谱在缺省 V709IO（tb2＝1）下：预设 0 / 1 / 3 / 4 的 MusicXML＝out709（--write-base709），与 tb2＝0 导出只差六线谱列上的 arpeggiate、首音 staccato 与 1 条 pyq-strum（多 3 / 56＋切音 8 / 24 / 28 列）；'
+        + '其余 12 个预设与曲库 MusicXML、全部 MIDI 仍＝out（MIDI 不前移）；基线 JSON 扫弦 3 / 56 / 24 / 28 列、切音 8 列，其余 12 个 0',
+        JSON.stringify({ has709, smOk, sm: sm.map(x => x.join('/')).join(' '), exBad1: exBad1.slice(0, 8), diff709 }));
     });
 
     /* ================= D2 按音轨名认乐器 ================= */
@@ -655,7 +717,7 @@ const ALIAS_ALL = () => ALIAS.map(x => x[0]);
     try { if (srv) srv.p.kill(); } catch (_) {}
     await b.close();
     try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (_) {}
-    if (!WRITE) {
+    if (!WRITE && !WRITE709) {
       const pe = errs.filter(e => !/ResizeObserver|favicon|net::ERR/.test(e));
       if (pe.length) console.log('页面错误：' + pe.slice(0, 5).join(' | '));
       console.log('\n' + pass + '/' + total + ' 通过');

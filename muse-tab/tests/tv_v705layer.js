@@ -284,7 +284,9 @@ const X_TAB = HEAD(['P1'], `<part id="P1"><measure number="1">${TABATT}${TN(1, 0
     if (want('X')) {
       { const ru = refUrl(); if (!ru) T(false, 'X1 基线页取不到');
         else { const R = await open(b, ru), bad = [];
-          const ex = p => EV(p, () => PRESETS.map(pr => { const o0 = song; try { return exportMusicXML(pr.make()); } finally { song = o0; } }));
+          /* v70.9.2 有意迁移（规格 docs/spec-2026-12-v709.md §5.3：与旧提交逐字节比 MusicXML 的，比较前页内 V709IO.tb2 置 0；旧页没有 V709IO 就照原样），导完还原 */
+          const ex = p => EV(p, () => { const io = typeof V709IO === 'object' && !!V709IO && Object.prototype.hasOwnProperty.call(V709IO, 'tb2'), b0 = io ? V709IO.tb2 : null; if (io) V709IO.tb2 = 0;
+            try { return PRESETS.map(pr => { const o0 = song; try { return exportMusicXML(pr.make()); } finally { song = o0; } }); } finally { if (io) V709IO.tb2 = b0; } });
           await EV(pg, TB11_UNDO);   /* v70.8 TB11：被测页两个示例谱改回 v70.7 原数据再对拍（见 TB11_UNDO） */
           const a = await ex(pg), z = await ex(R.pg); await R.ctx.close();
           if (!Array.isArray(a) || !Array.isArray(z) || a.length !== z.length) bad.push('取导出失败');
