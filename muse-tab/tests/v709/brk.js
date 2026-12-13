@@ -36,6 +36,11 @@
    B12b（审核修第 2 轮 GEO2-3）同 B12 ①，扫 400–1150 每 5px（<520 时离屏版宽钳在 520，用 layout.scale 排到目标引擎版宽，同复审② 口径）
    B13（审核修第 2 轮 F1）歌词页编辑态也守页数：旧外壳 1280×800 打开 EX10 送别（歌谱）（版宽 569，护栏退回底的那一带）——成品 1 页；点歌词页签（先断言可见、点得中）仍 1 页；
       在歌词页签里改第 16 / 15 / 13 小节的歌词每次仍 1 页（3+3+3+3+3+1）；退出、再进都 1 页；先进歌词页签再载入这份谱（歌词态里第一次排）也 1 页
+   B13b（审核修第 3 轮 R3-1 / R3-2）歌词页签里逐位填词、改字不逐笔重判：旧外壳 1280×800，EX10 送别（歌谱）@550 清空末 2 小节、侏儒 @669（130%）清空末 8 小节第 1 声部歌词，
+      进歌词页签（先断言可见再点）逐位填字、再逐位改字——改字每笔 0 个强制段；填字简谱声部 0 段、五线谱声部只有末三行的空位每笔至多判一次（墨迹进天际线 / avPads）；
+      0 段的笔 renderCore ≤2 遍、判的笔 ≤6 遍；退出后 #score 与冷开逐字节相同
+   B13c（审核修第 3 轮 R3-1）'N|' 键口径：同两份谱进歌词页签，末三行一个空位依次填字、改字、加延长线，断行不变时——简谱声部三步都不换 'N|' 键；
+      五线谱声部填字换键、改字与加延长线不换；成品键每步都换
    B14（审核修第 2 轮 F2）护栏判定次数（确定性，不计时）：新外壳 1440×900 打开侏儒（lib-os-lc6838113）、内容大小 130%（版宽 669，保留硬 T、末行独占末页）——
       载入后第 1 小节第一次落音（会补写 mixer['vox:0']）不判；末行改音（新内容）每笔至多判 1 次、renderCore ≤4 遍；撤销回到见过的内容（换了 song 对象、同一窗口）不判；
       判 = 有一遍 renderCore 在 HT_FORCE 非空时进入；每步之后 #score 与同页新窗口冷开逐字节相同
@@ -45,13 +50,15 @@
    修前红（§7.3）：MUSETAB_URL＝第 0 步页（git show v709-0r:muse-tab/index.html 的副本）、V709_GATE=all——a 必红 B1 B3 B6 B8 B9，守门 B2 B7 须绿。
    v70.9.1 修前红：MUSETAB_URL＝bc319da 页（线上 v70.9，git show bc319da:muse-tab/index.html 的副本）——B10、B11 红；A2 两处改动各回退其一的变异页上两条也红（PROJECT.md 记数）。
    审核修第 1 轮修前红：bc319da 页 B12 ② 红（送别 547–573 末行孤小节，查不成护栏）；v7091-impl 页 B12 ① 红（送别 567–573 由 1 页变 2 页）（PROJECT.md 记数）。
-   审核修第 2 轮修前红：v7091-fix1 页 B13 红（歌词页签里改末三行歌词后 2 页）、B14 红（第一次落音、撤销都判）；B12 / B12b 改本页自比较后 v7091-impl 页（没有 HT_FORCE，退回对线上 v70.9 页比）仍红。 */
+   审核修第 2 轮修前红：v7091-fix1 页 B13 红（歌词页签里改末三行歌词后 2 页）、B14 红（第一次落音、撤销都判）；B12 / B12b 改本页自比较后 v7091-impl 页（没有 HT_FORCE，退回对线上 v70.9 页比）仍红。
+   审核修第 3 轮修前红：v7091-fix2 页 B13b 红（EX10 填字每笔判一次）、B13c 红（简谱声部填字换 'N|' 键）；只查本页键的变异（mutL）、lz 恒假的变异（mutZ）B13b 红（改字也每笔判）；
+   复核人原式「'N|' 键整键去掉歌词」的变异（mutN）B13c 红（五线谱声部填字不换键）（PROJECT.md 记数）。 */
 const fs = require('fs'), path = require('path');
 const K9 = require('./keys.js');
 const GC = require('../geom_census.js');
 const SS = require('../snap_src.js');
 const V7081 = { commit: 'e828b574c9bbd4cc70ae252b4e100d2c6f22bf79', blob: '3190a818eab1a253cf2afba3beb13c7ea7aa2101' };   /* 线上 v70.8.1（e828b57:muse-tab/index.html） */
-const IDS = ['B0', 'B1', 'B2', 'B3', 'B4', 'B5', 'B5b', 'B6', 'B7', 'B8', 'B9', 'B10', 'B11', 'B12', 'B12b', 'B13', 'B14', 'B15'];
+const IDS = ['B0', 'B1', 'B2', 'B3', 'B4', 'B5', 'B5b', 'B6', 'B7', 'B8', 'B9', 'B10', 'B11', 'B12', 'B12b', 'B13', 'B13b', 'B13c', 'B14', 'B15'];
 /* B10 豁免计数上限门（v70.9.1 修后页实测；只降不升——哪一条修好了就把对应的数调低，不许为了转绿调高）：
    (a) 两行以内短谱 3 处（两只老虎（双声部）种子与 EX3 @791、EX6 反复与段落示例 @580）；(b) 硬约束内躲不开、末页不止这一行 1 处（圣母颂 @580 全曲每行 1 小节）；
    (c) 同 (b) 但末页只剩这一行 4 处（审核修第 1 轮 GEO-2 从 (b) 拆出：圣母颂 @669 / 621、城市 @621 / 580——末两小节刚杆放得下、只是 f 超 0.5，放宽末行 f 上限能各省一页，
@@ -604,6 +611,115 @@ module.exports = {
       T(v1 && v2 && !!t1 && ok.every(Boolean),
         'B13 歌词页编辑态也守页数：旧外壳 1280×800 打开 EX10 送别（歌谱）（版宽 569），成品、进歌词页签（先断言可见再点）、歌词页签里改第 16 / 15 / 13 小节歌词、退出、再进、在歌词页签里载入——每一步都是 3+3+3+3+3+1、1 页',
         (v1 && v2 ? '' : '歌词页签不可见 / 点不中｜') + (t1 ? '' : '没有可点的别的页签｜') + log.join('；'));
+    }
+
+    /* ===== B13b / B13c：歌词页签里逐位填词、改字（v70.9.1 审核修第 3 轮 R3-1 / R3-2；确定性，不计时） =====
+       旧外壳 1280×800、固定版宽 scale＝870/W 的两份谱：EX10 送别（歌谱）@550 清空末 2 小节、侏儒（lib-os-lc6838113）@669（＝130%）清空末 8 小节——第 1 声部有音的列
+       lyrics＝[]、删 syl（写到一半的谱）。两份在这个版宽都有硬 T 候选，第 2 轮页在歌词页签里给末三行空位填字时护栏每字判一次。
+       B13b（行为）：载入（成品态）→ 进歌词页签（先断言可见、点得中再点）→ 按顺序给每个空位填一个字 → 再逐位改字；renderCore 包一层计数（同 B14：强制段＝外层不强制、
+         这一遍在 HT_FORCE 非空时进入）。① 改字每笔 0 段；② 填新字：简谱声部（EX10）每笔 0 段，五线谱声部（侏儒）只有落在末三行（共有末一行起）的空位每笔至多判一次（≤2 段）、
+         其余 0 段——五线谱行的歌词墨迹进天际线 / avPads，空位填上字会改行高，'N|' 键对五线谱声部留着「哪几段有字」（见 B13c）；③ 0 段的笔 renderCore ≤2 遍（v7091-fix1 页
+         lyrfill 实测每笔 1–2 遍：补行距随新字多收敛一遍；同 B14 撤销口径），判的笔 ≤6 遍（本遍＋强制排两遍各 ≤2）；④ 做完退出歌词页签（点别的页签，先断言可见），
+         #score 与另开一页冷开同一份谱逐字节相同、页数相同。修前红：v7091-fix2 页（EX10 新填每笔判一次）、只查本页键的变异（mutL）与 lz 恒假的变异（mutZ）——改字也每笔判。
+       B13c（'N|' 键口径）：同样两份谱进歌词页签，末三行取一个空位，依次填字、改字（同宽）、加延长线（syl 位 2，不改列宽），每步取 layoutSystems() 的硬 T 候选——
+         断行键 kb（'N|' 键第 2–4 段）不变时：① 简谱声部三步都不换 'N|' 键；② 五线谱声部填字换键、改字与加延长线不换；③ 成品键每步都换（摘要带歌词）。
+         修前红：v7091-fix2 页 ①（数组长度进摘要）、复核人原式「整键去掉歌词」的变异（mutN）② */
+    if (ctx.want('B13b') || ctx.want('B13c')) {
+      const zw = SEED.find(x => x.id === 'lib-os-lc6838113'), ex10 = EX.find(e => /送别（歌谱）/.test(e.name));
+      const CASES = [{ nm: 'EX10 送别（歌谱）', s: ex10 && ex10.song, W: 550, K: 2, staff: false }, { nm: '侏儒', s: zw && zw.song, W: 669, K: 8, staff: true }];
+      /* 清空末 K 小节第 1 声部有音的列的歌词与音节位；返回谱与空位表 */
+      const prep = cs => { const s0 = JSON.parse(J(cs.s)); s0.layout = Object.assign({}, s0.layout || {}, { fixed: true, scale: 870 / cs.W });
+        const n = s0.measures.length, slots = [];
+        for (let mi = n - cs.K; mi < n; mi++) (s0.measures[mi].voxes[0] || []).forEach((c, ci) => { if (c && c.deg > 0) { c.lyrics = []; delete c.syl; slots.push([mi, ci]); } });
+        return { s0, slots }; };
+      const [E, C] = await Promise.all([ctx.open('x=1&shell=classic', { w: 1280, h: 800 }), ctx.open('x=1&shell=classic', { w: 1280, h: 800 })]), P = E.pg;
+      const init = () => {
+        try { localStorage.setItem('musetab-humanize', 'off'); } catch (_) {}
+        window.__b13bVis = q => { const e = typeof q === 'string' ? document.querySelector(q) : q; if (!e || !e.isConnected) return false; const r = e.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) return false;
+          if (getComputedStyle(e).visibility !== 'visible') return false;
+          for (let x = e; x && x.nodeType === 1; x = x.parentElement) { const cs = getComputedStyle(x); if (cs.display === 'none' || cs.opacity === '0') return false; }
+          const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!h && (h === e || e.contains(h)); };
+        window.__b13bH = s => { s = String(s); let h1 = 0xdeadbeef, h2 = 0x41c6ce57; for (let i = 0; i < s.length; i++) { const ch = s.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
+          h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909); h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+          return (h2 >>> 0).toString(16) + (h1 >>> 0).toString(16) + ':' + s.length; };
+        window.__b13bLoad = j => { addDoc(migrate(JSON.parse(j)), () => {}); while (docs.length > 1) closeDocAt(0); try { closeModal(); } catch (_) {} render(); };
+        /* 中性选区后重画再取 #score（同 B14） */
+        window.__b13bSnap = () => { try { sel = { mi: 0, row: 'vox', vi: 0, ci: 0, si: 1 }; selRange = null; blurSel = true; noteSel = []; barSel = null; measureSel = null; measureRange = null; lyrSel = null; } catch (_) {}
+          render(); return { h: __b13bH(document.getElementById('score').innerHTML), n: PV_GEO.n, pw: PAGE_W, lyr: !!LYR_ALL }; };
+        /* 硬 T 候选：'N|' 键＝'N|'＋PAGE_W|底|硬 T|＋摘要；from＝共有末一行起点（底断行倒数第 4 个断点） */
+        window.__b13bHt = () => { const S = layoutSystems(), h = S.ht; if (!h || !h.kn) return null; const p = h.kn.split('|'), B = p[2].split(',').map(Number);
+          return { kb: p.slice(1, 4).join('|'), kn: h.kn, k: String(h.k).replace(/^L\|/, ''), lz: !!h.lz, v: h.v, from: B[B.length - 4] }; };
+        window.__b13bSet = (mi, ci, t, code) => mutate(() => { lyrSet(song.measures[mi].voxes[0][ci], 0, t, code); });
+        return true; };
+      await Promise.all([EV(P, init), EV(C.pg, init)]);
+      await EV(P, () => { if (!window.__b13bWrap) { const o = renderCore, st = []; window.__b13bC = { rc: 0, f: 0 };
+        window.renderCore = function () { const F = typeof HT_FORCE !== 'undefined' ? HT_FORCE : null; window.__b13bC.rc++; if (F != null && st.length && st[st.length - 1] == null) window.__b13bC.f++;
+          st.push(F); try { return o.apply(this, arguments); } finally { st.pop(); } }; window.__b13bWrap = true; } return true; });
+      const LYR = '.ltab[data-t="lyr"]';
+      const enter = async () => { const v = await EV(P, q => __b13bVis(q), LYR); if (v === true) { await P.click(LYR); await P.waitForTimeout(250); } return v === true; };
+      const leave = async () => { const t = await EV(P, () => { const b = [...document.querySelectorAll('.ltab')].find(x => x.dataset.t && x.dataset.t !== 'lyr' && __b13bVis(x)); return b ? b.dataset.t : null; });
+        if (t) { await P.click('.ltab[data-t="' + t + '"]'); await P.waitForTimeout(250); } return t; };
+      const toProduct = async () => { if (await EV(P, () => activeTab === 'lyr')) return leave(); return 'no-op'; };
+      const CH = '一二三四五六七八九十'.split('');
+      if (ctx.want('B13b')) {
+        const log = [], bad = [];
+        for (const cs of CASES) {
+          if (!cs.s) { bad.push(cs.nm + ' 没有样本'); continue; }
+          const { s0, slots } = prep(cs);
+          await toProduct(); await EV(P, j => __b13bLoad(j), J(s0));
+          const v = await enter();
+          const h0 = await EV(P, () => __b13bHt()), lyr0 = await EV(P, () => !!LYR_ALL && activeTab === 'lyr');
+          if (v !== true || lyr0 !== true || !h0 || h0.err) { bad.push(cs.nm + (v !== true ? ' 歌词页签不可见 / 点不中' : !lyr0 ? ' 没进歌词页' : ' 歌词页里没有硬 T 候选 ' + J(h0))); continue; }
+          const R = [], stroke = (mi, ci, t) => EV(P, a => { window.__b13bC.rc = 0; window.__b13bC.f = 0; __b13bSet(a.mi, a.ci, a.t);
+            return { rc: window.__b13bC.rc, f: window.__b13bC.f, n: PV_GEO.n, lyr: !!LYR_ALL, got: ((song.measures[a.mi].voxes[0][a.ci].lyrics || [])[0]) === a.t }; }, { mi, ci, t });
+          for (let k = 0; k < slots.length; k++) { const [mi, ci] = slots[k], r = await stroke(mi, ci, CH[k % 10]), tail = mi >= h0.from;
+            R.push(Object.assign({ lab: '填 m' + (mi + 1) + '#' + ci, cap: (cs.staff && tail) ? { f: 2, rc: 6 } : { f: 0, rc: 2 } }, r)); }
+          for (let k = 0; k < slots.length; k++) { const [mi, ci] = slots[k], r = await stroke(mi, ci, '改' + CH[k % 10]);
+            R.push(Object.assign({ lab: '改 m' + (mi + 1) + '#' + ci, cap: { f: 0, rc: 2 } }, r)); }
+          const over = R.filter(x => !x.got || !x.lyr || x.f > x.cap.f || x.rc > (x.f ? x.cap.rc : 2));
+          const t1 = await leave();
+          const hot = await EV(P, () => __b13bSnap()), json = await EV(P, () => JSON.stringify(song));
+          const cold = await EV(C.pg, j => { __b13bLoad(j); return __b13bSnap(); }, json);
+          const same = !hot.err && !cold.err && !hot.lyr && hot.h === cold.h && hot.n === cold.n;
+          const nf = R.filter(x => x.f > 0).length;
+          log.push(cs.nm + '@' + cs.W + '（版宽 ' + h0.kb.split('|')[0] + '，共有末一行起第 ' + (h0.from + 1) + ' 小节，空位 ' + slots.length + '）判的笔 ' + nf + '：' + R.map(x => x.lab + ' ' + x.rc + '/' + x.f).join(' ') +
+            '；退出（点「' + t1 + '」）后 ' + (same ? '与冷开逐字节同、' + hot.n + ' 页' : '热 ' + J(hot) + ' ≠ 冷 ' + J(cold)));
+          if (over.length) bad.push(cs.nm + ' 超限：' + over.map(x => x.lab + '（' + (x.got ? '' : '没写进，') + (x.lyr ? '' : '不在歌词页，') + 'renderCore ' + x.rc + '、强制段 ' + x.f + '；上限 ' + J(x.cap) + '）').join('；'));
+          if (!t1) bad.push(cs.nm + ' 没有可点的别的页签');
+          if (!same) bad.push(cs.nm + ' 退出后与冷开不同');
+        }
+        ctx.note('B13b ' + log.join('｜'));
+        T(!bad.length && log.length === CASES.length,
+          'B13b 歌词页签里逐位填词、改字不逐笔重判：旧外壳 1280×800，EX10 送别（歌谱）@550、侏儒 @669（130%）清空末几小节第 1 声部歌词，进歌词页签（先断言可见再点）逐位填字、再逐位改字——改字每笔 0 个强制段；填字简谱 0 段、五线谱末三行空位每笔至多判一次；0 段的笔 renderCore ≤2 遍；退出后 #score 与冷开逐字节相同',
+          bad.join('｜') + (bad.length ? '｜' : '') + log.join('｜'));
+      }
+      if (ctx.want('B13c')) {
+        const log = [], bad = [];
+        for (const cs of CASES) {
+          if (!cs.s) { bad.push(cs.nm + ' 没有样本'); continue; }
+          const { s0, slots } = prep(cs);
+          await toProduct(); await EV(P, j => __b13bLoad(j), J(s0));
+          const v = await enter(), e0 = await EV(P, () => __b13bHt());
+          if (v !== true || !e0 || e0.err || !e0.lz) { bad.push(cs.nm + (v !== true ? ' 歌词页签不可见 / 点不中' : (!e0 || e0.err) ? ' 歌词页里没有硬 T 候选 ' + J(e0) : ' 歌词页里的硬 T 候选没带歌词页标记 lz（' + J({ kb: e0.kb.slice(0, 40), v: e0.v }) + '）')); continue; }
+          const sl = slots.find(x => x[0] >= e0.from);
+          if (!sl) { bad.push(cs.nm + ' 末三行没有空位'); continue; }
+          const step = async (t, code) => { await EV(P, a => __b13bSet(a.mi, a.ci, a.t, a.code), { mi: sl[0], ci: sl[1], t, code }); return EV(P, () => __b13bHt()); };
+          const e1 = await step('一'), e2 = await step('二'), e3 = await step('二', 2);
+          const E3 = [e1, e2, e3];
+          if (E3.some(e => !e || e.err)) { bad.push(cs.nm + ' 填字后没有硬 T 候选'); continue; }
+          if (E3.some(e => e.kb !== e0.kb)) { bad.push(cs.nm + ' 断行键变了（' + [e0].concat(E3).map(e => e.kb.split('|')[1].split(',').slice(-4).join(',')).join(' → ') + '），比不成'); continue; }
+          const nk = [e0.kn !== e1.kn, e1.kn !== e2.kn, e2.kn !== e3.kn], pk = [e0.k !== e1.k, e1.k !== e2.k, e2.k !== e3.k];
+          const want = cs.staff ? [true, false, false] : [false, false, false];
+          const ok = J(nk) === J(want) && pk.every(Boolean);
+          log.push(cs.nm + '@' + cs.W + ' 第 ' + (sl[0] + 1) + ' 小节第 ' + sl[1] + ' 列：填字 / 改字 / 加延长线换 N| 键 ' + nk.map(b => b ? '是' : '否').join(' / ') + '（应 ' + want.map(b => b ? '是' : '否').join(' / ') + '）、换成品键 ' + pk.map(b => b ? '是' : '否').join(' / '));
+          if (!ok) bad.push(log[log.length - 1]);
+        }
+        ctx.note('B13c ' + log.join('｜'));
+        T(!bad.length && log.length === CASES.length,
+          "B13c 'N|' 键口径：断行不变时，简谱声部末三行空位填字、改字、加延长线都不换 'N|' 键；五线谱声部填字换键（墨迹进天际线 / avPads），改字、加延长线不换；成品键每步都换",
+          bad.join('｜'));
+      }
+      await toProduct();
     }
 
     /* ===== B14：护栏判定次数（v70.9.1 审核修第 2 轮 F2；确定性，不计时） =====

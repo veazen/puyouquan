@@ -12700,8 +12700,10 @@ function phrGate(W, R, aw){
    pos＝共有的末一行（两种断行都有的、硬 T 改动段之前那一行）在撑满之前的页号、页内 y 与行高。分页从上往下贪心，这一行以前两种断行完全相同，
    结论只取决于断行键与 pos：两样都没变就照记的用（编辑前面的小节、撤销 / 重做回到见过的内容都不再多排），哪样变了就重判（多排 2–4 遍：末三行每改一笔、
    共有末一行不在页首时前面的行改高都要判，GEO2-2 登记 §9.0）。
-   歌词页编辑态（LYR_ALL，审核修第 2 轮 F1）行高可能与成品不同：键前加 'L|' 另记，按歌词页的行高判；另记一份不含歌词字的键（'N|'＋断行＋末三行去掉歌词字与音节位的摘要，
-   成品与歌词页判过都写）——歌词页里先查本页的、再查成品同键的、再查 'N|' 键，有就照用、不按 pos 重判（逐字填词不逐笔多排）；三样都没有才按歌词页行高判一次。
+   歌词页编辑态（LYR_ALL，审核修第 2 轮 F1）行高可能与成品不同：键前加 'L|' 另记，按歌词页的行高判；另记一份不含歌词的键（'N|'＋断行＋末三行去掉歌词数组与音节位的摘要，
+   五线谱声部另带「哪个音的哪几段有字」，见 htSig；成品与歌词页判过都写）——歌词页里先查本页的、再查成品同键的、再查 'N|' 键，有就照用、不按 pos 重判；三样都没有才按歌词页行高判一次。
+   审核修第 3 轮（R3-1）订正：简谱等声部在歌词页里填新字、改字都不重判；五线谱声部改字不重判，末三行的空位第一次填字每字判一次（多排 2–4 遍）——五线谱行的歌词墨迹进天际线 / avPads，
+   有没有字会改行高（第 2 轮把歌词换成等长空串、数组长度进了摘要，简谱声部空位第一次填字也每字判一次）。
    每个窗口最多记 96 条（写入时挪到最后，满了删最早的）。
    layoutSystems 返回的行数组带 ht＝{k 断行键, kn 'N|' 键, t 改动段起点小节, v 本次用的 1 / 0, e 查到的记忆, lz 歌词页}（有硬 T 候选时；数组属性，不进 JSON、不改遍历）；
    HT_FORCE：判定时强制排 1 硬 T / 0 底，只在 renderCore 判定那几行里非空；HT_LASTN / HT_LASTPOS：强制排那一遍（HT_FORCE 非空时）的页数与 pos，供判定读；
@@ -12711,14 +12713,24 @@ function htFp(t){ let h = 0x811c9dc5; for(let i=0;i<t.length;i++){ h ^= t.charCo
 /* 记忆的主人：编辑器＝当前窗口（docs[curDocI]；docs 可能还没求值，同 sysLockMemo 用 try），离屏＝本次的谱拷贝（每次冷排，不与编辑器混用） */
 function htOwner(){ if(!RENDER_OFF){ try{ const d = docs[curDocI]; if(d) return d; }catch(_){} } return song; }
 function htMap(){ if(!HT_PG) HT_PG = new WeakMap(); const o = htOwner(); let m = HT_PG.get(o); if(!m){ m = new Map(); HT_PG.set(o, m); } return m; }
-/* 断行键的内容摘要：从第 from 小节起的小节数据＋谱的其余字段（混音条目去掉只管播放的字段）；noLyr＝去掉歌词字与音节位（'N|' 键用） */
+/* 断行键的内容摘要：从第 from 小节起的小节数据＋谱的其余字段（混音条目去掉只管播放的字段）。
+   noLyr（'N|' 键用；审核修第 3 轮 R3-1 订正）：歌词数组与音节位整个去掉——第 2 轮把歌词换成等长空串，数组长度仍进摘要，空位第一次填字也成了新键，歌词页里每填一字判一次。
+   只给五线谱声部（isStaffNota）补一份「哪个音的哪几段有字」（ly）：五线谱行的歌词墨迹进 avPads（人声谱表歌词与本行音符的净空）与天际线（对下一五线谱行、系统底），
+   空位填上字会改行高（夏威夷骊歌 @604 歌词页末三行清词后行底差 9.5px）；简谱等其余声部的歌词行在歌词页按 song.lyricLines 留位、墨迹不进避让，有没有字都不改竖向。
+   字本身（上下伸、字宽）与音节位不进 ly：只差几 px，同第 2 轮「只改歌词字不重判」的口径（PROJECT.md §9.0 ⑥）。成品键（noLyr 假）与此前逐字节同 */
 function htSig(from, noLyr){
-  const top = Object.assign({}, song, {measures:0}), mx = top.mixer;
+  const top = Object.assign({}, song, {measures:0}), mx = top.mixer, ms = song.measures.slice(from);
   if(mx && typeof mx==='object' && !Array.isArray(mx)){ const o = {};
     Object.keys(mx).forEach(k=>{ const e = mx[k]; if(!e || typeof e!=='object' || Array.isArray(e)){ o[k] = e; return; }
       const r = {}; Object.keys(e).forEach(f=>{ if(!/^(on|solo|inst|vol|pan)$/.test(f)) r[f] = e[f]; }); if(Object.keys(r).length) o[k] = r; });
     top.mixer = o; }
-  return htFp(JSON.stringify([song.measures.slice(from), top], noLyr? (k, v)=> k==='syl'? undefined : (k==='lyrics' && Array.isArray(v))? v.map(()=>'') : v : undefined));
+  if(!noLyr) return htFp(JSON.stringify([ms, top]));
+  const NT = song.voxNotations||[], nL = song.lyricLines||0; let ly = '';
+  ms.forEach((m, k)=> ((m && m.voxes)||[]).forEach((cs, vi)=>{ if(!isStaffNota(NT[vi]) || !Array.isArray(cs)) return;
+    cs.forEach((c, ci)=>{ const L = c && c.lyrics; if(!Array.isArray(L)) return; let b = 0;
+      for(let li=0; li<L.length && li<nL; li++) if(L[li]) b |= 1<<li;   /* 同画歌词的条件（有字、段号 < lyricLines） */
+      if(b) ly += k+'.'+vi+'.'+ci+':'+b+','; }); }));
+  return htFp(JSON.stringify([ms, top, ly], (k, v)=> (k==='syl' || k==='lyrics')? undefined : v));
 }
 function htPut(hm, HT, ent){
   [HT.k, HT.kn].forEach(k=>{ if(!k) return; hm.delete(k); hm.set(k, ent); });
@@ -12913,7 +12925,7 @@ function layoutSystems(){
         if(B.length > 3){ const t = B[B.length-3], r0 = rowM(B[B.length-4], t);
           const T3 = B.slice(0, B.length-3).concat(dpCuts(2, t, clsOf(r0.w, r0.aw)));
           if(!orphanEnd(T3) && T3.length <= B.length){
-            /* 记忆键见 HT_PG：lz＝歌词页编辑态（同 lyrScan 的 LYR_ALL；打印分页试排 / 离屏照成品）——先查本页键，再查成品同键、'N|' 键（不含歌词字） */
+            /* 记忆键见 HT_PG：lz＝歌词页编辑态（同 lyrScan 的 LYR_ALL；打印分页试排 / 离屏照成品）——先查本页键，再查成品同键、'N|' 键（不含歌词；五线谱声部带「哪几段有字」，见 htSig） */
             const from = B[B.length-4], kb = PAGE_W+'|'+B.join(',')+'|'+T3.join(',')+'|', lz = !!(LYR_ALL && !RENDER_OFF && !PRINT_PAGING && !PRINTING_NOW);
             let sig = '', sgN = ''; try{ sig = htSig(from, false); sgN = htSig(from, true); }catch(_){}
             const k = (lz? 'L|' : '')+kb+sig, kn = 'N|'+kb+sgN, hm = HT_PG && HT_PG.get(htOwner());
