@@ -8,12 +8,14 @@
 #           "nv" 声部数, "ev" [每个声部（按 voice 号）：{"id", "ev" [[小节内起点, 时值, 是休止, 是整小节休止]…], "end" 最后一个元素的终点}]}]}]} 或 {"err": "…"}
 # v70.5 B 组（规格 §7.7、§10.4）：先滤掉没有可读内容（非倚音、非和弦名的 GeneralNote）的 Voice 再报声部——单谱表 part 里只有 <forward> 的声部
 #   music21 也会建一个空 Voice（同谱表第二声部全是隐形休止时）；逐个报每个声部的 (offset, 时值)，交给 tv_extread.js 比对（层末尾是 forward 时声部终点小于拍号）
+# v70.9.2 互通线 TB2（规格 docs/spec-2026-12-v709.md §5.5 IO8、tv_extread X4）：每小节另报 "arp"＝带 ArpeggioMark（expressions 里，或在 ArpeggioMarkSpanner 里）的非倚音音 / 和弦数、
+#   "stacc"＝Staccato 演奏法个数（不含 Staccatissimo）。口径：music21 xmlToChord 把和弦各音的 expressions / articulations 按类型去重挪到和弦上——和弦每音都带 arpeggiate 计 1
 import json
 import sys
 
 try:
     import music21
-    from music21 import converter, stream, note, chord, harmony
+    from music21 import converter, stream, note, chord, harmony, expressions, articulations
 except Exception as e:  # pragma: no cover
     print(json.dumps({"__no_music21__": str(e)}))
     sys.exit(3)
@@ -54,6 +56,8 @@ def measure_info(m):
         # 这一声部只有一个整小节休止（<rest measure="yes"/>，music21 按拍号把它撑满整小节）
         fms.append(len(els) == 1 and isinstance(els[0], note.Rest) and bool(getattr(els[0], 'fullMeasure', False) is True))
     n = 0
+    arp = 0
+    stc = 0
     for el in m.recurse().getElementsByClass(note.GeneralNote):
         # 和弦名（<harmony> → ChordSymbol，也是 Chord 的子类）不是音头
         if el.duration.isGrace or isinstance(el, note.Rest) or isinstance(el, harmony.ChordSymbol):
@@ -62,11 +66,14 @@ def measure_info(m):
             n += len(el.pitches)
         elif isinstance(el, note.Note):
             n += 1
+        if any(isinstance(x, expressions.ArpeggioMark) for x in el.expressions) or el.getSpannerSites([expressions.ArpeggioMarkSpanner]):
+            arp += 1
+        stc += sum(1 for a in el.articulations if isinstance(a, articulations.Staccato) and not isinstance(a, articulations.Staccatissimo))
     try:
         hi = q(m.highestTime)
     except Exception:
         hi = None
-    return {"n": m.number, "bar": bar, "voices": durs, "fm": fms, "hi": hi, "notes": n, "nv": len(voices), "ev": evs}
+    return {"n": m.number, "bar": bar, "voices": durs, "fm": fms, "hi": hi, "notes": n, "nv": len(voices), "ev": evs, "arp": arp, "stacc": stc}
 
 
 def read(path):

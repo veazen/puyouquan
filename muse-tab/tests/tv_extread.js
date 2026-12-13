@@ -12,6 +12,9 @@
      不再核「声部终点＝拍号」（层末尾是 forward 时 music21 的声部终点小于拍号），没有 hid 的行照旧核「时值和＝拍号」；X3 按谱表把宿主与层的音数相加。
      样本加「分层」：夹具 F01 / F06 / F07 / F10 / F21 / F25 / F26 现导入再导出。XN 加两个反例（分层样本）：层的一个音 duration ×2、删掉层前面的 backup（靠 offset 比对抓到）；
      「同谱表塞进第二声部」反例保留（对无层样本仍报 X2）
+   v70.9.2 互通线 TB2（规格 docs/spec-2026-12-v709.md §5.5 IO8）加 X4：预设 0 / 1 / 3 / 4（扫弦 3 / 56 / 24 / 28 列、预设 1 切音 8 列）与夹具 tb_strum / tb_strum_mute
+     （tests/fixtures/notation/，样本组 strum，同样过 X1–X3）——music21 逐谱表逐小节读出的带 ArpeggioMark 的音 / 和弦数＝扫弦列数（旋律行 0），六线谱行 staccato 数＝切音列数。
+     口径（music21 10.5.2 实测）：xmlToChord 把和弦各音的 expressions / articulations 按类型去重挪到和弦上，和弦每音都带 arpeggiate 计 1（tv_extread.py 的 arp / stacc）
    样本：内置预设 PRESETS（16 首）· 曲库种子 api/seed-library.json 全部（OpenScore 10 首＋示例 / 公版小品）· 两首震音曲《阿特拉斯》《侏儒》从源谱
          deploy/library/openscore/ 现导入再导出（震音 trem2 落地后走的就是它）。每份样本一条断言（X1–X3 合在一起，失败时列出前 6 处）。
    XN 门禁自检（反例）：同一份样本的导出改坏三处——一个音 duration ×2 / 删掉一个有音高的音 / 同谱表塞进第二声部，比对必须各自报出 X1 / X3 / X2。
@@ -45,13 +48,14 @@ const SEEDS = JSON.parse(fs.readFileSync(path.join(ROOT, 'api', 'seed-library.js
 const MAN = JSON.parse(fs.readFileSync(path.join(ROOT, 'deploy', 'library', 'manifest.json'), 'utf8'));
 const TREM = MAN.items.filter(it => /阿特拉斯|侏儒/.test(it.title)).map(it => ({ title: it.title, x: fs.readFileSync(path.join(ROOT, 'deploy', 'library', it.file), 'utf8') }));
 const LAY = ['F01', 'F06', 'F07', 'F10', 'F21', 'F25', 'F26'].map(n => ({ title: n, x: fs.readFileSync(path.join(__dirname, 'fixtures', 'v705', n + '.musicxml'), 'utf8') }));   /* v70.5 B 组 分层样本 */
+const STRUM = ['tb_strum', 'tb_strum_mute'].map(n => ({ title: n, data: JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'notation', n + '.json'), 'utf8')) }));   /* v70.9.2 X4 */
 
 /* 页内：导出 MusicXML＋按谱表、按小节的期望（谱面数据） */
 function pageExport(arg) {
   const out = [];
   /* v70.5 B 组 物理谱表：旋律行按 PQ_KIND.layerRows(s) 合成谱表（宿主＋层），六线谱每行一张 */
   const rows = s => { const LR = PQ_KIND.layerRows(s); return [...(LR ? LR.rows : (s.voxVoices || []).map((_, vi) => [vi])).map(vs => ({ k: 'vox', vs })), ...(s.tabVoices || []).map((_, vi) => ({ k: 'tab', vs: [vi] }))]; };
-  const one = (name, s0) => {
+  const one = (name, s0, x4) => {
     try {
       const s = migrate(JSON.parse(JSON.stringify(s0)));
       const o0 = song; song = s; let x;
@@ -67,11 +71,15 @@ function pageExport(arg) {
             if (!hid || c.tup || r.vs.length < 2) ev.push([R4(t), R4(d), r.k === 'vox' ? !c.deg : !(c.notes || []).length]);
             t += d; n += r.k === 'vox' ? (c.deg ? 1 + (c.adds || []).filter(z => z && z.deg).length : 0) : (c.notes || []).length; });
           return { q: R4(t), ev, hid: cols.some(c => r.k === 'vox' && c.hid === 1 && !c.deg) }; });
-        return { q: L[0].q, cap, n, L, short: !!((mi === 0 && s.pickup) || m.irr === 1) }; }) }));
-      out.push({ name, x, rows: R, free: !!s.freeMeter });
+        /* v70.9.2 X4：本行（六线谱）这一小节的扫弦列 / 切音列数（有音的列；旋律行 arp 0、切音不核） */
+        const C0 = ((r.k === 'vox' ? m.voxes : m.tabs) || [])[r.vs[0]] || [];
+        const arp = r.k === 'tab' ? C0.filter(c => c && c.strum && (c.notes || []).length).length : 0, mu = r.k === 'tab' ? C0.filter(c => c && c.mute && (c.notes || []).length).length : null;
+        return { q: L[0].q, cap, n, L, short: !!((mi === 0 && s.pickup) || m.irr === 1), arp, mu }; }) }));
+      out.push({ name, x, rows: R, free: !!s.freeMeter, x4: !!x4 });
     } catch (e) { out.push({ name, err: String(e && e.message || e).slice(0, 200) }); }
   };
-  if (arg.preset) PRESETS.forEach((p, i) => one('预设 ' + (i + 1) + ' ' + p.name, p.make()));
+  if (arg.preset) PRESETS.forEach((p, i) => one('预设 ' + (i + 1) + ' ' + p.name, p.make(), [0, 1, 3, 4].includes(i)));
+  (arg.strum || []).forEach(it => one('扫弦夹具 ' + it.title, it.data, true));
   (arg.seeds || []).forEach(it => one('曲库 ' + it.title, it.data));
   (arg.trem || []).forEach(it => { const r = importMusicXML(it.x); if (!r || r.error) out.push({ name: '震音曲 ' + it.title, err: '导入失败：' + (r && r.error) }); else one('震音曲 ' + it.title + '（源谱现导入）', r.song); });
   (arg.lay || []).forEach(it => { const r = importMusicXML(it.x); if (!r || r.error) out.push({ name: '分层 ' + it.title, err: '导入失败：' + (r && r.error) }); else one('分层 ' + it.title + '（夹具现导入）', r.song); });
@@ -87,7 +95,7 @@ function pageExport(arg) {
     const pg = await ctx.newPage(); pg.on('pageerror', e => errs.push(e.message)); pg.on('dialog', d => d.dismiss().catch(() => {}));
     await pg.goto(URL0 + (URL0.includes('?') ? '&' : '?') + 'shell=classic');
     await pg.waitForFunction(() => typeof exportMusicXML === 'function' && typeof PRESETS === 'object');
-    S = await pg.evaluate(pageExport, { preset: want('preset'), seeds: want('lib') ? SEEDS : [], trem: want('trem') ? TREM : [], lay: want('lay') ? LAY : [] });
+    S = await pg.evaluate(pageExport, { preset: want('preset'), seeds: want('lib') ? SEEDS : [], trem: want('trem') ? TREM : [], lay: want('lay') ? LAY : [], strum: want('strum') ? STRUM : [] });
     await ctx.close();
   } catch (e) { T(false, 'X0 页内导出', e.stack || e); }
   await b.close();
@@ -155,6 +163,19 @@ function pageExport(arg) {
     const { bad, kn } = cmp(s, rd, true); known.push(...kn);
     T(!bad.length, 'X ' + s.name + '：' + s.rows.length + ' 谱表 · ' + (s.rows[0] ? s.rows[0].m.length : 0) + ' 小节，时值＝拍号、声部数、音数与谱面一致', bad.length + ' 处：' + bad.slice(0, 6).join('；'));
   });
+  /* ---------- X4（v70.9.2 互通线 TB2）：带 ArpeggioMark 的音 / 和弦数＝扫弦列数，六线谱行 staccato 数＝切音列数 ---------- */
+  { const X4S = S.filter(s => s.x4), bad = []; let nM = 0, sA = 0, sM = 0;
+    X4S.forEach(s => { const rd = RD[s.file]; if (s.err || !rd || rd.err) { bad.push(s.name + ' 读取失败'); return; }
+      s.rows.forEach((r, ri) => { const P = rd.parts[ri]; if (!P) return;
+        r.m.forEach((e, mi) => { const M = P.measures[mi]; if (!M) return; nM++;
+          const at = s.name + ' 第 ' + (ri + 1) + ' 行第 ' + (mi + 1) + ' 小节';
+          if (M.arp == null || M.stacc == null) { bad.push(at + ' tv_extread.py 没报 arp / stacc'); return; }
+          sA += M.arp; if (r.k === 'tab') sM += M.stacc;
+          if (M.arp !== e.arp) bad.push(at + ' ArpeggioMark ' + M.arp + ' ≠ 扫弦列 ' + e.arp);
+          if (r.k === 'tab' && M.stacc !== e.mu) bad.push(at + ' staccato ' + M.stacc + ' ≠ 切音列 ' + e.mu); }); }); });
+    const nWant = (want('preset') ? 4 : 0) + (want('strum') ? 2 : 0);
+    if (nWant) T(X4S.length === nWant && nM > 0 && !bad.length, 'X4 预设 0 / 1 / 3 / 4 与 tb_strum / tb_strum_mute（' + X4S.length + ' 份，' + nM + ' 个谱表小节；ArpeggioMark 合计 ' + sA + '、六线谱 staccato 合计 ' + sM + '）：逐小节带 ArpeggioMark 的音 / 和弦数＝扫弦列数、六线谱行 staccato 数＝切音列数（和弦各音都带 arpeggiate 按和弦计 1）',
+      bad.length + ' 处：' + bad.slice(0, 6).join('；')); }
   console.log('合计核对 ' + nMea + ' 个谱表小节、' + nNotes + ' 个音头' + (known.length ? '；已知读法差异（不完整小节的整小节休止被 music21 撑满拍号）' + known.length + ' 处：' + known.slice(0, 4).join('；') + (known.length > 4 ? ' 等' : '') : ''));
   { const got = NEG.map(n => { const rd = RD[n.file]; const r = rd && !rd.err ? cmp(n.b || base, rd, false).bad : ['读取失败']; return { k: n.k, why: n.why, hit: r.some(x => x.indexOf(n.k + ' ') === 0), first: r[0] || '' }; });
     T(NEG.length === (want('lay') ? 5 : 3) && got.every(g => g.hit), 'XN 门禁自检：' + (base ? base.name : '（无样本）') + ' 的导出改坏三处（一个音 duration ×2 / 删掉一个音 / 塞进第二声部）报 X1 / X3 / X2；分层样本 F07 改坏两处（层的一个音 duration ×2 / 删掉层前面的 backup）都报 X1', JSON.stringify(got)); }
