@@ -76,6 +76,9 @@
 
 技法 `tech`：`sl`滑弦 `h`击弦 `p`勾弦 `b/bd`上下推弦 `v`揉弦 `hm`泛音 `tp`点弦 `pm`闷音 `su/sd/ou/od`无头无尾滑音。
 
+> MusicXML 往返（v70.9.2）：`strum` 导出成本列每个音的 `<notations><arpeggiate>`，方向按音高——`d` 下扫（从低音弦到高音弦）＝`direction="up"`，`u` 上扫与 `arpd`＝`direction="down"`，`arp` 不写方向；`mute` 导出成首音的 `<articulations><staccato/>`。另在 `<identification><miscellaneous>` 写一条 `<miscellaneous-field name="pyq-strum">`：整谱一份 JSON，键 `T{六线谱轨序号，从 1 起}:{小节下标}:{列下标}`（下标从 0 起，与导出的列序相同），值只含这一列非缺省的 `strum`（`d`/`u`/`arp`/`arpd`）、`strumN` / `strumTop` / `strumBot`（正整数）、`strumAnchor`（`'t'`）、`mute`（`true`）；没有扫弦、切音、弦范围的谱不写这一项，导出与 v70.9.1 逐字节相同。不用 `<other-notation>`（第三方软件会把它印到谱面）。
+> 导入：`pyq-strum` 的位置与取值都对得上（part、小节、列都在，取值合法；有音的列还要「记了扫弦 ⇔ 本列有 `<arpeggiate>`、记了切音 ⇔ 本列有 `<staccato/>`」）就按原值还原；对不上的、没用上的计入导入报告「扫弦」/「切音」，对不上的列再按第三方的读法读。没有这一项的列（第三方文件）：`<arpeggiate>` 不带方向或 up 读成 `arp`、down 读成 `arpd`（MusicXML 里下扫 / 上扫与琶音分不开，回落成琶音）；本列已有扫弦时 `<staccato/>` 读成 `mute`，没有扫弦的计「切音」；倚音、休止上的 `<arpeggiate>` 计「扫弦」。
+
 ## VoxCol（简谱列）
 
 | 字段 | 说明 |

@@ -206,6 +206,7 @@ v70.7 实测（复现复核报告）：TAB 三连 3 组、延长号 1 个，联�
 
 - v70.7 实测：拆成「Guitar·右手」五线谱声部与「Guitar·左手」六线谱轨（TAB 侧收到 h / p / sl / b / hm / 延长号），不设 `tabStaff`；skip.other 11（arpeggiate 5、琶音 1、wavy-line 2、dashes 2、harmonic 1），和弦超出 3 个附加音的 3 个音计 skip.notes；首小节 words「P.M.」被读成速度术语 `tempoTerm`，「let ring」进 anno。
 - v70.9 期望（TB7 导入侧，规格 §2.18）：只建一条 TAB 轨并设 `tabStaff`、不加「·右手 / ·左手」；wavy-line→v、P.M. / let ring→pm / lr、arpeggiate→扫弦；并不进 TAB 列的计数点名。
+- v70.9.2 实测（tv_v709io IO4）：1 条六线谱轨「Guitar」、`tabStaff` 真、没有旋律行；m1 四个音 pm · m2 h / p / v · m3 扫弦 `arp`＋四个音 lr · m4 sl / b / hm · m5 延长号；跳过 0，「P.M.」不读成速度术语。变体（m1 加重音、m2 加歌词、m4 前两个音上加带虚线的 P.M.、m5 加一个五线谱独有的音）并不进的点名：音符 1、重音 1、歌词 1、P.M. 1。
 
 ## fn_audit_func.json（重造：makeFuncAudit，v70.8b 和弦引擎组）
 
