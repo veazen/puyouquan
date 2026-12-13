@@ -13,7 +13,8 @@
    T5 接口：事件对象 / 无 song 的对象仍走正常渲染；{type,o,post} 走 createSong 且不进窗口；holdRender 期间照样同步出图；不可重入；
       输出无 id（不与 #playhead / #playline 重名）、有 viewBox / 宽高；返回行数 / 已画行数 / 预览自己的 colBoxes
    验收收尾补（每条修前红、修后绿）：
-   T2a 另比顶层 const 对象内容（只许纯记忆缓存新增、再跑一轮零变化），顶层扫描补收「const …; let _syncing」同行声明
+   T2a 另比顶层 const 对象内容（只许纯记忆缓存新增、再跑一轮零变化），顶层扫描补收「const …; let _syncing」同行声明；
+       v70.9.1 审核修第 2 轮（F3）每轮末尾加硬 T 页数护栏样本（EX10 送别（歌谱）版宽 569 整谱：判定里强制排一遍，HT_LASTN / HT_LASTPOS 须归还；v7091-fix1 页红）
    T6 模式无关：1280 / 390 × 歌词页 / 小节手柄 / 打印分页 / 观看页 / 谱架 / 不换行本机键 / 大字 / 缩放 / 深色，同一份预览逐字节相同
    T7 目标防呆（#score / #score 内元素 / HTML 元素 → null）；T8 post 在借用里执行；T9 字体缓存随容器；
    T10 配色变量 / 曲谱反色与 #score 一致、预览元素不接收指针、真实点击预览不打掉编辑器光标
@@ -195,10 +196,14 @@ function topBindings(html, consts) {
       /* v68.6 有意迁移（规格 §6.5）：交替排的谱里加入分谱——当前窗口（教学对照谱）的派生副本（partSong）＋钢琴伴奏歌谱带分谱选项（part：分谱名 / 续页眉 / keepSolo），
          放在每轮最后：钢琴伴奏歌谱的 LYR_PNO 非空、当前窗口为空——renderOffscreen 的 K 表漏还 LYR_PNO 时快照当场不同（修前红：v68.5 引擎不还 LYR_PNO，此前最后一次是吉他弹唱谱、两边都空，看不出来）。
          只走 renderOffscreen，不经分谱缓存（PART_CACHE / PART_SVG 是分谱自己的缓存，见 tv_parts PA11）；旧版没有 partSong 时跳过分谱副本、只排钢琴伴奏歌谱 */
-      let okP=0;
+      let okP=0, okG=0;
       const parts=()=>{ if(typeof partSong==='function'){ const d=partSong({id:'v0', kind:'voice', name:'旋律', tab:[], vox:[0], opt:false, scoreEq:false, ord:0}, {brk:false});
           const r1=renderOffscreen({song:d.song, target:on, paperW:870, fixed:true, crop:false, part:{name:'旋律', run:true, keepSolo:d.keepSolo}}); if(r1 && r1.drawn>=1) okP++; }
-        const r2=renderOffscreen({song:__S.jg(), target:loose, paperW:660, part:{name:'钢琴伴奏', run:true, keepSolo:false}}); if(r2 && r2.drawn>=1) okP++; };
+        const r2=renderOffscreen({song:__S.jg(), target:loose, paperW:660, part:{name:'钢琴伴奏', run:true, keepSolo:false}}); if(r2 && r2.drawn>=1) okP++;
+        /* v70.9.1 审核修第 2 轮（F3）：硬 T 页数护栏的样本——EX10 送别（歌谱）版宽 569 整谱（护栏判定里强制排一遍，写 HT_LASTN / HT_LASTPOS）；离屏须照其余全局归还这两项。
+           此前 6 种谱都不经过护栏，看不出漏还（修前红：v7091-fix1 页，跑完后 HT_LASTN / HT_LASTPOS 留着离屏那份谱的值）；页里没有这份示例或没有护栏（旧版）时跳过 */
+        const ex=(typeof HT_FORCE!=='undefined' && typeof EXAMPLES!=='undefined')? EXAMPLES.find(e=>/送别（歌谱）/.test(e.name)) : null;
+        if(ex){ const r3=renderOffscreen({song:ex.make(), target:loose, pageW:569, crop:false}); if(r3 && r3.drawn>=1 && r3.pageW===569) okG++; } };
       const loop=()=>{ for(let i=0;i<50;i++){ const r=renderPreview(specs[i%specs.length](), i%2? loose : on, {maxSystems: i%3? 1 : 0}); if(r && r.drawn>=1) ok++; if(r) maxSys=Math.max(maxSys, r.drawn); } parts(); };
       loop();
       const cb=snapC();
@@ -210,12 +215,12 @@ function topBindings(html, consts) {
       const cdiff1=Object.keys(ca).filter(k=>ca[k]!==cb[k] && !CACHE.includes(k)), cdiff2=Object.keys(cb).filter(k=>cb[k]!==cc[k]), cacheHit=Object.keys(ca).filter(k=>ca[k]!==cb[k] && CACHE.includes(k));
       ok = Math.round(ok/2);
       window.__invA=a.$ls;
-      return {n:NAMES.length, nc:Object.keys(ca).length, cdiff1, cdiff2, cacheHit, ok, okP, maxSys, diff, docs:docs.length, cur:curDocI, undo:undoStack.length, redo:redoStack.length,
+      return {n:NAMES.length, nc:Object.keys(ca).length, cdiff1, cdiff2, cacheHit, ok, okP, okG, hasHT:typeof HT_FORCE!=='undefined', maxSys, diff, docs:docs.length, cur:curDocI, undo:undoStack.length, redo:redoStack.length,
         onChildren:onN, looseChildren:loose.childElementCount, ids:on.querySelectorAll('[id]').length+loose.querySelectorAll('[id]').length}; })(${J(NAMES)}, ${J([...CONSTS])}, ${J(CONST_CACHES)})`).catch(e => ({ err: e.message, diff: [e.message] }));
-    T(r.n >= 100 && r.ok === 50 && r.okP >= 2 && r.diff.length === 0 && r.docs >= 2 && r.undo >= 1 && r.redo === 1 && r.onChildren > 20 && r.looseChildren > 20 && r.ids === 0 && r.maxSys > 1
+    T(r.n >= 100 && r.ok === 50 && r.okP >= 2 && (!r.hasHT || r.okG >= 1) && r.diff.length === 0 && r.docs >= 2 && r.undo >= 1 && r.redo === 1 && r.onChildren > 20 && r.looseChildren > 20 && r.ids === 0 && r.maxSys > 1
       && NAMES.includes('_syncing') && r.nc >= 80 && r.cdiff1.length === 0 && r.cdiff2.length === 0,
-      'T2a 交替离屏渲染 50 次（6 种谱、文档内 / 游离两块 svg、首行 / 全曲）＋每轮末尾分谱（v68.6：派生副本＋钢琴伴奏歌谱带分谱选项，' + r.okP + ' 次）：' + r.n + ' 个顶层 let/var 绑定（含同行 const 后的 _syncing）+ ' + r.nc + ' 个顶层 const 对象内容（只有纯记忆缓存 ' + J(r.cacheHit) + ' 可新增，再跑一轮零变化）+ RENDER_STAT + musetab-song-v1 / musetab-docs-v1 字节 + #paper 尺寸·style·class + body 类 + #score + 整页 DOM（左右栏 / 页签）+ 全部输入控件值 前后相同；撤销 ' + r.undo + ' / 重做 ' + r.redo + '、窗口 ' + r.docs + ' 个不变；输出无 id',
-      J({ diff: r.diff.slice(0, 8), cdiff1: r.cdiff1, cdiff2: r.cdiff2, ok: r.ok, okP: r.okP, ids: r.ids, maxSys: r.maxSys }));
+      'T2a 交替离屏渲染 50 次（6 种谱、文档内 / 游离两块 svg、首行 / 全曲）＋每轮末尾分谱（v68.6：派生副本＋钢琴伴奏歌谱带分谱选项，' + r.okP + ' 次）与硬 T 页数护栏样本（v70.9.1：EX10 送别（歌谱）版宽 569，' + r.okG + ' 次）：' + r.n + ' 个顶层 let/var 绑定（含同行 const 后的 _syncing）+ ' + r.nc + ' 个顶层 const 对象内容（只有纯记忆缓存 ' + J(r.cacheHit) + ' 可新增，再跑一轮零变化）+ RENDER_STAT + musetab-song-v1 / musetab-docs-v1 字节 + #paper 尺寸·style·class + body 类 + #score + 整页 DOM（左右栏 / 页签）+ 全部输入控件值 前后相同；撤销 ' + r.undo + ' / 重做 ' + r.redo + '、窗口 ' + r.docs + ' 个不变；输出无 id',
+      J({ diff: r.diff.slice(0, 8), cdiff1: r.cdiff1, cdiff2: r.cdiff2, ok: r.ok, okP: r.okP, okG: r.okG, ids: r.ids, maxSys: r.maxSys }));
     await pg.waitForTimeout(650);
     const r2 = await pg.evaluate(`({same:[localStorage.getItem('musetab-song-v1'), localStorage.getItem('musetab-docs-v1')].join('\\u0001')===window.__invA, pending:!!persist.pending})`);
     T(r2.same && !r2.pending, 'T2b 600 ms 后本机存储字节仍不变、没有排队的落盘（离屏不触发 persist）', J(r2));

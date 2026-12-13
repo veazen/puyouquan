@@ -12689,19 +12689,41 @@ function phrGate(W, R, aw){
 }
 /* v70.9.1 审核修第 1 轮（F1 / GEO-1）硬 T 页数护栏。硬 T 末招（layoutSystems 的 deOrphan）只按系统数把关，改排后的末行可能更高、被挤到新的一页
    （送别（歌谱）旧外壳 1280×800、版宽 567–573：3+3+3+3+3+1 一页 → 3+3+3+3+2+2 两页，第 2 页只剩末行）。断行时还不知道行高，所以在分页之后判：
-   有硬 T 候选（layoutSystems 返回的行带 ht）、分页（不是长卷 / 长带）、成品口径（不在歌词页 LYR_ALL 的编辑态）时，用了硬 T 且末行独占末页、或照记忆用了底却记忆已失效，
-   就强制排另一种断行比页数——硬 T 不多页就用硬 T，否则用底（v70.9 的断行）。只看「末行独占末页」：硬 T 只改末两行，倒数第二行是原来那一行的前段（只会更矮），
-   末行是原末行往前并（只会更高），多出来的页只能是末行被挤过去。没有硬 T 候选（键置 0、原 T / G 能用、末行本就不孤）时什么都不做。
-   记忆 HT_PG：song 对象 → Map(断行键 → {v 1 硬 T / 0 底, pos})。断行键＝PAGE_W＋底与硬 T 两种断行＋末三行（共有的末一行起）的小节数据与谱的其余字段（小节以外）的摘要；
+   有硬 T 候选（layoutSystems 返回的行带 ht）、分页（不是长卷 / 长带）时（第 1 轮只在成品口径判，审核修第 2 轮起歌词页编辑态也判，见下），用了硬 T 且末行独占末页、或照记忆用了底却记忆已失效，
+   就强制排另一种断行比页数——硬 T 不多页就用硬 T，否则用底（v70.9 的断行）。判「末行独占末页」：硬 T 只改末两行，倒数第二行是原来那一行的前段（只会更矮），
+   末行是原末行往前并（只会更高），多出来的页只能是末行被挤过去。审核修第 2 轮（GEO2-1）另判「共有的末一行 j 在页首、末行不在 j 那一页」：从 j 起跨进改动段的渐强发夹
+   断点开口随下一段长度变，硬 T 能让 j 增高约 1px、贴页底时被挤到下一页，此时末两行可能同在再下一页（末行不独占也多一页）；j 不在页首时它与前一行同页、两种断行下位置相同，
+   这点增高挤不动后面两行（要多一页得增高超过行距＋末行高），不用另判。没有硬 T 候选（键置 0、原 T / G 能用、末行本就不孤）时什么都不做。
+   记忆 HT_PG：窗口（docs 里那一项，同 SYS_LOCK_MEMO；离屏是本次的谱拷贝）→ Map(断行键 → {v 1 硬 T / 0 底, pos})。审核修第 2 轮（F2 ①）：此前按 song 对象记，撤销 / 重做换了对象就全部重判；
+   断行键＝PAGE_W＋底与硬 T 两种断行＋末三行（共有的末一行起）的小节数据与谱的其余字段（小节以外；混音条目里只管播放的 on / solo / inst / vol / pan 不进，F2 ④：
+   落第一个音时补写 mixer['vox:0'] 不再重判；叠放标记 lay 等其余字段照进）的摘要——键里有内容摘要、判定还要 pos 相同，同一窗口里换了对象、内容相同照样能用。
    pos＝共有的末一行（两种断行都有的、硬 T 改动段之前那一行）在撑满之前的页号、页内 y 与行高。分页从上往下贪心，这一行以前两种断行完全相同，
-   结论只取决于断行键与 pos：两样都没变就照记的用（编辑前面的小节、改别处不再多排），哪样变了就重判（只多排 1–2 遍）。歌词页编辑态（LYR_ALL）行高不同、不判，照记的用。
-   离屏每次排的是新拷贝，记忆只在本次排版内有效；每份谱最多记 32 条（先进先出）。
-   layoutSystems 返回的行数组带 ht＝{k 断行键, t 改动段起点小节, v 本次用的 1 / 0}（有硬 T 候选时；数组属性，不进 JSON、不改遍历）；HT_FORCE：判定时强制排 1 硬 T / 0 底，
-   只在 renderCore 判定那几行里非空；HT_LASTN / HT_LASTPOS：强制排那一遍（HT_FORCE 非空时）的页数与 pos，供判定读。离屏借用归还的全局里不用加这几项：
-   HT_FORCE 排完即还原，HT_LASTN / HT_LASTPOS 只在判定的强制重排里写，HT_PG 一开始就建好（只是记忆，内容不可枚举）。var：render 可能早于此行求值（同 PHR_GATE） */
+   结论只取决于断行键与 pos：两样都没变就照记的用（编辑前面的小节、撤销 / 重做回到见过的内容都不再多排），哪样变了就重判（多排 2–4 遍：末三行每改一笔、
+   共有末一行不在页首时前面的行改高都要判，GEO2-2 登记 §9.0）。
+   歌词页编辑态（LYR_ALL，审核修第 2 轮 F1）行高可能与成品不同：键前加 'L|' 另记，按歌词页的行高判；另记一份不含歌词字的键（'N|'＋断行＋末三行去掉歌词字与音节位的摘要，
+   成品与歌词页判过都写）——歌词页里先查本页的、再查成品同键的、再查 'N|' 键，有就照用、不按 pos 重判（逐字填词不逐笔多排）；三样都没有才按歌词页行高判一次。
+   每个窗口最多记 96 条（写入时挪到最后，满了删最早的）。
+   layoutSystems 返回的行数组带 ht＝{k 断行键, kn 'N|' 键, t 改动段起点小节, v 本次用的 1 / 0, e 查到的记忆, lz 歌词页}（有硬 T 候选时；数组属性，不进 JSON、不改遍历）；
+   HT_FORCE：判定时强制排 1 硬 T / 0 底，只在 renderCore 判定那几行里非空；HT_LASTN / HT_LASTPOS：强制排那一遍（HT_FORCE 非空时）的页数与 pos，供判定读；
+   离屏借用（renderOffscreen）照其余全局归还这两项（审核修第 2 轮 F3）。var：render 可能早于此行求值（同 PHR_GATE） */
 var HT_PG = new WeakMap(), HT_FORCE = null, HT_LASTN = 0, HT_LASTPOS = '';
 function htFp(t){ let h = 0x811c9dc5; for(let i=0;i<t.length;i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h>>>0).toString(36)+'.'+t.length; }
-function htMap(s){ if(!HT_PG) HT_PG = new WeakMap(); let m = HT_PG.get(s); if(!m){ m = new Map(); HT_PG.set(s, m); } return m; }
+/* 记忆的主人：编辑器＝当前窗口（docs[curDocI]；docs 可能还没求值，同 sysLockMemo 用 try），离屏＝本次的谱拷贝（每次冷排，不与编辑器混用） */
+function htOwner(){ if(!RENDER_OFF){ try{ const d = docs[curDocI]; if(d) return d; }catch(_){} } return song; }
+function htMap(){ if(!HT_PG) HT_PG = new WeakMap(); const o = htOwner(); let m = HT_PG.get(o); if(!m){ m = new Map(); HT_PG.set(o, m); } return m; }
+/* 断行键的内容摘要：从第 from 小节起的小节数据＋谱的其余字段（混音条目去掉只管播放的字段）；noLyr＝去掉歌词字与音节位（'N|' 键用） */
+function htSig(from, noLyr){
+  const top = Object.assign({}, song, {measures:0}), mx = top.mixer;
+  if(mx && typeof mx==='object' && !Array.isArray(mx)){ const o = {};
+    Object.keys(mx).forEach(k=>{ const e = mx[k]; if(!e || typeof e!=='object' || Array.isArray(e)){ o[k] = e; return; }
+      const r = {}; Object.keys(e).forEach(f=>{ if(!/^(on|solo|inst|vol|pan)$/.test(f)) r[f] = e[f]; }); if(Object.keys(r).length) o[k] = r; });
+    top.mixer = o; }
+  return htFp(JSON.stringify([song.measures.slice(from), top], noLyr? (k, v)=> k==='syl'? undefined : (k==='lyrics' && Array.isArray(v))? v.map(()=>'') : v : undefined));
+}
+function htPut(hm, HT, ent){
+  [HT.k, HT.kn].forEach(k=>{ if(!k) return; hm.delete(k); hm.set(k, ent); });
+  while(hm.size > 96) hm.delete(hm.keys().next().value);
+}
 function layoutSystems(){
   /* v70.8b FN1：本次排版的「小节→调」表（全谱无 keyTo 时 k 为 null＝快路径，和弦框照谱首调量宽，逐字节不变）；measureLayout 查表，量完还原 */
   if(!FN_KT || FN_KT.s!==song){ const f0=FN_KT; FN_KT=fnKeyTab(); try{ return layoutSystems(); } finally{ FN_KT=f0; } }
@@ -12891,10 +12913,13 @@ function layoutSystems(){
         if(B.length > 3){ const t = B[B.length-3], r0 = rowM(B[B.length-4], t);
           const T3 = B.slice(0, B.length-3).concat(dpCuts(2, t, clsOf(r0.w, r0.aw)));
           if(!orphanEnd(T3) && T3.length <= B.length){
-            let sig = ''; try{ sig = htFp(JSON.stringify([song.measures.slice(B[B.length-4]), Object.assign({}, song, {measures:0})])); }catch(_){}
-            const k = PAGE_W+'|'+B.join(',')+'|'+T3.join(',')+'|'+sig, hm = HT_PG && HT_PG.get(song), e = hm && hm.get(k);
+            /* 记忆键见 HT_PG：lz＝歌词页编辑态（同 lyrScan 的 LYR_ALL；打印分页试排 / 离屏照成品）——先查本页键，再查成品同键、'N|' 键（不含歌词字） */
+            const from = B[B.length-4], kb = PAGE_W+'|'+B.join(',')+'|'+T3.join(',')+'|', lz = !!(LYR_ALL && !RENDER_OFF && !PRINT_PAGING && !PRINTING_NOW);
+            let sig = '', sgN = ''; try{ sig = htSig(from, false); sgN = htSig(from, true); }catch(_){}
+            const k = (lz? 'L|' : '')+kb+sig, kn = 'N|'+kb+sgN, hm = HT_PG && HT_PG.get(htOwner());
+            const e = (hm && (hm.get(k) || (lz && (hm.get(kb+sig) || hm.get(kn))))) || null;
             const v = HT_FORCE!=null? HT_FORCE : e? e.v : 1, R = v? T3 : B;
-            R.ht = {k, t, v}; return R;
+            R.ht = {k, kn, t, v, e, lz}; return R;
           } }
         return B; }
       return gOk? G2 : cs;
@@ -15081,7 +15106,7 @@ function renderOffscreen(o){
     tg.classList.toggle('score-invert', o.invert!=null? !!o.invert : !!(P && P.classList.contains('score-invert'))); }
   const K = {song, sel, blurSel, noteSel, barSel, selRange, measureSel, measureRange, meaHandleOn, lyrSel, activeLyr,
     colBoxes, meaBands, meaBoxes, PV_GEO, SYS_GEO, PAGE_W, MARGIN, STAFF_HEAD_W, LAY_HS, LAY_VS, LAY_RG, LAY_BIGK, LAY_FIXED_NOW, LAST_PAPER_W,
-    HD_FAM, diagMode, JP_MEMO, RMEMO, LYR_USED, LYR_ANY, LYR_ALL, LYR_PNO, DUAL_GAP, dg:DUAL_GAP.slice(), rs:Object.assign({}, RENDER_STAT), MEA_NO, AVV:AV_VOC, ABR:AV_BRC, APC:AV_PC};   /* v69.7 人声五线谱行表一并归还 */   /* v70.9a 花括号组表 AV_BRC、墨迹解析缓存 AV_PC 一并归还 */   /* v69.4 小节号表一并归还 */   /* v68.6 E1：补上 LYR_PNO（此前漏还；不改排出的谱面） */
+    HD_FAM, diagMode, JP_MEMO, RMEMO, LYR_USED, LYR_ANY, LYR_ALL, LYR_PNO, DUAL_GAP, dg:DUAL_GAP.slice(), rs:Object.assign({}, RENDER_STAT), MEA_NO, AVV:AV_VOC, ABR:AV_BRC, APC:AV_PC, HLN:HT_LASTN, HLP:HT_LASTPOS};   /* v69.7 人声五线谱行表一并归还 */   /* v70.9a 花括号组表 AV_BRC、墨迹解析缓存 AV_PC 一并归还 */   /* v69.4 小节号表一并归还 */   /* v68.6 E1：补上 LYR_PNO（此前漏还；不改排出的谱面） */
   let out = null;
   try{
     const s = Object.assign({}, o.song);
@@ -15116,6 +15141,7 @@ function renderOffscreen(o){
     LYR_USED = K.LYR_USED; LYR_ANY = K.LYR_ANY; LYR_ALL = K.LYR_ALL; LYR_PNO = K.LYR_PNO; MEA_NO = K.MEA_NO; AV_VOC = K.AVV; AV_BRC = K.ABR; AV_PC = K.APC;
     DUAL_GAP = K.DUAL_GAP; DUAL_GAP.length = 0; K.dg.forEach((v,i)=>{ DUAL_GAP[i] = v; });
     Object.assign(RENDER_STAT, K.rs);
+    HT_LASTN = K.HLN; HT_LASTPOS = K.HLP;   /* v70.9.1 审核修第 2 轮（F3）硬 T 页数护栏强制重排的页数与 pos 一并归还 */
   }
   return out;
 }
@@ -15781,8 +15807,8 @@ function renderCore(){
   };
   const PF = pgFlow();
   /* v70.9.1 审核修第 1 轮：硬 T 页数护栏的 pos（见 HT_PG）——共有的末一行（下一行从改动段起点 HT.t 起）撑满之前的页号、页内 y、行高；撑满（下面 vjustPlan）会原地改 Y 与行高，所以先取 */
-  const HT_POS = (()=>{ if(!HT) return ''; const j = systems.findIndex((sy, i)=> i+1 < systems.length && systems[i+1].measures[0].mi === HT.t);
-    return j<0? '' : PF.Pg[j]+':'+(PF.Y[j] - PF.Pg[j]*(PG_H+PG_GAP)).toFixed(2)+':'+sysM[j].h.toFixed(2); })();
+  const HT_J = HT? systems.findIndex((sy, i)=> i+1 < systems.length && systems[i+1].measures[0].mi === HT.t) : -1;   /* 共有的末一行（审核修第 2 轮：护栏判 j 在页首另用） */
+  const HT_POS = HT_J<0? '' : PF.Pg[HT_J]+':'+(PF.Y[HT_J] - PF.Pg[HT_J]*(PG_H+PG_GAP)).toFixed(2)+':'+sysM[HT_J].h.toFixed(2);
   /* v70.9a 竖向撑满（规格 §2.9.1；键 vjust、vjEd）：书写态＝编辑器里非离屏、非观看、非谱架、非打印的渲染（与 F5 豁免同口径）；vjEd＝0 时书写态不撑，观看 / 谱架 / 打印 / 离屏照撑。
      读点依赖 sky（D-42；归因单开用 __v709Raw）；不分页长卷 / 不换行长带（noPaging）与手机重排（narrowRe）不撑（§2.7）。sysY 之后的一切都从改过的 Y / sysM 派生 */
   const vjEdNow = !OFF && !viewerMode && !(document.body && document.body.classList.contains('stand')) && !PRINT_PAGING && !PRINTING_NOW;
@@ -18561,25 +18587,27 @@ function renderCore(){
     if(AVsrc){ if(!AV_HINT) AV_HINT = new WeakMap(); AV_HINT.set(AVsrc, keep); }
     if(!same && AV_PASS<2){ AV_PASS++; try{ return renderCore(); } finally{ AV_PASS--; } }
   }else if(AVH && AVsrc){ AV_HINT.delete(AVsrc); if(AVH.size && AV_PASS<2){ AV_PASS++; try{ return renderCore(); } finally{ AV_PASS--; } } }
-  /* v70.9.1 审核修第 1 轮（F1 / GEO-1）硬 T 页数护栏（见 HT_PG）：走到这里本遍已是定稿（补行距重排在上面已返回）。有硬 T 候选、分页、成品口径时：
-     记忆里这一断行键的 pos 与本遍相同 → 照用（layoutSystems 已按记的断行）；否则用了硬 T 且末行独占末页、或照（失效的）记忆用了底 → 强制排另一种比页数，
+  /* v70.9.1 审核修第 1 轮（F1 / GEO-1）硬 T 页数护栏（见 HT_PG）：走到这里本遍已是定稿（补行距重排在上面已返回）。有硬 T 候选、分页时（审核修第 2 轮起歌词页编辑态也判）：
+     记忆里这一断行键的 pos 与本遍相同（歌词页：查到就算）→ 照用（layoutSystems 已按记的断行）；否则用了硬 T 且末行可能被挤出（末行独占末页，或共有末一行在页首而末行不在那一页）、
+     或照（失效的）记忆用了底 → 强制排另一种比页数，
      硬 T 不多页就用硬 T、否则用底，记下结论与那一种的 pos；结论正是刚强制排的那一种就直接用那一遍，否则把提示还原成本遍的、再强制排回本遍这一种（与本遍逐字节同）。
      重排各自从第 0 层补行距（AV_PASS 置 0、排完还原），重排里不再判（HT_FORCE 非空）。没有硬 T 候选时只记页数，谱面逐字节同前 */
   if(HT_FORCE!=null){ HT_LASTN = nPages; HT_LASTPOS = HT_POS; }   /* 判定里强制排的那一遍：页数与 pos 交给判定读 */
-  if(HT && HT_FORCE==null && !noPaging && !LYR_ALL){
-    const hm = htMap(song), e = hm.get(HT.k), L = systems.length-1, alone = L>0 && sysPg[L] > sysPg[L-1];
-    if(!(e && e.pos===HT_POS) && (HT.v===0 || alone)){
+  if(HT && HT_FORCE==null && !noPaging){
+    const hm = htMap(), e = HT.e, L = systems.length-1, j = HT_J,
+      alone = L>0 && (sysPg[L] > sysPg[L-1] || (j>=0 && (j===0 || sysPg[j] > sysPg[j-1]) && sysPg[L] > sysPg[j]));
+    if(!(e && (HT.lz || e.pos===HT_POS)) && (HT.v===0 || alone)){
       const nX = nPages, posX = HT_POS, ap = AV_PASS, h0 = (AVsrc && AV_HINT)? AV_HINT.get(AVsrc) : undefined;
       HT_FORCE = 1 - HT.v; AV_PASS = 0;
       try{ renderCore(); } finally{ HT_FORCE = null; AV_PASS = ap; }
       const nT = HT.v? nX : HT_LASTN, n0 = HT.v? HT_LASTN : nX, v = nT <= n0? 1 : 0;
-      hm.set(HT.k, {v, pos: v===HT.v? posX : HT_LASTPOS}); if(hm.size > 32) hm.delete(hm.keys().next().value);
+      htPut(hm, HT, {v, pos: v===HT.v? posX : HT_LASTPOS});
       if(v!==HT.v) return;
       if(AVsrc && AV_HINT){ if(h0) AV_HINT.set(AVsrc, h0); else AV_HINT.delete(AVsrc); }
       HT_FORCE = HT.v; AV_PASS = 0;
       try{ return renderCore(); } finally{ HT_FORCE = null; AV_PASS = ap; }
     }
-    if(e && e.pos!==HT_POS) hm.delete(HT.k);   /* 用了硬 T、末行不独占末页（不可能多页）：失效的记忆删掉（缺省就是硬 T） */
+    if(e && !HT.lz && e.pos!==HT_POS && hm.get(HT.k)===e) hm.delete(HT.k);   /* 成品：用了硬 T、不会多页（不判）——失效的记忆删掉（缺省就是硬 T） */
   }
   CKB.push(p.length);
   if(!OFF){

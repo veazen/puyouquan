@@ -19,10 +19,12 @@
            本机 / 模拟 CI 字体都绿（217 / 178 / 19 对）。
            v70.9.1（末行孤小节硬 T 末招）加 B10 B11：修后页实跑绿；bc319da 页（线上 v70.9）与 A2 两处改动各回退其一的变异页上红（PROJECT.md 记数）。
            v70.9.1 审核修第 1 轮加 B12（硬 T 不多占页）：修后页实跑绿；bc319da 页 ② 红、v7091-impl 页 ① 红（PROJECT.md 记数）。
+           v70.9.1 审核修第 2 轮加 B12b（400–1150 每 5px 本页自比较）B13（歌词页编辑态守页数）B14（护栏判定次数）B15（护栏判据，合成探针页）：修后页实跑绿；
+           v7091-fix1 页 B13 / B14 / B15 红、v7091-impl 页 B12 / B12b 红（PROJECT.md 记数）。
    gate(id)       id 在 GATED 里，或 env V709_GATE=all（修前红：第 0 步页上 V709_GATE=all 跑出红单，§7.3）。
    gateT(ctx)     断言包装（段文件用）：返回 (ok, 名称, 细节) => …——名称以编号开头；翻了门照常判；没翻门打一行 ℹ️（达标与否＋实测值），断言记绿。
    v709Set(k, v)  页内函数（install(pg) 注入为 window.v709Set；set(pg, k, v) 一步到位）：页面没有 V709（旧页、现场重生子进程用的 e828b57 页）直接返回 undefined；
-                  否则赋值（返回旧值）、AV_HINT=null、PGS_HINT 若在也置 null、partDrop()（分谱缓存签名不含键，审核① compat-m9）、编辑器有谱时 render()。
+                  否则赋值（返回旧值）、AV_HINT=null、PGS_HINT / HT_PG 若在也置 null、partDrop()（分谱缓存签名不含键，审核① compat-m9）、编辑器有谱时 render()。
                   批量（清提示、partDrop、重画都只做一次）：k＝'*' 把页内现有各键都设成 v，k＝{键: 值} 逐键设；都返回原值表，原样传回 v709Set(原值表) 即恢复。
                   值为 undefined＝删掉该键（恢复临时加上的、还没合入的键后 Object.keys(V709) 与原来逐字同，I0 不受影响）。
                   tv_v698nota R4、tv_pgbrk MX1b 用 set(pg, '*', 0) 在被测页里把 V709 整行置 0（§7.4 表 1；为什么不用 offPage 见两处注释）。
@@ -76,7 +78,7 @@ const LIB10 = ['lib-os-lc6389103', 'lib-os-lc5701612', 'lib-os-lc6650166', 'lib-
 
 /* 翻门（§8.3 0a 第 5 项；Z′ 的撇号是 U+2032） */
 const GATED = ['B2', 'Z′', 'Z′b', 'F5', 'V7', 'V8a', 'V12', 'V14', 'B7', 'JL1', 'V3', 'V6', 'V8b', 'V9', 'V10', 'V11', 'V4', 'V5', 'B0', 'B1', 'B3', 'B4', 'B5', 'B6', 'B8', 'B9', 'B5b',
-  'I0', 'N3′', 'N4′', 'C1', 'V1', 'V2', 'V13', 'B10', 'B11', 'B12'];
+  'I0', 'N3′', 'N4′', 'C1', 'V1', 'V2', 'V13', 'B10', 'B11', 'B12', 'B12b', 'B13', 'B14', 'B15'];
 const gate = id => process.env.V709_GATE === 'all' || GATED.includes(String(id));
 const gateT = ctx => (ok, nm, d) => {
   const id = String(nm).split(' ')[0];
@@ -97,6 +99,7 @@ function v709Set(k, v) {
   } else { prev = V709[k]; put(k, v); }
   AV_HINT = null;                                            /* 避让补空 / 天际线提示按曲谱对象存，键一变旧提示作废 */
   if (typeof PGS_HINT !== 'undefined') PGS_HINT = null;      /* PG_SQZ 全套删掉后就没有了 */
+  if (typeof HT_PG !== 'undefined') HT_PG = null;            /* v70.9.1 审核修第 2 轮：硬 T 页数护栏的记忆按窗口存（键是内容摘要），换了键＝换了排法，旧结论作废（引擎用时懒建） */
   if (typeof partDrop === 'function') partDrop();
   if (typeof song === 'object' && song && Array.isArray(song.measures) && song.measures.length && typeof render === 'function') render();
   return prev;
