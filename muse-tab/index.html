@@ -47982,12 +47982,15 @@ function importMusicXML(xmlStr){
   const LED_BOX = ['articulations','ornaments','technical'];
   const ledKids = (el, list)=>[...el.children].forEach(c=>{ if(list.indexOf(c.tagName)>=0 || ledHalf(c)) return;
     if(LED_BOX.indexOf(c.tagName)>=0) [...c.children].forEach(g=>{ if(!ledHalf(g)) skO(g.tagName); }); else skO(c.tagName); });
-  /* v70.4 验收修③ 符头分名：括号符头（parentheses="yes"）计 notehead-paren，异形符头按值分 notehead-x / -diamond / -slash（六线谱 x＝切音照收），其余（含空心 filled="no"）仍计 notehead「符头样式」；一个符头只计一次 */
-  const ledHead = (el, tab)=>{ const nh=q(el,'notehead'); if(!nh) return; const v=nh.textContent.trim();
-    if(nh.getAttribute('parentheses')==='yes'){ skO('notehead-paren'); return; }
-    if(tab? (v==='normal' || /x/i.test(v)) : v==='normal'){ if(nh.getAttribute('filled')==='no') skO('notehead'); return; }
-    skO(v==='x'? 'notehead-x' : v==='diamond'? 'notehead-diamond' : v==='slash'? 'notehead-slash' : 'notehead'); };
-  const ledAcc = el=>{ const a=q(el,'accidental'); if(a && ['cautionary','editorial','parentheses','bracket'].some(k=>a.getAttribute(k)==='yes')) skO('accidental'); };
+  /* v70.4 验收修③ 符头分名：括号符头（parentheses="yes"）计 notehead-paren，异形符头按值分 notehead-x / -diamond / -slash（六线谱 x＝切音照收），其余（含空心 filled="no"）仍计 notehead「符头样式」；一个符头只计一次。
+     v70.9.2 审核修第 2 轮（复核 RV-m1）：判名拆成 headNm（读不进时的台账名｜null）、提醒变音判据拆成 accCaut，TB7 合并（tb7Split）同口径复用；ledHead / ledAcc 行为不变 */
+  const headNm = (el, tab)=>{ const nh=q(el,'notehead'); if(!nh) return null; const v=nh.textContent.trim();
+    if(nh.getAttribute('parentheses')==='yes') return 'notehead-paren';
+    if(tab? (v==='normal' || /x/i.test(v)) : v==='normal') return nh.getAttribute('filled')==='no'? 'notehead' : null;
+    return v==='x'? 'notehead-x' : v==='diamond'? 'notehead-diamond' : v==='slash'? 'notehead-slash' : 'notehead'; };
+  const ledHead = (el, tab)=>{ const h=headNm(el, tab); if(h) skO(h); };
+  const accCaut = el=>{ const a=q(el,'accidental'); return !!a && ['cautionary','editorial','parentheses','bracket'].some(k=>a.getAttribute(k)==='yes'); };
+  const ledAcc = el=>{ if(accCaut(el)) skO('accidental'); };
   /* v70.8 T14＋JP1 导入半（规格 §2.1.2，记谱字段组）：旋律行主音 / 和音的源谱 <accidental> 记进导入局部的 WeakMap（键＝列 / 和音对象，值 {t 符号文字, p 括号 / 方括号, c cautionary / editorial}）——
      不挂临时字段（导入中途抛错或提前返回时不会漏进存盘数据），导入结束随之释放。整首拼完后 accShowFix 据它写 acc:'n' 与 accShow；
      这两类音不再经 ledAcc 计数（收下了）；倚音、休止、六线谱行照旧计 */
@@ -48243,9 +48246,11 @@ function importMusicXML(xmlStr){
      ① 有跨谱表的音（预扫 P.xs：如六线谱在上而声部按 MuseScore 编号写 voice 5）、六线谱宿主声部的音没写弦 / 品；② 五线谱侧有六线谱同一拍配不上的音（按整张谱表的音高偏移配：
      同拍两边最低音之差取众数，记谱高八度的写法偏移 12；不再按同音级任意八度配，accept F2）、五线谱谱号不是 G（低音谱号等：联排五线谱只按高音谱号画；贝斯谱整类待拍板）；③ 五线谱建成旋律行的谱（五线谱那张没写 staff-tuning）另有：五线谱有第二个有音高的声部
      （v70.9.1 留成层行；六线谱自己的第二声部两种拆法都丢、都计数）、旋律行收得下而六线谱轨放不下的内容（歌词、重音 / 保持音 / 顿音等演奏法、
-     非扫弦非 × 列的跳音、颤音 / 波音 / 回音 / 震音等装饰音、六线谱没有对应击勾滑的圆滑线、六线谱没有的连音线 / 滑音 / 指法、力度、渐强渐弱、八度记号、踏板、导航以外的文字）。
-     五线谱那张也写 staff-tuning（stdTab，Guitar Pro 等）时 v70.9.1 把它也建成六线谱轨、这些同样读不进，照走 TB7 并按本列计 1。
-     走 TB7 时仍计数点名的：六线谱一音只记一个技法——已有别的技法的音再并 pm / lr / v（计「P.M.」「let ring」「揉弦」）；五线谱侧 v70.9.1 旋律行同样读不进的记号（推弦、泛音等技术记号，按 MusicXML 名）；
+     非扫弦非 × 列的跳音、颤音 / 波音 / 回音 / 震音等装饰音、六线谱没有对应击勾滑的圆滑线、六线谱没有的连音线 / 滑音 / 指法、力度、渐强渐弱、八度记号、踏板、导航以外的文字；
+     审核修第 2 轮（v7092-fix2，复核 RV-m1）补：提醒变音——带 cautionary / editorial / parentheses / bracket 的，与不带属性而引擎不印的〔旋律行 accShowFix 都收成 accShow〕）。
+     五线谱那张也写 staff-tuning（stdTab，Guitar Pro 等）时 v70.9.1 把它也建成六线谱轨、这些同样读不进，照走 TB7 并按本列计 1（提醒变音只认带属性的，同六线谱台账）。
+     走 TB7 时仍计数点名的：六线谱一音只记一个技法——已有别的技法的音再并 pm / lr / v（计「P.M.」「let ring」「揉弦」）；五线谱侧 v70.9.1 旋律行同样读不进的记号（推弦、泛音等技术记号，按 MusicXML 名；
+     审核修第 2 轮补：符头样式〔括号 / 叉形 / 菱形 / 斜线 / 空心等，名同 ledHead；配上的六线谱音同样符头的不重复计，叉形在六线谱上照收成死音〕、倚音上的提醒变音与符头样式）；
      stdTab 时上面 ③ 那些。两张谱表的方向记号、和弦名都留给六线谱轨（导航 / 排练号照读，其余照六线谱台账计）；
      并掉的「P.M.」「let ring」文字不再读成速度术语。计数在这一轨真的被解析时才记（TB7N：超出音轨上限被跳过的 part 只计 skip.parts）。tb7＝0 走 v70.9.1 原路径 */
   const TB7_PM=/^\s*(P\.\s*M\.?|PM\.?|palm[\s-]*mut(e|ing)\.?)\s*[-–—.\s]*$/i, TB7_LR=/^\s*let[\s-]*ring\.?\s*[-–—.\s]*$/i;
@@ -48308,18 +48313,45 @@ function importMusicXML(xmlStr){
       const a=sc.els.filter(x=>!!q(x,'pitch')).map(x=>midiOf(q(x,'pitch'))), b=tc.els.map(midiN).filter(v=>v!=null);
       if(a.length && b.length){ const d=Math.min(...a)-Math.min(...b); dif.set(d, (dif.get(d)||0)+1); } });
     let off=0, offN=-1; dif.forEach((n, d)=>{ if(n>offN || (n===offN && Math.abs(d)<Math.abs(off))){ off=d; offN=n; } });
+    /* 审核修第 2 轮（复核 RV-m1）：五线谱侧不带属性的临时记号里引擎不印的（v70.9.1 旋律行 accShowFix 照引擎比对后收成 accShow 1，联排五线谱没有这一项）——
+       照引擎同一套小节内进位判（accCarry / accNoteSym：同谱位〔字母＋八度〕本小节持续，回到调内补还原；跨小节连音线的续音不进位，续音都不判）；
+       只五线谱建成旋律行的谱要（stdTab 时 v70.9.1 那边是六线谱轨，同样不收也不计）。调号按本谱表逐小节取 fifths */
+    const cour=new Set();
+    if(!stdTab){ const keyF=[]; { let f=0; MO.forEach((m, mi)=>{ m.querySelectorAll(':scope > attributes > key').forEach(k=>{ const n=k.getAttribute('number'); if(n && +n!==kS) return; const v=txt(k,'fifths'); if(v!=null) f=+v||0; }); keyF[mi]=f; }); }
+      const kAlt=(f, sp)=> f>0? ('FCGDAEB'.indexOf(sp)<f? 1 : 0) : f<0? ('BEADGCF'.indexOf(sp)< -f? -1 : 0) : 0;
+      const st=new Map(), ps=new Set(); let mi0=-1;
+      SC.forEach(sc=>{ if(sc.mi!==mi0){ mi0=sc.mi; st.clear(); ps.clear(); } if(sc.rest) return;
+        sc.els.forEach(x=>{ const pe=q(x,'pitch'); if(!pe) return;
+          const sp=(txt(pe,'step')||'C').toUpperCase(), alt=+(txt(pe,'alter')||0), pos=sp+(txt(pe,'octave')||''), ka=kAlt(keyF[sc.mi]||0, sp);
+          const cont=[...x.querySelectorAll(':scope > tie, :scope > notations > tied')].some(t=>t.getAttribute('type')==='stop'), xc=cont && !ps.has(pos); ps.add(pos);
+          if(xc) return;
+          const s0=st.get(pos); let pr;
+          if(alt!==ka){ pr= s0!==alt; st.set(pos, alt); } else { pr= s0!=null && s0!==ka; if(pr) st.set(pos, ka); }
+          if(!cont && !pr && accInfo(x)) cour.add(x); }); }); }
     SC.forEach(sc=>{ if(sc.rest) return;
       const tc=TCm.get(kOf(sc.mi, sc.t)), pit=sc.els.filter(x=>!!q(x,'pitch')), gp=sc.gr.filter(x=>!!q(x,'pitch')).length;
       if(!tc || tc.rest){ cnt.notes+=pit.length+gp; return; }
       if(gp>tc.gr.length) cnt.notes+=gp-tc.gr.length;
-      const tm=tc.els.map(x=>({x, m:midiN(x), u:false})), pair=new Map();
-      pit.forEach(x=>{ const m=midiOf(q(x,'pitch')); const h=tm.find(z=>!z.u && z.m!=null && z.m===m-off);
+      /* 审核修第 2 轮（同 RV-m1 一类：五线谱音的直接子元素）：时值不同的不算配上（v70.9.1 旋律行照五线谱的时值留，只建六线谱轨就丢了）——按 <duration> 比（同一 part 同一 divisions） */
+      const du=el=>(+(txt(el,'duration')||0))||0, tm=tc.els.map(x=>({x, m:midiN(x), d:du(x), u:false})), pair=new Map();
+      pit.forEach(x=>{ const m=midiOf(q(x,'pitch')), d=du(x); const h=tm.find(z=>!z.u && z.m!=null && z.m===m-off && z.d===d);
         if(h){ h.u=true; pair.set(x, h.x); } else cnt.notes++; });
       const seen=new Set(), once=nm=>{ if(seen.has(nm)) return; seen.add(nm); add(nm); }, lead=tc.els[0]; let stc=false;
       /* L：旋律行收得下、六线谱放不下——记进 lose（五线谱建成旋律行的谱回落）；stdTab 时照走 TB7，按本列计 1（六线谱同一列也有同名记号的由六线谱台账计，这里不重复） */
       const L=(nm, sel)=>{ lose.push(nm); if(!sel || !has(tc, sel)) once(nm); };
+      /* 审核修第 2 轮（复核 RV-m1）：<accidental> / <notehead> 不在 notations 里，单查——提醒变音（cautionary / editorial / parentheses / bracket，同 ledAcc）旋律行收成 accShow：
+         五线谱建成旋律行的谱回落（print-object="no" 的旋律行也不收，不算），stdTab 时按本列计「提醒变音」；不带属性而引擎不印的（cour）同样回落。
+         符头样式（括号 / 叉形 / 菱形 / 斜线 / 空心等，名同 ledHead 的旋律行口径）v70.9.1 旋律行同样不收、计数：不回落，按本列计 1；
+         配上的六线谱音自带同样的不重复计（六线谱台账计，叉形＝死音照收）。倚音（按先后对六线谱倚音）上的这两样 v70.9.1 同样不收：只计数 */
+      const hd=(x, y)=>{ const h=headNm(x, false); if(h && !(y && headNm(y, false)===h)) once(h); };
+      sc.gr.filter(x=>!!q(x,'pitch')).forEach((g, gi)=>{ const y=tc.gr[gi]; if(accCaut(g) && !(y && accCaut(y))) once('accidental'); hd(g, y); });
       sc.els.forEach(x=>{ const tn=pair.get(x); if(q(x,'pitch') && !tn) return;
         if([...x.querySelectorAll(':scope > lyric')].some(ly=>[...ly.querySelectorAll(':scope > text')].some(t=>t.textContent.trim()))) L('lyric');
+        if(stdTab){ if(accCaut(x) && !(tn && accCaut(tn))) once('accidental'); }
+        else if(cour.has(x) || (accCaut(x) && accInfo(x))) lose.push('accidental');
+        hd(x, tn);
+        /* 同一类：只写 <tie>（不写 <tied>）的连音线——旋律行照收（tie 读 <tie> 或 <tied>），六线谱同一列没有连音线时同 <tied> 处理 */
+        if(!q(x,'notations > tied[type="start"]') && [...x.querySelectorAll(':scope > tie')].some(t=>t.getAttribute('type')==='start') && !has(tc,'tied') && !tc.els.some(z=>!!q(z,'tie'))) L('tied');
         const nt=q(x,'notations'); if(!nt) return;
         [...nt.children].forEach(n1=>{ const tg=n1.tagName; if(tg==='tuplet' || ledHalf(n1)) return;
           if(tg==='tied'){ if(n1.getAttribute('type')==='let-ring'){ mt(tn, 'lr', 'let ring'); return; }
@@ -54658,7 +54690,7 @@ document.getElementById('b-feat').onclick = ()=>{
       ${fx(svgi('loop',15),'完整反复体系','𝄆𝄇、第一/二段（开口括线）、D.C./D.S./𝄋/Fine/⊕ Coda、段落终止线——谱面标准绘制，播放全识别。')}
       ${fx(svgi('play',15),'练习级播放','物理建模音色（吉他双弦失谐＋琴体共鸣）、小节格选段循环、暂停/从头、力度记号实时生效、混音摆位。')}
       ${fx(svgi('save',15),'创作者工具','本机实时保存、我的曲谱、SHA-256 版权时间戳存证与谱友圈发布管理。')}
-    <li><span class="v">v70.9.2</span><div><b>MusicXML：吉他六线谱的扫弦、琶音、切音不再丢 · 「五线谱＋六线谱」吉他谱导入成一条六线谱</b><br>① <b>导出</b>：六线谱上的扫弦、琶音写成琶音记号（下扫、上扫、下琶音写方向），扫弦切音和 × 切音写成跳音点，在其他打谱软件里也看得到；再导入谱友圈，扫弦方向、扫弦范围和切音原样还原。琶音列上没有画出来的切音不写跳音点（免得别的软件多印），只在再导入谱友圈时还原。<br>② <b>导入别的软件的六线谱</b>：琶音记号读成琶音（MusicXML 里扫弦与琶音分不开）；带跳音点的琶音记号读成扫弦切音，× 音上的跳音点读成切音；let ring 的连线写法读成 let ring；读不进的跳音点照旧列在导入报告里（叫「跳音」）。<br>③ <b>「五线谱＋六线谱」写在同一件乐器里的吉他谱</b>：五线谱上的内容六线谱都记得下时，不再拆成钢琴的「右手 / 左手」两条轨，而是一条六线谱加上方的联排五线谱，谱种由「吉他弹唱谱」变为「吉他独奏谱」，导入面板里「转成简谱」「五线＋简谱对照」两种做法不再可选；五线谱上的揉弦、P.M.、let ring（虚线、带收尾钩的括线两种写法都认）、琶音、延长号并到六线谱上，六线谱一个音只记一个技法，并不过去的列在导入报告里。五线谱上有第二声部、歌词、力度或渐强渐弱、重音或跳音等演奏法、圆滑线、六线谱上没有的音、低音谱号或速度文字时，照旧拆成五线谱与六线谱两条轨，内容都留下。<br>④ 吉他谱第 1 小节的「P.M.」「let ring」不再被当成速度文字，改作标注。</div></li>
+    <li><span class="v">v70.9.2</span><div><b>MusicXML：吉他六线谱的扫弦、琶音、切音不再丢 · 「五线谱＋六线谱」吉他谱导入成一条六线谱</b><br>① <b>导出</b>：六线谱上的扫弦、琶音写成琶音记号（下扫、上扫、下琶音写方向），扫弦切音和 × 切音写成跳音点，在其他打谱软件里也看得到；再导入谱友圈，扫弦方向、扫弦范围和切音原样还原。琶音列上没有画出来的切音不写跳音点（免得别的软件多印），只在再导入谱友圈时还原。<br>② <b>导入别的软件的六线谱</b>：琶音记号读成琶音（MusicXML 里扫弦与琶音分不开）；带跳音点的琶音记号读成扫弦切音，× 音上的跳音点读成切音；let ring 的连线写法读成 let ring；读不进的跳音点照旧列在导入报告里（叫「跳音」）。<br>③ <b>「五线谱＋六线谱」写在同一件乐器里的吉他谱</b>：五线谱上的内容六线谱都记得下时，不再拆成钢琴的「右手 / 左手」两条轨，而是一条六线谱加上方的联排五线谱，谱种由「吉他弹唱谱」变为「吉他独奏谱」，导入面板里「转成简谱」「五线＋简谱对照」两种做法不再可选；五线谱上的揉弦、P.M.、let ring（虚线、带收尾钩的括线两种写法都认）、琶音、延长号并到六线谱上，六线谱一个音只记一个技法，并不过去的列在导入报告里。五线谱上有第二声部、歌词、力度或渐强渐弱、重音或跳音等演奏法、颤音等装饰音、提醒变音、圆滑线、八度记号、踏板或文字（D.C.、Fine 等除外），有六线谱上没有的音、指法、滑音或连音线，或用低音谱号等时，照旧拆成五线谱与六线谱两条轨，内容都留下。<br>④ 吉他谱第 1 小节的「P.M.」「let ring」不再被当成速度文字，改作标注。</div></li>
     <li><span class="v">v70.9.1</span><div><b>修复：某些版宽下最后一行只剩一个小节</b><br>「内容大小」调到某些比例（例如《圣母颂》调到 90%），或旧界面里窗口宽度恰好落在某些值时，最后一行只剩 1 个小节的情况修好了：只重新分配最后两行（倒数第二行可能只剩一个小节、排得较松），前面的行不动，不多占行，也不多占页——这样改排会多出一页时保持原样（例如旧界面 1280 宽窗口里的《送别（歌谱）》）。默认大小下个别谱也会变（例如很长的谱末尾由 …4+1 变成 …3+2）。原本就不止一个小节的末行、自己点过「此处换行」「本行换页」「锁定此行」的位置都不变。两行以内的短谱（例如《两只老虎（双声部）》放大到 110% 时排成 3+1）暂不处理；最后两个小节要压掉一半以上的弹性空白才排得进一行时（例如《圣母颂》130% 以上、《城市》140% 以上），最后一个小节仍独占一行。</div></li>
     <li><span class="v">v70.9</span><div><b>多行五线谱上下间距按墨迹排 · 页面上下撑满 · 末行尽量不只剩一个小节</b><br>① <b>上下间距按实际墨迹排</b>：钢琴谱、人声＋钢琴、合唱谱、弹唱五线谱这类多行五线谱，谱表之间、谱行之间的距离改按音符、歌词、力度等实际印出来的部分来定——空的地方收紧，挤的地方让开，上下不再相撞；页数普遍变少，曲库 10 首公版名曲在电脑上从 81 页减到 51 页。<br>② <b>页面上下撑满</b>：除最后一页外，排得较满的页把谱行上下匀开、最后一行贴到版心底，不再上密下空；只有一行或排得很空的页不撑；个别谱表多的页拉到间距上限仍排不满时，空白留在页底。<br>③ <b>上下页边至少 10 毫米</b>：量到最外面的墨迹，打印时谱不再贴近纸边；版心因此略小，个别原本刚好排满的长谱可能多一页。<br>④ <b>断行</b>：尽量不让最后一行只剩一个小节（自己点了「此处换行」「本行换页」「锁定此行」的位置除外）；简谱等每行放得下 4 小节的谱按 4 小节一句断行。<br>⑤ <b>细节</b>：多段歌词的段距跟着排版里的歌词行距和疏密变，调小时末段不再越出谱行；同一行各段的段号右边对齐；括号力度的括号不再比里面的字矮；相邻两个房子的收钩与起钩不再贴在一起。<br>⑥ <b>曲库谱版面统一</b>：曲库里的官方谱在电脑上不管用新旧哪种界面、屏幕多宽，都按同一版面排（手机仍按屏宽重排）。<br>⑦ <b>老谱会变的地方</b>：多行五线谱的上下间距、页数和每页的行数；末行只剩一个小节的谱、每行放得下 4 小节的谱会重新断行；多段歌词、段号、括号力度、相邻房子的位置略有移动；谱的数据不变。用排版工具压得很密的行，导出 MusicXML 再导入后可能重新断开——重新调一次，或改用曲谱文件（.mtab.json）。已发布谱的分享卡与谱库缩略图不随本次更新自动重画，下次保存后更新。</div></li>
     <li><span class="v">v70.8.1</span><div><b>和弦级数跟着转调走 · 和弦写法按标准发声 · 导入 MusicXML / MIDI 更全</b><br>① <b>转调后的级数</b>：中途转调（包括只标「转1=X」、不换调号的写法）之后，和弦级数、和弦框宽度、级数构建器、调内功能条和级数直写都按新调算——比如转到 1=G 后，G 和弦显示为 1，不再是 5；旧外壳的构建器在转调小节也一样。<br>② <b>降号调的借用和弦</b>：♭D、♭G、♭A 等调里，要重升、重降才拼得出的借用和弦按惯例显示 ♭2、♭3、♭5、♭6，减和弦显示 ♯n（♭D 调的 A 显示 ♭6，不再是 ♯5）。换调时这类和弦的写法会变：♭D 调的 A 换回 C 调写成 A♭（以前写 G♯）；按惯例拼写的借用和弦来回换调多少次，级数都不变，换回原调和弦名也不走样。按升号拼的 ♯1、♯4、♯5 大三、属七、小三和弦（如 C 调的 F♯7、C♯m）经 ♭D、♭G 等调换回来会改写成降号写法（G♭7、D♭m），音高不变；♭A 调里写 E、B 仍按字母显示 ♯5、♯2。级数里的重升、重降印成 ×、♭♭（以前印成字母 x、bb）。<br>③ <b>和弦写法按标准和弦发声</b>：A-、A-7、Am7-5、CΔ7、C°7 这类写法，现在按标准的小三、小七、半减七、大七、减七和弦发声、出指法、导出，谱上照原样印你写的名字。<b>C2、D2 这类写法改按挂二和弦（sus2，不含三音）发声、出指法、导出</b>，新写的 C2 存成 Csus2。级数直写多认 6-、6-7、4Δ、7°7、♯4°7、5+、6m7-5（存成 Am、Am7、Fmaj7 等）；C7+9、C7-9 存成 C7♯9、C7♭9；Cdim(maj7) 不再被改成 Cdim7。<br>④ <b>导入 MusicXML</b>：D-7、Bø7、C+ 这类和弦不再发错音；无和弦记号（N.C.）不再变成「CN.C.」；长音中间换的和弦不再丢，导出时也写出来；持续几个小节的变拍不再退回 4/4；读不了的和弦记进导入报告。<br>⑤ <b>导入 MIDI</b>：三连音按三连记（八分、四分、十六分三连），不再错位成十六分音符；均分节奏的谱结果不变（极少数略带抖动的一拍四个十六分会记成十六分三连），时值抖动大的演奏录音不认三连（照旧按十六分记），时值准的摇摆律动（长短 2:1）按三连记；最后一个音停在三连音中间时补齐休止。新外壳导入后，提示条报出被近似处理的音有几个，点「第 N 小节」跳到第一处，悬停看明细（并成和音的、截短的重叠音、位置挪了超过半格的）。<br>⑥ <b>同一张谱表上的第二声部</b>：上面那个声部换谱号时，第二声部的谱号落在正确的拍上（用旧外壳、旧版本打开或拆成独立一行时不再错位），编辑时可能把第二声部里看不见的休止切成两段；上面那个声部改名时，第二声部的默认名「原名·2」跟着改，自己改过的名字不动。<br>⑦ <b>其他</b>：被拆散的双音震音不再和下一对错配；还没发布的谱，分享卡上的二维码直接指向 www.puyouquan.com。<br>⑧ <b>老谱会变的地方</b>：转调段里的和弦级数、降号调里借用和弦的级数写法、级数里的重升重降印法、C2 / D2 与 A-、CΔ7、C°7 这类写法的播放和导出、拆散过的双音震音的播放、长音中间标了和弦的小节（按和弦名留宽，和弦框不再相叠）、尤克里里 Asus2（A2）的指法图（补上 B 音）；谱上印的和弦名和存的数据都不变。</div></li>

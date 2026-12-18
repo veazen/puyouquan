@@ -30,6 +30,10 @@
         或六线谱在上而声部按 MuseScore 编号（预扫判成跨谱表）时不走 TB7：导入结果与 V709IO.tb7＝0 逐字节同（v70.9.1 拆法，内容都留下）
      IO5 第三方六线谱另加 IO5C：<tied type="let-ring"/>→lr（本音已有技法的计「let ring」）、× 列上的跳音点→切音；IO5A 的下琶音＋跳音读成上扫切音、无扫弦列的跳音计「跳音」
      IO7 ② 回落样本（力度、两声部；去掉 arpeggiate）与 v70.9.1 页逐字节 · ③ 单独一张五线谱的吉他谱第 1 小节「P.M.」不再读成速度术语（v70.9.1 读成，全局行为变化）
+   审核修第 2 轮（v7092-fix2，复核 RV-m1）补的断言（编号与条数不变）：
+     IO4 ⑥ 加提醒变音 3 份（括号、cautionary、不带属性而引擎不印的还原号——v70.9.1 旋律行都收成 accShow）、同一类 2 份（只写 <tie> 的连音线、五线谱时值与六线谱不同）：回落，与 tb7＝0 逐字节 ·
+        ④⑤ 加 7 份照走 TB7 的：括号符头、菱形符头（v70.9.1 旋律行同样不收、计数——按列点名「括号符头」「菱形符头」）、两张谱表同样的叉形符头（六线谱死音照收，不计）、
+        要印的临时记号（两张谱表 G♯2，引擎照样印，不回落）、五线谱倚音上的提醒变音（计「提醒变音」）、GP 写法＋提醒变音（计「提醒变音」）、GP 写法＋不带属性的还原号（不计）
    对拍页：线上 v70.9.1＝1c0efc6（index.html 与部署提交 3f1487e 同一份，blob 668ad8ab）；本机有该提交直接取，CI 浅克隆由 snap_src.js 补取（git fetch --depth=1），不改 deploy.yml。
    env：MUSETAB_URL 被测页 · ONLY · V709_GATE=all（修前红）· EXTREAD_PY / EXTREAD_REQUIRE（IO8）。 */
 const fs = require('fs'), path = require('path'), os = require('os');
@@ -145,7 +149,18 @@ const MSF = {
   g3: '<note><pitch><step>G</step><octave>3</octave></pitch><duration>12</duration><voice>1</voice><type>eighth</type><staff>1</staff><notations><slur type="start" number="1"/></notations></note>',
   a4: '<note><pitch><step>A</step><octave>4</octave></pitch><duration>48</duration><voice>1</voice><type>half</type><staff>1</staff><notations><ornaments><wavy-line',
   c3: '<note><pitch><step>C</step><octave>3</octave></pitch><duration>48</duration><voice>1</voice><type>half</type><staff>1</staff><notations><arpeggiate direction="up"/></notations></note>',
-  clef1: '<clef number="1"><sign>G</sign><line>2</line><clef-octave-change>-1</clef-octave-change></clef>' };
+  clef1: '<clef number="1"><sign>G</sign><line>2</line><clef-octave-change>-1</clef-octave-change></clef>',
+  tg2: '<note><pitch><step>G</step><octave>2</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><notations><technical><string>6</string><fret>3</fret></technical></notations></note>' };
+/* 审核修第 2 轮（RV-m1）：在 <type> 后插 <accidental> / <notehead>（MusicXML 元素顺序 type, dot, accidental, time-modification, stem, notehead, staff） */
+const afterType = (n, frag) => n.replace('</type>', '</type>' + frag);
+/* 五线谱那张也写定弦（Guitar Pro 等的写法） */
+const GPX = x => repX(x, '<staff-details number="2">', '<staff-details number="1"><staff-lines>5</staff-lines>'
+  + [['E', 2], ['A', 2], ['D', 3], ['G', 3], ['B', 3], ['E', 4]].map(([st, o], i) => '<staff-tuning line="' + (i + 1) + '"><tuning-step>' + st + '</tuning-step><tuning-octave>' + o + '</tuning-octave></staff-tuning>').join('')
+  + '</staff-details><staff-details number="2">', 'GP 定弦');
+/* 倚音 F♯2（五线谱 voice 1 / 六线谱 voice 5、6 弦 2 品） */
+const GR = (v, st, mid, nt) => '<note><grace slash="yes"/><pitch><step>F</step><alter>1</alter><octave>2</octave></pitch><voice>' + v + '</voice><type>eighth</type>' + (mid || '') + '<staff>' + st + '</staff>' + (nt || '') + '</note>';
+const sharpG2 = (n, tab) => tab ? n.replace('<step>G</step>', '<step>G</step><alter>1</alter>').replace('<fret>3</fret>', '<fret>4</fret>')
+  : afterType(n.replace('<step>G</step>', '<step>G</step><alter>1</alter>'), '<accidental>sharp</accidental>');
 /* 去掉第 1 小节的「P.M.」（回落样本用：tb7＝0 时它是速度术语、tb7＝1 时是标注，去掉后两者逐字节可比） */
 const noPM1 = x => repX(repX(x, MSF.pm0, '', 'noPM1'), MSF.pm1, '', 'noPM1');
 /* 带收尾钩的虚线：MuseScore textLine() 有钩写 <bracket line-end="down">、无钩才写 <dashes>（③ 互通审核 IO-M1） */
@@ -173,6 +188,13 @@ const FALLBACK = [
   ['速度文字', x => repX(x, MSF.e2, '<direction placement="above"><direction-type><words>Moderato</words></direction-type><staff>1</staff></direction>' + MSF.e2, '速度文字')],
   ['连音线', x => { const a = MSF.e2.replace('<voice>', '<tie type="start"/><voice>'), b = MSF.e2.replace('<voice>', '<tie type="stop"/><voice>');
     return repX(x, MSF.e2 + MSF.e2, nt1(a, '<tied type="start"/>') + nt1(b, '<tied type="stop"/>'), '连音线'); }],
+  /* 审核修第 2 轮（RV-m1）：提醒变音——旋律行收成 accShow（v70.8 T14：括号 / cautionary 一律收，不带属性的按引擎印不印判），联排五线谱没有这一项 */
+  ['提醒变音（括号）', x => repX(x, MSF.e2, afterType(MSF.e2, '<accidental parentheses="yes">natural</accidental>'), '提醒变音')],
+  ['提醒变音（cautionary）', x => repX(x, MSF.e2, afterType(MSF.e2, '<accidental cautionary="yes">natural</accidental>'), '提醒变音')],
+  ['不带属性、引擎不印的还原号', x => repX(x, MSF.e2, afterType(MSF.e2, '<accidental>natural</accidental>'), '提醒变音')],
+  /* 同一类（五线谱音的直接子元素，本轮自查）：只写 <tie>（不写 <tied>）的连音线、五线谱时值与六线谱不同 */
+  ['只写 <tie> 的连音线', x => repX(x, MSF.e2 + MSF.e2, MSF.e2.replace('<voice>', '<tie type="start"/><voice>') + MSF.e2.replace('<voice>', '<tie type="stop"/><voice>'), '只写 tie')],
+  ['五线谱时值与六线谱不同', x => repX(x, MSF.g2 + MSF.a2, MSF.g2.replace('<duration>24</duration>', '<duration>48</duration>').replace('<type>quarter</type>', '<type>half</type>'), '时值')],
   /* 六线谱在上、声部仍按 MuseScore 编号（六线谱 voice 5 写在第 1 张）：预扫按编号把两边都判成跨谱表的音——不硬合（v7092-impl 此时建出一条全是休止的六线谱轨） */
   ['六线谱在上（voice 5 写在第 1 张）', x => x.replace(/<staff>1<\/staff>/g, '<staff>@</staff>').replace(/<staff>2<\/staff>/g, '<staff>1</staff>').replace(/<staff>@<\/staff>/g, '<staff>2</staff>')
     .replace('<clef number="1">', '<clef number="@">').replace('<clef number="2">', '<clef number="1">').replace('<clef number="@">', '<clef number="2">').replace('<staff-details number="2">', '<staff-details number="1">')]];
@@ -185,9 +207,17 @@ const KEEP = [
   ['揉弦压在击弦起点', x => repX(x, MSF.g3, MSF.g3.replace('<slur type="start" number="1"/>', '<slur type="start" number="1"/><ornaments><wavy-line type="start" number="2"/></ornaments>'), '揉弦压击弦'), { '揉弦': 1 }],
   ['扫弦列上的跳音', x => repX(x, MSF.c3, MSF.c3.replace('<arpeggiate direction="up"/>', '<articulations><staccato/></articulations><arpeggiate direction="up"/>'), '扫弦列跳音'), {}],
   /* 五线谱那张也写定弦（Guitar Pro 等的写法）：v70.9.1 把它也建成六线谱轨、旋律行收得下的记号那边同样读不进——照走 TB7，读不进的跳音点计「跳音」 */
-  ['五线谱也写定弦（GP 写法）＋无扫弦列的跳音', x => repX(repX(x, '<staff-details number="2">', '<staff-details number="1"><staff-lines>5</staff-lines>'
-    + [['E', 2], ['A', 2], ['D', 3], ['G', 3], ['B', 3], ['E', 4]].map(([st, o], i) => '<staff-tuning line="' + (i + 1) + '"><tuning-step>' + st + '</tuning-step><tuning-octave>' + o + '</tuning-octave></staff-tuning>').join('')
-    + '</staff-details><staff-details number="2">', 'GP 定弦'), MSF.g2, nt1(MSF.g2, '<articulations><staccato/></articulations>'), 'GP 跳音'), { staccato: 1 }]];
+  ['五线谱也写定弦（GP 写法）＋无扫弦列的跳音', x => repX(GPX(x), MSF.g2, nt1(MSF.g2, '<articulations><staccato/></articulations>'), 'GP 跳音'), { staccato: 1 }],
+  /* 审核修第 2 轮（RV-m1）：符头样式 v70.9.1 旋律行同样不收、计数——照走 TB7、按列点名（名同 ledHead）；六线谱同一音同样符头的不重复计（叉形在六线谱上＝死音，照收）；
+     要印的临时记号（引擎照样印）不回落；倚音上的提醒变音 v70.9.1 同样不收、计数——照走 TB7 计「提醒变音」；GP 写法的提醒变音计「提醒变音」（v70.9.1 六线谱台账同名），不带属性的不计 */
+  ['括号符头', x => repX(x, MSF.e2, afterType(MSF.e2, '<notehead parentheses="yes">normal</notehead>'), '括号符头'), { 'notehead-paren': 1 }],
+  ['菱形符头', x => repX(x, MSF.e2, afterType(MSF.e2, '<notehead>diamond</notehead>'), '菱形符头'), { 'notehead-diamond': 1 }],
+  ['两张谱表同样的叉形符头', x => repX(repX(x, MSF.g2, afterType(MSF.g2, '<notehead>x</notehead>'), '叉形'), MSF.tg2, afterType(MSF.tg2, '<notehead>x</notehead>'), '叉形'), {}],
+  ['要印的临时记号（两张谱表都是 G♯2）', x => repX(repX(x, MSF.g2, sharpG2(MSF.g2), 'G♯'), MSF.tg2, sharpG2(MSF.tg2, 1), 'G♯'), {}],
+  ['五线谱倚音上的提醒变音', x => repX(repX(x, MSF.g2, GR(1, 1, '<accidental parentheses="yes">sharp</accidental>') + MSF.g2, '倚音'),
+    MSF.tg2, GR(5, 2, '', '<notations><technical><string>6</string><fret>2</fret></technical></notations>') + MSF.tg2, '倚音'), { accidental: 1 }],
+  ['五线谱也写定弦（GP 写法）＋提醒变音', x => repX(GPX(x), MSF.e2, afterType(MSF.e2, '<accidental parentheses="yes">natural</accidental>'), 'GP 提醒变音'), { accidental: 1 }],
+  ['五线谱也写定弦（GP 写法）＋不带属性的还原号', x => repX(GPX(x), MSF.e2, afterType(MSF.e2, '<accidental>natural</accidental>'), 'GP 还原号'), {}]];
 
 module.exports = {
   seg: 'io', owner: '互通线', ids: ['I0X', 'IO1', 'IO2', 'IO3', 'IO4', 'IO5', 'IO6', 'IO7', 'IO8'],
@@ -360,6 +390,11 @@ module.exports = {
         if (nm === 'P.M. 压在滑弦起点' && (techs(col(s, 3, 0)).join() !== 'sl' || techs(col(s, 3, 1)).join() !== 'pm')) bad.push(nm + ' m4 ' + J([techs(col(s, 3, 0)), techs(col(s, 3, 1))]) + '（应 sl / pm）');
         if (nm === '揉弦压在击弦起点' && techs(col(s, 1, 0)).join() !== 'h') bad.push(nm + ' m2 第 1 列 ' + J(techs(col(s, 1, 0))) + '（应 h）');
         if (nm === '扫弦列上的跳音' && !(col(s, 2, 0).strum === 'd' && col(s, 2, 0).mute === true)) bad.push(nm + ' m3 和弦 ' + J({ strum: col(s, 2, 0).strum, mute: col(s, 2, 0).mute }) + '（应下扫切音 d＋mute）');
+        /* 审核修第 2 轮：m1 第 5 列（G2 / G♯2）——叉形在六线谱上读成死音、G♯2 读成 6 弦 4 品；倚音 F♯2 照收（6 弦 2 品） */
+        const n15 = (col(s, 0, 4).notes || [])[0] || {};
+        if (nm === '两张谱表同样的叉形符头' && !(n15.x && n15.s === 6 && n15.f === 3)) bad.push(nm + ' m1 第 5 列 ' + J(col(s, 0, 4).notes) + '（应 6 弦 3 品死音）');
+        if (nm === '要印的临时记号（两张谱表都是 G♯2）' && !(n15.s === 6 && n15.f === 4 && !n15.x)) bad.push(nm + ' m1 第 5 列 ' + J(col(s, 0, 4).notes) + '（应 6 弦 4 品）');
+        if (nm === '五线谱倚音上的提醒变音' && J((col(s, 0, 4).grace || {}).notes || null) !== J([{ s: 6, f: 2 }])) bad.push(nm + ' m1 第 5 列倚音 ' + J(col(s, 0, 4).grace) + '（应 6 弦 2 品）');
         k4.push(nm + '：' + (r.text || '（无跳过）')); }
       /* ⑥ 回落（③ 互通审核 IO-M2 / IO-m1、accept F1 / F2）：五线谱侧有六线谱放不下、旋律行收得下的内容时不走 TB7——导入结果与 V709IO.tb7＝0（v70.9.1 拆法）逐字节同 */
       let base = null; try { base = noPM1(MS); } catch (e) { bad.push('⑥ 回落底样造不出 ' + e.message); }
@@ -374,8 +409,10 @@ module.exports = {
         else f4.push(nm); }
       ctx.note('IO4 ④⑤ ' + k4.join('；') + ' · ⑥ 回落 ' + f4.length + '/' + FALLBACK.length + '：' + f4.join('、'));
       T(!bad.length, 'IO4 tb_ms_gtr：1 条六线谱轨「Guitar」、tabStaff 真、没有旋律行（不带 ·右手 / ·左手）；pm / v / lr / 扫弦 arp 落库，h / p / sl / b / hm / 延长号照旧；P.M. 不读成速度；跳过 0；'
-        + '② bracket 写法、③ 五线谱整张高八度与之逐字节同；④⑤ 一音一技法的冲突只点名（P.M. 1、揉弦 1）、扫弦列上的跳音并成扫弦切音、五线谱也写定弦（GP 写法）时照走 TB7（跳音 1）；'
-        + '⑥ 五线谱侧有重音 / 歌词 / 六线谱没有的音 / 力度 / 渐强 / 第二声部 / 低音谱号 / 差两个八度的音 / 无扫弦列的跳音 / 圆滑线 / 速度文字 / 连音线、六线谱在上而声部按 MuseScore 编号时回落成 v70.9.1 拆法（与 tb7＝0 逐字节）', J(bad));
+        + '② bracket 写法、③ 五线谱整张高八度与之逐字节同；④⑤ 一音一技法的冲突只点名（P.M. 1、揉弦 1）、扫弦列上的跳音并成扫弦切音、五线谱也写定弦（GP 写法）时照走 TB7（跳音 1、提醒变音 1，不带属性的还原号不计）；'
+        + '括号符头 / 菱形符头照走 TB7 并点名、两张谱表同样的叉形符头读成死音不计、要印的临时记号不回落、五线谱倚音上的提醒变音计 1；'
+        + '⑥ 五线谱侧有重音 / 歌词 / 六线谱没有的音 / 力度 / 渐强 / 第二声部 / 低音谱号 / 差两个八度的音 / 无扫弦列的跳音 / 圆滑线 / 速度文字 / 连音线（含只写 <tie> 的） / 提醒变音（括号、cautionary、引擎不印的还原号） / 与六线谱不同的时值、'
+        + '六线谱在上而声部按 MuseScore 编号时回落成 v70.9.1 拆法（与 tb7＝0 逐字节）', J(bad));
       tick('IO4', t0);
     }
 
